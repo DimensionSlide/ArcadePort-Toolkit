@@ -1,0 +1,17 @@
+build/
+out/
+__pycache__/
+*.pyc
+cmake-build-*/
+.cache/
+*.xml
+*.zip
+*.rom
+*.chd
+*.7z
+*.exe
+a.out
+*.o
+*.obj
+*.user
+.DS_Store

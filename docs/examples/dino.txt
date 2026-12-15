@@ -1,0 +1,30 @@
+dino  Cadillacs and Dinosaurs (World 930201)
+year: 1993    manufacturer: Capcom
+source: capcom/cps1.cpp    cloneof: -    players: 3
+cpus:
+  Motorola MC68000  12000000 Hz  tag=maincpu  family=M68000
+  Zilog Z80  8000000 Hz  tag=audiocpu  family=Z80
+audio: Speaker, QSound (HLE)
+display: 384x224 raster 59.637405 Hz
+rom regions:
+  aboardplds: 1116 bytes (other)
+  audiocpu: 131072 bytes (code)
+  bboardplds: 837 bytes (other)
+  cboardplds: 260 bytes (other)
+  dboardplds: 1116 bytes (other)
+  gfx: 4194304 bytes (gfx)
+  maincpu: 1572864 bytes (code)
+  qsound: 2097152 bytes (audio)
+scores:
+  windows: maybe
+    Motorola MC68000 is planned and has no translator yet; custom audio QSound (HLE) needs a hardware model
+  ps1: no
+    graphics 4.00 MiB fit in neither VRAM 1.00 MiB nor RAM 2.00 MiB; Motorola MC68000 is planned and has no translator yet; CPU demand 32.0 MIPS exceeds 85% of the 33 MIPS budget; translated code 13.50 MiB does not fit in 1.40 MiB usable RAM and would be paged from disc; audio ROM 2.00 MiB exceeds SPU RAM 512.0 KiB; custom audio QSound (HLE) needs a hardware model
+  saturn: no
+    graphics 4.00 MiB fit in neither VRAM 1.00 MiB nor RAM 2.00 MiB; Motorola MC68000 is planned and has no translator yet; 384x224 is above the comfortable 352x240; translated code 13.50 MiB does not fit in 1.40 MiB usable RAM and would be paged from disc; audio ROM 2.00 MiB exceeds SPU RAM 512.0 KiB; custom audio QSound (HLE) needs a hardware model
+  saturn_4mb: maybe
+    Motorola MC68000 is planned and has no translator yet; 384x224 is above the comfortable 352x240; graphics 4.00 MiB exceed VRAM 1.00 MiB but fit in RAM; translated code 13.50 MiB does not fit in 4.20 MiB usable RAM and would be paged from disc; audio ROM 2.00 MiB exceeds SPU RAM 512.0 KiB; custom audio QSound (HLE) needs a hardware model
+  dreamcast: maybe
+    Motorola MC68000 is planned and has no translator yet; translated code 13.50 MiB does not fit in 12.00 MiB usable RAM and would be paged from disc; custom audio QSound (HLE) needs a hardware model
+  n64: no
+    translated code 13.50 MiB does not fit in 8.00 MiB RAM; Motorola MC68000 is planned and has no translator yet; 384x224 is above the comfortable 320x240; graphics 4.00 MiB exceed VRAM 4.0 KiB but fit in RAM; textures must be sliced into 4.0 KiB TMEM tiles; custom audio QSound (HLE) needs a hardware model

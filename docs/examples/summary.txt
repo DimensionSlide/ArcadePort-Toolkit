@@ -1,0 +1,20 @@
+MAME 0.289 listxml. Rules: config/scoring.toml.
+
+machines: 50368
+games: 27119 (runnable, not bios, not device, not mechanical)
+
+all machines:
+  windows: yes=2845 maybe=7770 no=39753
+  ps1: yes=698 maybe=6487 no=43183
+  saturn: yes=696 maybe=6559 no=43113
+  saturn_4mb: yes=773 maybe=8301 no=41294
+  dreamcast: yes=2277 maybe=7767 no=40324
+  n64: yes=306 maybe=6453 no=43609
+
+games only:
+  windows: yes=2845 maybe=7770 no=16504
+  ps1: yes=698 maybe=6487 no=19934
+  saturn: yes=696 maybe=6559 no=19864
+  saturn_4mb: yes=773 maybe=8301 no=18045
+  dreamcast: yes=2277 maybe=7767 no=17075
+  n64: yes=306 maybe=6453 no=20360

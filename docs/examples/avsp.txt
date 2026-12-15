@@ -1,0 +1,27 @@
+avsp  Alien vs. Predator (Europe 940520)
+year: 1994    manufacturer: Capcom
+source: capcom/cps2.cpp    cloneof: -    players: 3
+cpus:
+  Motorola MC68000  16000000 Hz  tag=maincpu  family=M68000
+  Zilog Z80  8000000 Hz  tag=audiocpu  family=Z80
+audio: Speaker, QSound (HLE)
+display: 384x224 raster 59.637405 Hz
+rom regions:
+  audiocpu: 131072 bytes (code)
+  gfx: 12582912 bytes (gfx)
+  key: 20 bytes (other)
+  maincpu: 2097152 bytes (code)
+  qsound: 4194304 bytes (audio)
+scores:
+  windows: maybe
+    Motorola MC68000 is planned and has no translator yet; CPS-2 program ROMs are encrypted; a port has to decrypt the owner's ROM at build time; custom audio QSound (HLE) needs a hardware model
+  ps1: no
+    graphics 12.00 MiB fit in neither VRAM 1.00 MiB nor RAM 2.00 MiB; translated code 17.50 MiB does not fit in 2.00 MiB RAM; Motorola MC68000 is planned and has no translator yet; CPU demand 40.0 MIPS exceeds 85% of the 33 MIPS budget; audio ROM 4.00 MiB exceeds SPU RAM 512.0 KiB; CPS-2 program ROMs are encrypted; a port has to decrypt the owner's ROM at build time; custom audio QSound (HLE) needs a hardware model
+  saturn: no
+    graphics 12.00 MiB fit in neither VRAM 1.00 MiB nor RAM 2.00 MiB; translated code 17.50 MiB does not fit in 2.00 MiB RAM; Motorola MC68000 is planned and has no translator yet; CPU demand 40.0 MIPS exceeds 85% of the 40 MIPS budget; 384x224 is above the comfortable 352x240; audio ROM 4.00 MiB exceeds SPU RAM 512.0 KiB; CPS-2 program ROMs are encrypted; a port has to decrypt the owner's ROM at build time; custom audio QSound (HLE) needs a hardware model
+  saturn_4mb: no
+    graphics 12.00 MiB fit in neither VRAM 1.00 MiB nor RAM 6.00 MiB; Motorola MC68000 is planned and has no translator yet; CPU demand 40.0 MIPS exceeds 85% of the 40 MIPS budget; 384x224 is above the comfortable 352x240; translated code 17.50 MiB does not fit in 4.20 MiB usable RAM and would be paged from disc; audio ROM 4.00 MiB exceeds SPU RAM 512.0 KiB; CPS-2 program ROMs are encrypted; a port has to decrypt the owner's ROM at build time; custom audio QSound (HLE) needs a hardware model
+  dreamcast: maybe
+    Motorola MC68000 is planned and has no translator yet; graphics 12.00 MiB exceed VRAM 8.00 MiB but fit in RAM; translated code 17.50 MiB does not fit in 12.00 MiB usable RAM and would be paged from disc; audio ROM 4.00 MiB exceeds SPU RAM 2.00 MiB; CPS-2 program ROMs are encrypted; a port has to decrypt the owner's ROM at build time; custom audio QSound (HLE) needs a hardware model
+  n64: no
+    graphics 12.00 MiB fit in neither VRAM 4.0 KiB nor RAM 8.00 MiB; translated code 17.50 MiB does not fit in 8.00 MiB RAM; Motorola MC68000 is planned and has no translator yet; 384x224 is above the comfortable 320x240; textures must be sliced into 4.0 KiB TMEM tiles; CPS-2 program ROMs are encrypted; a port has to decrypt the owner's ROM at build time; custom audio QSound (HLE) needs a hardware model

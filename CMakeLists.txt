@@ -1,0 +1,54 @@
+cmake_minimum_required(VERSION 3.16)
+project(ArcadePort VERSION 0.1.0 LANGUAGES C)
+
+set(CMAKE_C_STANDARD 99)
+set(CMAKE_C_STANDARD_REQUIRED ON)
+set(CMAKE_C_EXTENSIONS OFF)
+
+add_library(arcadeport_z80
+    src/z80/z80_exec.c
+    src/z80/z80_decode.c
+    src/z80/z80_emit.c
+)
+target_include_directories(arcadeport_z80 PUBLIC ${CMAKE_SOURCE_DIR}/include)
+target_compile_options(arcadeport_z80 PRIVATE -Wall -Wextra)
+
+add_executable(test_z80 tests/test_z80.c)
+target_link_libraries(test_z80 PRIVATE arcadeport_z80)
+target_compile_options(test_z80 PRIVATE -Wall -Wextra)
+
+# Separate translation of the interpreter with a flat memory array. The
+# exerciser is too long to run through a function-pointer bus.
+add_executable(test_zex tests/test_zex.c src/z80/z80_exec.c)
+target_include_directories(test_zex PRIVATE ${CMAKE_SOURCE_DIR}/include)
+target_compile_definitions(test_zex PRIVATE Z80_DIRECT_MEM)
+target_compile_options(test_zex PRIVATE -O3 -Wall -Wextra)
+
+add_executable(test_emit tests/test_emit.c)
+target_link_libraries(test_emit PRIVATE arcadeport_z80)
+
+find_package(PkgConfig QUIET)
+if(PkgConfig_FOUND)
+    pkg_check_modules(SDL2 IMPORTED_TARGET sdl2)
+endif()
+if(SDL2_FOUND)
+    add_executable(arcadeport_window src/backend/sdl2/main.c)
+    target_link_libraries(arcadeport_window PRIVATE PkgConfig::SDL2)
+    target_include_directories(arcadeport_window PRIVATE ${CMAKE_SOURCE_DIR}/include)
+    target_compile_options(arcadeport_window PRIVATE -Wall -Wextra)
+endif()
+
+enable_testing()
+add_test(NAME z80_unit COMMAND test_z80)
+add_test(NAME analyze_fixture COMMAND ${CMAKE_COMMAND} -E env PYTHONPATH=${CMAKE_SOURCE_DIR}/tools
+         python3 ${CMAKE_SOURCE_DIR}/tests/test_analyze.py)
+add_test(NAME emit COMMAND ${CMAKE_COMMAND}
+    -DGEN=$<TARGET_FILE:test_emit>
+    -DCC=${CMAKE_C_COMPILER}
+    -DINC=${CMAKE_SOURCE_DIR}/include
+    -DSRC=${CMAKE_SOURCE_DIR}/src/z80/z80_exec.c
+    -DHARNESS=${CMAKE_SOURCE_DIR}/tests/emit_main.c
+    -P ${CMAKE_SOURCE_DIR}/tests/run_emit.cmake)
+add_test(NAME zexdoc COMMAND test_zex ${CMAKE_SOURCE_DIR}/third_party/zexall/zexdoc.com 25000000000)
+add_test(NAME zexall COMMAND test_zex ${CMAKE_SOURCE_DIR}/third_party/zexall/zexall.com 25000000000)
+set_tests_properties(zexdoc zexall PROPERTIES TIMEOUT 900)

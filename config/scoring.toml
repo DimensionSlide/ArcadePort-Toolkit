@@ -1,0 +1,156 @@
+# ArcadePort compatibility rules. Every number here is a guess the owner can
+# retune. The analyzer does not special-case individual games.
+#
+# Score combination, applied in order:
+#   any hard failure  -> no
+#   any soft failure  -> maybe
+#   otherwise         -> yes
+#
+# CPU demand (host MIPS) = sum over CPUs of (clock_Hz / 1e6) * cpu_cost.
+# clock_Hz is the clock attribute from MAME -listxml, which is the clock the
+# driver passes in. For the 80186 that is often the pin clock, before the
+# chip's internal divider. Fold that into cpu_cost rather than a second rule.
+#
+# Translated code size = sum over code regions of (region_bytes * expansion).
+# Region bytes are the sum of ROM file sizes in that region. listxml offsets
+# are hexadecimal and sizes are decimal; offsets are not added into the sum,
+# so sparse chip-select holes are not counted as data.
+#
+# A disc target may page translated code. Graphics are treated as random-access
+# and must sit in RAM or VRAM for a yes. Graphics that fit in RAM but not VRAM
+# are maybe. Graphics that fit in neither are no.
+
+[policy]
+supported = ["Z80"]
+planned = ["M68000", "M6809", "M6502", "I80186", "I8086"]
+refresh_hz = 60.0
+refresh_tolerance_hz = 0.75
+cpu_soft_ratio = 0.85
+cpu_hard_ratio = 3.0
+# Translated code larger than this multiple of target RAM is a hard no even
+# when the target has a disc to page from.
+code_hard_ratio = 8.0
+code_page_limit_bytes = 33554432
+usable_ram_default = 0.70
+# Protection MCUs downgrade to maybe instead of no. Substrings match the MAME chip name.
+protection_substrings = ["8751", "8748", "8749", "8051", "8048", "68705", "m68705"]
+
+[expansion]
+default = 12.0
+Z80 = 12.0
+M68000 = 8.0
+M6809 = 12.0
+M6502 = 12.0
+I80186 = 8.0
+I8086 = 8.0
+MCU = 4.0
+
+[cpu_cost]
+default = 2.5
+Z80 = 1.0
+M68000 = 2.0
+M6809 = 1.5
+M6502 = 1.2
+I80186 = 1.2
+I8086 = 1.5
+MCU = 0.4
+
+[audio]
+ignore_substrings = ["speaker"]
+standard_substrings = [
+  "ay-3-891", "ym2149", "ym2203", "ym2151", "ym2612", "ym3812", "ym2413",
+  "sn764", "dac", "oki", "msm5205", "msm6295", "pokey", "ad7524", "ad7533",
+  "beeper", "samples",
+]
+# Custom synthesizers that need their own hardware model.
+custom_substrings = ["qsound", "k054539", "k053260", "scsp", "rf5c", "c140", "c352", "namco custom"]
+
+# Traits listxml does not carry. Keyed by the sourcefile attribute.
+[drivers."capcom/cps2.cpp"]
+encryption = true
+note = "CPS-2 program ROMs are encrypted; a port has to decrypt the owner's ROM at build time"
+
+[targets.windows]
+ram = 268435456
+vram = 67108864
+cpu_mips = 8000
+spu_ram = 16777216
+max_width = 1920
+max_height = 1440
+comfortable_width = 1920
+comfortable_height = 1440
+refresh_locked = false
+has_disc = false
+usable_ram_fraction = 0.85
+framebuffer_bpp = 4
+double_buffer = true
+
+[targets.ps1]
+ram = 2097152
+vram = 1048576
+cpu_mips = 33
+spu_ram = 524288
+max_width = 640
+max_height = 480
+comfortable_width = 384
+comfortable_height = 240
+refresh_locked = true
+has_disc = true
+usable_ram_fraction = 0.70
+framebuffer_bpp = 2
+double_buffer = true
+
+[targets.saturn]
+ram = 2097152
+vram = 1048576
+cpu_mips = 40
+spu_ram = 524288
+max_width = 704
+max_height = 480
+comfortable_width = 352
+comfortable_height = 240
+refresh_locked = true
+has_disc = true
+usable_ram_fraction = 0.70
+framebuffer_bpp = 2
+double_buffer = true
+
+[targets.saturn_4mb]
+inherits = "saturn"
+# 2 MiB internal work RAM plus a 4 MiB cart.
+ram = 6291456
+
+[targets.dreamcast]
+ram = 16777216
+vram = 8388608
+cpu_mips = 200
+spu_ram = 2097152
+max_width = 1024
+max_height = 768
+comfortable_width = 640
+comfortable_height = 480
+refresh_locked = true
+has_disc = true
+usable_ram_fraction = 0.75
+framebuffer_bpp = 2
+double_buffer = true
+
+[targets.n64]
+# Expansion Pak configuration. TMEM is 4 KiB, so textures are sliced even
+# when the framebuffer lives in RDRAM. That alone keeps a textured game off
+# "yes". Base RDRAM without the pak is 4 MiB and is not the scored config.
+ram = 8388608
+vram = 4096
+tmem = 4096
+cpu_mips = 90
+spu_ram = 0
+max_width = 640
+max_height = 480
+comfortable_width = 320
+comfortable_height = 240
+refresh_locked = true
+has_disc = false
+usable_ram_fraction = 0.65
+framebuffer_bpp = 2
+double_buffer = true
+tmem_forces_maybe = true

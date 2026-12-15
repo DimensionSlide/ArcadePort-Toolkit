@@ -3,6 +3,71 @@
 Newest first. Each entry is a date, what was done, what works, what does not
 work yet, and what is next.
 
+## 2026-12-15 — Phase 2, 80186 translator
+
+### Done
+
+- Added an 80186 real-mode translator with the same shape as the Z80 one:
+  decoder, interpreter, C emitter, and a byte-wide memory and I/O bus.
+  Segment:offset addressing wraps at 1 MiB. Prefixes, REP string ops, and
+  the 80186 additions (PUSHA/POPA, ENTER/LEAVE, BOUND, PUSH imm, IMUL imm,
+  immediate shifts, INS/OUTS) are implemented.
+- Flag results for the shared ISA follow the 8086 silicon behavior in the
+  MIT-licensed SingleStepTests 8086 v1 suite, including flags Intel left
+  undefined.
+- Added a hardware-layer stub for the 80186 timer, interrupt controller, DMA,
+  and chip-select registers, and a work-in-progress Leland sound latch
+  (Z80 command at I/O 0xF2/0xF4, six DAC channels). No samples are mixed yet.
+- Moved `I80186` from planned to supported in `config/scoring.toml`.
+
+### What works
+
+- `ctest` i186 unit tests and the emitter round trip pass. The round trip
+  compiles `mov ax,0` / `add ax,10` / `hlt` and matches the interpreter,
+  including flags.
+- Single-step sample, 8 cases per published opcode file, 0 failures:
+
+  | Group | fail/ran |
+  | --- | --- |
+  | alu | 0/472 |
+  | alu-imm | 0/256 |
+  | shift | 0/256 |
+  | mul-div | 0/64 |
+  | string-moffs | 0/128 |
+  | inc-dec | 0/128 |
+  | push-pop | 0/120 |
+  | jcc | 0/128 |
+  | control | 0/96 |
+  | mov-group | 0/96 |
+  | mov-imm | 0/128 |
+  | loop-io-branch | 0/128 |
+  | convert-flags | 0/120 |
+  | inc-call-push | 0/80 |
+  | group-f | 0/120 |
+  | shift-bcd | 0/32 |
+  | total | 0/2352 |
+
+- Off Road and Track-Pak now score `yes` on Windows. PS1, Saturn, Saturn
+  with the 4 MiB cart, and Dreamcast stay `maybe` (65.96 Hz, and paging on
+  the small machines). N64 stays `no`.
+
+### What does not work yet
+
+- The official 80186 single-step repository is only a title page, so the
+  80186-only opcodes are covered by unit tests, not by silicon traces.
+  8086 alias encodings of those opcodes (60-6F, C0, C1, C8, C9) and PUSH SP
+  (8086 pushes the already-decremented SP) are skipped. ESC/FPU opcodes
+  D8-DF are skipped. v1 publishes no file for WAIT, HLT, the prefix bytes,
+  or FE forms other than INC/DEC.
+- The peripheral block stores registers and ticks a timer. It does not run
+  DMA or prioritize interrupts.
+- The Leland DAC path does not produce audio, and no game boots.
+
+### Next
+
+- Drive the 80186 from the Off Road sound map and compare a RAM trace.
+- Fill in DMA and the interrupt controller once a sound trace needs them.
+
 ## 2026-12-14 — Phase 1
 
 ### Done

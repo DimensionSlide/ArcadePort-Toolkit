@@ -21,8 +21,8 @@
 # are maybe. Graphics that fit in neither are no.
 
 [policy]
-supported = ["Z80"]
-planned = ["M68000", "M6809", "M6502", "I80186", "I8086"]
+supported = ["Z80", "I80186"]
+planned = ["M68000", "M6809", "M6502", "I8086"]
 refresh_hz = 60.0
 refresh_tolerance_hz = 0.75
 cpu_soft_ratio = 0.85

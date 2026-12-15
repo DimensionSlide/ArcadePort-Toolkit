@@ -15,15 +15,15 @@ rom regions:
   master: 262144 bytes (code)
   slave: 335872 bytes (code)
 scores:
-  windows: maybe
-    Intel 80186 is planned and has no translator yet
+  windows: yes
+    CPU demand 31.2 MIPS fits in 8000; 320x240 fits; refresh 65.96 Hz is 5.96 Hz away from 60 Hz; the host can pace the simulation at the original rate; graphics 96.0 KiB fit in VRAM; translated code 9.84 MiB fits with the working set
   ps1: maybe
-    Intel 80186 is planned and has no translator yet; CPU demand 31.2 MIPS exceeds 85% of the 33 MIPS budget; refresh 65.96 Hz is 5.96 Hz away from 60 Hz; this target presents at a fixed rate; translated code 9.84 MiB does not fit in 1.40 MiB usable RAM and would be paged from disc
+    CPU demand 31.2 MIPS exceeds 85% of the 33 MIPS budget; refresh 65.96 Hz is 5.96 Hz away from 60 Hz; this target presents at a fixed rate; translated code 9.84 MiB does not fit in 1.40 MiB usable RAM and would be paged from disc
   saturn: maybe
-    Intel 80186 is planned and has no translator yet; refresh 65.96 Hz is 5.96 Hz away from 60 Hz; this target presents at a fixed rate; translated code 9.84 MiB does not fit in 1.40 MiB usable RAM and would be paged from disc
+    refresh 65.96 Hz is 5.96 Hz away from 60 Hz; this target presents at a fixed rate; translated code 9.84 MiB does not fit in 1.40 MiB usable RAM and would be paged from disc
   saturn_4mb: maybe
-    Intel 80186 is planned and has no translator yet; refresh 65.96 Hz is 5.96 Hz away from 60 Hz; this target presents at a fixed rate; translated code 9.84 MiB does not fit in 4.20 MiB usable RAM and would be paged from disc
+    refresh 65.96 Hz is 5.96 Hz away from 60 Hz; this target presents at a fixed rate; translated code 9.84 MiB does not fit in 4.20 MiB usable RAM and would be paged from disc
   dreamcast: maybe
-    Intel 80186 is planned and has no translator yet; refresh 65.96 Hz is 5.96 Hz away from 60 Hz; this target presents at a fixed rate
+    refresh 65.96 Hz is 5.96 Hz away from 60 Hz; this target presents at a fixed rate
   n64: no
-    translated code 9.84 MiB does not fit in 8.00 MiB RAM; Intel 80186 is planned and has no translator yet; refresh 65.96 Hz is 5.96 Hz away from 60 Hz; this target presents at a fixed rate; graphics 96.0 KiB exceed VRAM 4.0 KiB but fit in RAM; textures must be sliced into 4.0 KiB TMEM tiles
+    translated code 9.84 MiB does not fit in 8.00 MiB RAM; refresh 65.96 Hz is 5.96 Hz away from 60 Hz; this target presents at a fixed rate; graphics 96.0 KiB exceed VRAM 4.0 KiB but fit in RAM; textures must be sliced into 4.0 KiB TMEM tiles

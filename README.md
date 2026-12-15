@@ -66,18 +66,18 @@ DRAM behind I/O ports, not a giant ROM set.
 
 | Target | offroad | offroadt |
 | --- | --- | --- |
-| windows | maybe | maybe |
+| windows | yes | yes |
 | ps1 | maybe | maybe |
 | saturn | maybe | maybe |
 | saturn_4mb | maybe | maybe |
 | dreamcast | maybe | maybe |
 | n64 | no | no |
 
-Windows is `maybe` only because the 80186 translator does not exist yet. The
-PC can pace the simulation at 65.96 Hz. PS1 and Saturn can page the ~10 MiB
-of translated code from disc, but they cannot present 65.96 Hz, and the PS1's
-33 MIPS budget is past 85% (31.2 MIPS). Dreamcast has room for the code and
-the 96 KiB of graphics; it is still `maybe` for the 80186 and the refresh.
+Windows is `yes`: both Z80s and the 80186 are supported, 320x240 fits, and
+the host can pace the simulation at 65.96 Hz. PS1 and Saturn can page the
+~10 MiB of translated code from disc, but they cannot present 65.96 Hz, and
+the PS1's 33 MIPS budget is past 85% (31.2 MIPS). Dreamcast has room for the
+code and the 96 KiB of graphics; it is still `maybe` because of the refresh.
 N64 is `no` because the translated code does not fit in 8 MiB with no disc to
 page from. Track-Pak is the same shape with a larger slave ROM (11.3 MiB
 translated instead of 9.8).
@@ -121,12 +121,12 @@ in that game set. Devices and mechanicals are `no`.
 
 | Target | yes | maybe | no |
 | --- | --- | --- | --- |
-| windows | 2845 | 7770 | 16504 |
-| ps1 | 698 | 6487 | 19934 |
-| saturn | 696 | 6559 | 19864 |
-| saturn_4mb | 773 | 8301 | 18045 |
-| dreamcast | 2277 | 7767 | 17075 |
-| n64 | 306 | 6453 | 20360 |
+| windows | 2895 | 7720 | 16504 |
+| ps1 | 700 | 6485 | 19934 |
+| saturn | 698 | 6557 | 19864 |
+| saturn_4mb | 776 | 8298 | 18045 |
+| dreamcast | 2280 | 7764 | 17075 |
+| n64 | 309 | 6450 | 20360 |
 
 `yes` on Windows is a Z80-only machine whose ROMs fit the budget. `maybe` is
 the interesting set for the next CPUs: 68000, 6809, 6502, 80186. The factors

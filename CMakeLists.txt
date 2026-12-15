@@ -49,11 +49,14 @@ target_compile_options(test_i186 PRIVATE -Wall -Wextra)
 add_executable(test_i186_emit tests/test_i186_emit.c)
 target_link_libraries(test_i186_emit PRIVATE arcadeport_i186)
 
+find_package(ZLIB REQUIRED)
+
 add_library(arcadeport_leland
     src/boards/leland.c
+    src/boards/leland_zip.c
 )
 target_include_directories(arcadeport_leland PUBLIC ${CMAKE_SOURCE_DIR}/include)
-target_link_libraries(arcadeport_leland PUBLIC arcadeport_z80 arcadeport_i186)
+target_link_libraries(arcadeport_leland PUBLIC arcadeport_z80 arcadeport_i186 ZLIB::ZLIB)
 target_compile_options(arcadeport_leland PRIVATE -Wall -Wextra)
 
 add_executable(test_leland tests/test_leland.c)
@@ -64,17 +67,28 @@ find_package(PkgConfig QUIET)
 if(PkgConfig_FOUND)
     pkg_check_modules(SDL2 IMPORTED_TARGET sdl2)
 endif()
+add_executable(arcadeport-pack src/app/pack.c)
+target_link_libraries(arcadeport-pack PRIVATE arcadeport_leland)
+target_compile_options(arcadeport-pack PRIVATE -Wall -Wextra)
+
 if(SDL2_FOUND)
     add_executable(arcadeport_window src/backend/sdl2/main.c)
     target_link_libraries(arcadeport_window PRIVATE PkgConfig::SDL2)
     target_include_directories(arcadeport_window PRIVATE ${CMAKE_SOURCE_DIR}/include)
     target_compile_options(arcadeport_window PRIVATE -Wall -Wextra)
+
+    add_executable(arcadeport src/app/arcadeport.c)
+    target_link_libraries(arcadeport PRIVATE arcadeport_leland PkgConfig::SDL2)
+    target_compile_options(arcadeport PRIVATE -Wall -Wextra)
 endif()
 
 enable_testing()
 add_test(NAME z80_unit COMMAND test_z80)
 add_test(NAME i186_unit COMMAND test_i186)
 add_test(NAME leland_board COMMAND test_leland)
+if(SDL2_FOUND)
+    add_test(NAME arcadeport_demo COMMAND arcadeport --demo)
+endif()
 add_test(NAME i186_emit COMMAND ${CMAKE_COMMAND}
     -DGEN=$<TARGET_FILE:test_i186_emit>
     -DCC=${CMAKE_C_COMPILER}

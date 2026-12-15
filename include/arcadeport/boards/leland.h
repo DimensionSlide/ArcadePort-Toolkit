@@ -53,6 +53,15 @@ void leland_reset(leland_t *board);
 int leland_load_region(leland_t *board, const char *name,
                        const uint8_t *data, size_t size);
 
+/* Place one ROM file inside a region. odd=1 writes every other byte
+   starting at offset (80186 interleaved ROMs). */
+int leland_load_bytes(leland_t *board, const char *region, uint32_t offset,
+                      const uint8_t *data, size_t size, int odd);
+
+/* Read a MAME zip the player already owns. Does not keep the zip.
+   Returns 0 after the bank rotate. err receives a short reason. */
+int leland_load_zip(leland_t *board, const char *path, char *err, size_t errlen);
+
 /* Rotate master once and slave twice, matching the board init. */
 void leland_finish_load(leland_t *board);
 
@@ -73,6 +82,8 @@ leland_machine leland_machine_id(const leland_t *board);
 void leland_mix(const leland_t *board, int16_t *dst, int n);
 
 int leland_write_gamebin(const leland_t *board, FILE *out);
+/* Emit the translated master entry block. The running exe still interprets. */
+int leland_emit_master(const leland_t *board, FILE *out, size_t bytes);
 int leland_read_gamebin(leland_t *board, FILE *in);
 
 /* One ROM file inside a MAME zip. offset is into the region. */

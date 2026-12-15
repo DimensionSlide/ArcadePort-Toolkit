@@ -702,10 +702,25 @@ static uint8_t *region_ptr(leland_t *b, const char *name, uint32_t *cap) {
 }
 
 int leland_load_region(leland_t *b, const char *name, const uint8_t *data, size_t size) {
+    return leland_load_bytes(b, name, 0, data, size, 0);
+}
+
+int leland_load_bytes(leland_t *b, const char *region, uint32_t offset,
+                      const uint8_t *data, size_t size, int odd) {
     uint32_t cap = 0;
-    uint8_t *dst = region_ptr(b, name, &cap);
-    if (!dst || size > cap) return -1;
-    memcpy(dst, data, size);
+    uint8_t *dst = region_ptr(b, region, &cap);
+    size_t i;
+    if (!dst) return -1;
+    if (!odd) {
+        if ((uint64_t)offset + size > cap) return -1;
+        memcpy(dst + offset, data, size);
+    } else {
+        for (i = 0; i < size; i++) {
+            uint32_t at = offset + (uint32_t)(i * 2);
+            if (at >= cap) return -1;
+            dst[at] = data[i];
+        }
+    }
     b->loaded = 0;
     return 0;
 }
@@ -852,6 +867,12 @@ static int get_u32(FILE *in, uint32_t *v) {
     if (fread(b, 1, 4, in) != 4) return -1;
     *v = (uint32_t)b[0] | ((uint32_t)b[1] << 8) | ((uint32_t)b[2] << 16) | ((uint32_t)b[3] << 24);
     return 0;
+}
+
+int leland_emit_master(const leland_t *b, FILE *out, size_t bytes) {
+    if (!b || !out) return -1;
+    if (bytes > 64) bytes = 64;
+    return z80_emit_c(b->master_rom, bytes, 0, out);
 }
 
 int leland_write_gamebin(const leland_t *b, FILE *out) {

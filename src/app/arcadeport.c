@@ -1,0 +1,623 @@
+#define _POSIX_C_SOURCE 200809L
+#define SDL_MAIN_HANDLED
+#include <SDL.h>
+
+#include "arcadeport/boards/leland.h"
+
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#ifdef _WIN32
+#include <direct.h>
+#include <windows.h>
+#else
+#include <unistd.h>
+#endif
+
+#define MENU_H 22
+
+typedef struct settings {
+    int scale;
+    int fullscreen;
+    int vsync;
+    int crt;
+    int volume;
+    int mute;
+    int sensitivity;
+    int service;
+    int key_left, key_right, key_gas, key_nitro;
+    int player;
+} settings;
+
+static settings g_set;
+static leland_t *g_board;
+static int g_have_game;
+static char g_status[160];
+static char g_exe[1024];
+static char g_ini[1100];
+
+static void defaults(void) {
+    memset(&g_set, 0, sizeof g_set);
+    g_set.scale = 2;
+    g_set.vsync = 1;
+    g_set.crt = 25;
+    g_set.volume = 80;
+    g_set.sensitivity = 80;
+    g_set.key_left = SDL_SCANCODE_LEFT;
+    g_set.key_right = SDL_SCANCODE_RIGHT;
+    g_set.key_gas = SDL_SCANCODE_Z;
+    g_set.key_nitro = SDL_SCANCODE_X;
+}
+
+static void exe_path(void) {
+#ifdef _WIN32
+    GetModuleFileNameA(NULL, g_exe, sizeof g_exe);
+#else
+    ssize_t n = readlink("/proc/self/exe", g_exe, sizeof g_exe - 1);
+    if (n < 0) n = 0;
+    g_exe[n] = 0;
+#endif
+    snprintf(g_ini, sizeof g_ini, "%s", g_exe);
+    {
+        char *slash = strrchr(g_ini, '/');
+        char *bslash = strrchr(g_ini, '\\');
+        char *cut = slash > bslash ? slash : bslash;
+        if (cut) snprintf(cut + 1, sizeof g_ini - (size_t)(cut + 1 - g_ini), "arcadeport.ini");
+        else snprintf(g_ini, sizeof g_ini, "arcadeport.ini");
+    }
+}
+
+static void load_ini(void) {
+    FILE *f = fopen(g_ini, "r");
+    char line[128];
+    defaults();
+    if (!f) return;
+    while (fgets(line, sizeof line, f)) {
+        int v = 0;
+        if (sscanf(line, "scale=%d", &v) == 1) g_set.scale = v;
+        else if (sscanf(line, "fullscreen=%d", &v) == 1) g_set.fullscreen = v;
+        else if (sscanf(line, "vsync=%d", &v) == 1) g_set.vsync = v;
+        else if (sscanf(line, "crt=%d", &v) == 1) g_set.crt = v;
+        else if (sscanf(line, "volume=%d", &v) == 1) g_set.volume = v;
+        else if (sscanf(line, "mute=%d", &v) == 1) g_set.mute = v;
+        else if (sscanf(line, "sensitivity=%d", &v) == 1) g_set.sensitivity = v;
+        else if (sscanf(line, "service=%d", &v) == 1) g_set.service = v;
+        else if (sscanf(line, "key_left=%d", &v) == 1) g_set.key_left = v;
+        else if (sscanf(line, "key_right=%d", &v) == 1) g_set.key_right = v;
+        else if (sscanf(line, "key_gas=%d", &v) == 1) g_set.key_gas = v;
+        else if (sscanf(line, "key_nitro=%d", &v) == 1) g_set.key_nitro = v;
+        else if (sscanf(line, "player=%d", &v) == 1) g_set.player = v;
+    }
+    fclose(f);
+    if (g_set.scale < 1) g_set.scale = 1;
+    if (g_set.scale > 6) g_set.scale = 6;
+    if (g_set.crt < 0) g_set.crt = 0;
+    if (g_set.crt > 100) g_set.crt = 100;
+    if (g_set.volume < 0) g_set.volume = 0;
+    if (g_set.volume > 100) g_set.volume = 100;
+    if (g_set.sensitivity < 10) g_set.sensitivity = 10;
+    if (g_set.sensitivity > 200) g_set.sensitivity = 200;
+}
+
+static void save_ini(void) {
+    FILE *f = fopen(g_ini, "w");
+    if (!f) return;
+    fprintf(f, "scale=%d\nfullscreen=%d\nvsync=%d\ncrt=%d\nvolume=%d\nmute=%d\n",
+            g_set.scale, g_set.fullscreen, g_set.vsync, g_set.crt, g_set.volume, g_set.mute);
+    fprintf(f, "sensitivity=%d\nservice=%d\nplayer=%d\n", g_set.sensitivity, g_set.service, g_set.player);
+    fprintf(f, "key_left=%d\nkey_right=%d\nkey_gas=%d\nkey_nitro=%d\n",
+            g_set.key_left, g_set.key_right, g_set.key_gas, g_set.key_nitro);
+    fclose(f);
+}
+
+static int overlay_open(FILE **out, uint32_t *size) {
+    FILE *f = fopen(g_exe, "rb");
+    uint8_t tail[8];
+    if (!f) return 0;
+    if (fseek(f, -8, SEEK_END) != 0) {
+        fclose(f);
+        return 0;
+    }
+    if (fread(tail, 1, 8, f) != 8) {
+        fclose(f);
+        return 0;
+    }
+    if (memcmp(tail + 4, "APGX", 4) != 0) {
+        fclose(f);
+        return 0;
+    }
+    *size = (uint32_t)tail[0] | ((uint32_t)tail[1] << 8) | ((uint32_t)tail[2] << 16) | ((uint32_t)tail[3] << 24);
+    if (fseek(f, -((long)*size + 8), SEEK_END) != 0) {
+        fclose(f);
+        return 0;
+    }
+    *out = f;
+    return 1;
+}
+
+static uint32_t bgr233(uint8_t raw) {
+    static const uint8_t pal3[8] = {0, 36, 73, 109, 146, 182, 219, 255};
+    static const uint8_t pal2[4] = {0, 85, 170, 255};
+    return 0xff000000u | ((uint32_t)pal3[raw & 7] << 16) | ((uint32_t)pal3[(raw >> 3) & 7] << 8) | pal2[(raw >> 6) & 3];
+}
+
+static int run_demo(const char *dump) {
+    static const uint8_t prog[] = {
+        0x3e, 0x03, 0xd3, 0xc9, 0x3e, 0x07, 0x21, 0x00, 0xf0, 0x77, 0x76
+    };
+    leland_t *b = leland_create(LELAND_OFFROAD);
+    const uint8_t halt = 0x76;
+    if (!b) return 1;
+    leland_load_region(b, "master", prog, sizeof prog);
+    leland_load_region(b, "slave", &halt, 1);
+    leland_run(b, 400);
+    leland_render(b);
+    if (leland_pixels(b)[0] != bgr233(0x07)) {
+        fprintf(stderr, "demo frame mismatch\n");
+        leland_destroy(b);
+        return 1;
+    }
+    if (dump) {
+        FILE *f = fopen(dump, "wb");
+        if (!f) {
+            leland_destroy(b);
+            return 1;
+        }
+        fwrite(leland_pixels(b), 4, (size_t)LELAND_W * LELAND_H, f);
+        fclose(f);
+    }
+    leland_destroy(b);
+    printf("demo frame: ok\n");
+    return 0;
+}
+
+static const uint8_t *glyph(char c) {
+    static const uint8_t sp[7] = {0};
+    static const uint8_t unk[7] = {0x1f, 0x11, 0x11, 0x11, 0x11, 0x11, 0x1f};
+    static const uint8_t g[][7] = {
+        {0x0e, 0x11, 0x11, 0x1f, 0x11, 0x11, 0x11}, /* A */
+        {0x1e, 0x11, 0x1e, 0x11, 0x11, 0x11, 0x1e},
+        {0x0e, 0x11, 0x10, 0x10, 0x10, 0x11, 0x0e},
+        {0x1e, 0x11, 0x11, 0x11, 0x11, 0x11, 0x1e},
+        {0x1f, 0x10, 0x1e, 0x10, 0x10, 0x10, 0x1f},
+        {0x1f, 0x10, 0x1e, 0x10, 0x10, 0x10, 0x10},
+        {0x0e, 0x11, 0x10, 0x17, 0x11, 0x11, 0x0f},
+        {0x11, 0x11, 0x1f, 0x11, 0x11, 0x11, 0x11},
+        {0x1f, 0x04, 0x04, 0x04, 0x04, 0x04, 0x1f},
+        {0x01, 0x01, 0x01, 0x01, 0x11, 0x11, 0x0e},
+        {0x11, 0x12, 0x14, 0x18, 0x14, 0x12, 0x11},
+        {0x10, 0x10, 0x10, 0x10, 0x10, 0x10, 0x1f},
+        {0x11, 0x1b, 0x15, 0x11, 0x11, 0x11, 0x11},
+        {0x11, 0x19, 0x15, 0x13, 0x11, 0x11, 0x11},
+        {0x0e, 0x11, 0x11, 0x11, 0x11, 0x11, 0x0e},
+        {0x1e, 0x11, 0x11, 0x1e, 0x10, 0x10, 0x10},
+        {0x0e, 0x11, 0x11, 0x11, 0x15, 0x12, 0x0d},
+        {0x1e, 0x11, 0x11, 0x1e, 0x14, 0x12, 0x11},
+        {0x0f, 0x10, 0x10, 0x0e, 0x01, 0x01, 0x1e},
+        {0x1f, 0x04, 0x04, 0x04, 0x04, 0x04, 0x04},
+        {0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0x0e},
+        {0x11, 0x11, 0x11, 0x11, 0x11, 0x0a, 0x04},
+        {0x11, 0x11, 0x11, 0x15, 0x15, 0x15, 0x0a},
+        {0x11, 0x11, 0x0a, 0x04, 0x0a, 0x11, 0x11},
+        {0x11, 0x11, 0x0a, 0x04, 0x04, 0x04, 0x04},
+        {0x1f, 0x01, 0x02, 0x04, 0x08, 0x10, 0x1f}
+    };
+    static const uint8_t d[10][7] = {
+        {0x0e, 0x11, 0x13, 0x15, 0x19, 0x11, 0x0e},
+        {0x04, 0x0c, 0x04, 0x04, 0x04, 0x04, 0x0e},
+        {0x0e, 0x11, 0x01, 0x06, 0x08, 0x10, 0x1f},
+        {0x1f, 0x02, 0x04, 0x02, 0x01, 0x11, 0x0e},
+        {0x02, 0x06, 0x0a, 0x12, 0x1f, 0x02, 0x02},
+        {0x1f, 0x10, 0x1e, 0x01, 0x01, 0x11, 0x0e},
+        {0x06, 0x08, 0x10, 0x1e, 0x11, 0x11, 0x0e},
+        {0x1f, 0x01, 0x02, 0x04, 0x08, 0x08, 0x08},
+        {0x0e, 0x11, 0x11, 0x0e, 0x11, 0x11, 0x0e},
+        {0x0e, 0x11, 0x11, 0x0f, 0x01, 0x02, 0x0c}
+    };
+    if (c >= 'a' && c <= 'z') c = (char)(c - 32);
+    if (c >= 'A' && c <= 'Z') return g[c - 'A'];
+    if (c >= '0' && c <= '9') return d[c - '0'];
+    if (c == ' ' ) return sp;
+    if (c == '-') {
+        static const uint8_t dash[7] = {0, 0, 0, 0x1f, 0, 0, 0};
+        return dash;
+    }
+    if (c == '.') {
+        static const uint8_t dot[7] = {0, 0, 0, 0, 0, 0x0c, 0x0c};
+        return dot;
+    }
+    return unk;
+}
+
+static void draw_text(SDL_Renderer *r, int x, int y, const char *s, SDL_Color col) {
+    SDL_SetRenderDrawColor(r, col.r, col.g, col.b, 255);
+    for (; *s; s++, x += 6) {
+        const uint8_t *rows = glyph(*s);
+        int row, colb;
+        for (row = 0; row < 7; row++)
+            for (colb = 0; colb < 5; colb++)
+                if (rows[row] & (0x10 >> colb)) {
+                    SDL_Rect px = {x + colb, y + row, 1, 1};
+                    SDL_RenderFillRect(r, &px);
+                }
+    }
+}
+
+static void audio_cb(void *ud, Uint8 *stream, int len) {
+    int16_t *dst = (int16_t *)stream;
+    int n = len / 2;
+    int i;
+    (void)ud;
+    if (!g_board || g_set.mute || !g_have_game) {
+        memset(stream, 0, (size_t)len);
+        return;
+    }
+    leland_mix(g_board, dst, n);
+    for (i = 0; i < n; i++) dst[i] = (int16_t)((int)dst[i] * g_set.volume / 100);
+}
+
+static void apply_crt(uint32_t *dst, const uint32_t *src) {
+    int i;
+    int keep = 100 - g_set.crt / 2;
+    if (keep < 20) keep = 20;
+    for (i = 0; i < LELAND_W * LELAND_H; i++) {
+        uint32_t p = src[i];
+        if ((i / LELAND_W) & 1) {
+            uint32_t r = ((p >> 16) & 255) * (unsigned)keep / 100;
+            uint32_t g = ((p >> 8) & 255) * (unsigned)keep / 100;
+            uint32_t b = (p & 255) * (unsigned)keep / 100;
+            p = 0xff000000u | (r << 16) | (g << 8) | b;
+        }
+        dst[i] = p;
+    }
+}
+
+static const char *machine_name(leland_machine id) {
+    if (id == LELAND_OFFROADT) return "Track-Pak";
+    if (id == LELAND_OFFROADT2P) return "Track-Pak 2P";
+    return "Super Off-Road";
+}
+
+static leland_machine parse_machine(const char *s) {
+    if (s && strcmp(s, "offroadt2p") == 0) return LELAND_OFFROADT2P;
+    if (s && strcmp(s, "offroadt") == 0) return LELAND_OFFROADT;
+    return LELAND_OFFROAD;
+}
+
+int main(int argc, char **argv) {
+    int i;
+    const char *dump = NULL;
+    const char *zip = NULL;
+    const char *machine_arg = NULL;
+    int demo = 0;
+    int check = 0;
+    for (i = 1; i < argc; i++) {
+        if (strcmp(argv[i], "--demo") == 0) demo = 1;
+        else if (strcmp(argv[i], "--check") == 0) check = 1;
+        else if (strcmp(argv[i], "--dump") == 0 && i + 1 < argc) dump = argv[++i];
+        else if (strcmp(argv[i], "--machine") == 0 && i + 1 < argc) machine_arg = argv[++i];
+        else if (argv[i][0] != '-') zip = argv[i];
+    }
+    if (demo) return run_demo(dump);
+    exe_path();
+    load_ini();
+
+    {
+        FILE *ov = NULL;
+        uint32_t ov_size = 0;
+        leland_machine id = parse_machine(machine_arg);
+        char err[160];
+        if (!machine_arg && overlay_open(&ov, &ov_size)) {
+            char magic[4];
+            uint32_t mid = 0;
+            uint8_t b[4];
+            if (fread(magic, 1, 4, ov) == 4 && memcmp(magic, "APG1", 4) == 0 && fread(b, 1, 4, ov) == 4) {
+                mid = (uint32_t)b[0] | ((uint32_t)b[1] << 8) | ((uint32_t)b[2] << 16) | ((uint32_t)b[3] << 24);
+                if (mid <= LELAND_OFFROADT2P) id = (leland_machine)mid;
+            }
+            fclose(ov);
+            ov = NULL;
+        }
+        g_board = leland_create(id);
+        if (!g_board) return 1;
+        if (overlay_open(&ov, &ov_size)) {
+            if (leland_read_gamebin(g_board, ov) == 0) {
+                g_have_game = 1;
+                snprintf(g_status, sizeof g_status, "%s  (embedded copy)", machine_name(id));
+            }
+            fclose(ov);
+        }
+        if (!g_have_game && zip) {
+            if (leland_load_zip(g_board, zip, err, sizeof err) == 0) {
+                g_have_game = 1;
+                snprintf(g_status, sizeof g_status, "%s", machine_name(id));
+            } else {
+                snprintf(g_status, sizeof g_status, "%s", err);
+            }
+        }
+        if (!g_have_game && !g_status[0])
+            snprintf(g_status, sizeof g_status, "No game - Game Load or drop a zip");
+        if (check) {
+            if (!g_have_game) {
+                fprintf(stderr, "%s\n", g_status);
+                leland_destroy(g_board);
+                return 1;
+            }
+            leland_run(g_board, 200);
+            printf("loaded %s\n", machine_name(leland_machine_id(g_board)));
+            leland_destroy(g_board);
+            return 0;
+        }
+    }
+
+    if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_AUDIO | SDL_INIT_GAMECONTROLLER) != 0) {
+        fprintf(stderr, "SDL_Init: %s\n", SDL_GetError());
+        return 1;
+    }
+    {
+        SDL_Window *win;
+        SDL_Renderer *ren;
+        SDL_Texture *tex;
+        SDL_AudioDeviceID audio;
+        SDL_AudioSpec want, have;
+        uint32_t *crt_buf = (uint32_t *)malloc(sizeof(uint32_t) * LELAND_W * LELAND_H);
+        int menu = 0;
+        int paused = 0;
+        int typing = 0;
+        int binding = 0;
+        char typed[512];
+        int quit = 0;
+        SDL_GameController *pad[3] = {0, 0, 0};
+        const char *menus[5] = {"Game", "Controls", "Video", "Audio", "Options"};
+        typed[0] = 0;
+        if (!crt_buf) return 1;
+        SDL_SetHint(SDL_HINT_RENDER_SCALE_QUALITY, "0");
+        {
+            int ww = LELAND_W * g_set.scale;
+            if (ww < 520) ww = 520;
+            win = SDL_CreateWindow("ArcadePort", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED,
+                                   ww, LELAND_H * g_set.scale + MENU_H,
+                                   SDL_WINDOW_SHOWN | (g_set.fullscreen ? SDL_WINDOW_FULLSCREEN_DESKTOP : 0));
+        }
+        ren = SDL_CreateRenderer(win, -1, SDL_RENDERER_ACCELERATED | (g_set.vsync ? SDL_RENDERER_PRESENTVSYNC : 0));
+        if (!ren) ren = SDL_CreateRenderer(win, -1, 0);
+        tex = SDL_CreateTexture(ren, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STREAMING, LELAND_W, LELAND_H);
+        memset(&want, 0, sizeof want);
+        want.freq = 22050;
+        want.format = AUDIO_S16SYS;
+        want.channels = 1;
+        want.samples = 1024;
+        want.callback = audio_cb;
+        audio = SDL_OpenAudioDevice(NULL, 0, &want, &have, 0);
+        if (audio) SDL_PauseAudioDevice(audio, 0);
+
+        while (!quit) {
+            SDL_Event ev;
+            const Uint8 *keys;
+            leland_controls ctl;
+            int win_w, win_h, scale, dw, dh, dx, dy;
+            while (SDL_PollEvent(&ev)) {
+                if (ev.type == SDL_QUIT) quit = 1;
+                else if (ev.type == SDL_DROPFILE && ev.drop.file) {
+                    char err[160];
+                    if (leland_load_zip(g_board, ev.drop.file, err, sizeof err) == 0) {
+                        g_have_game = 1;
+                        paused = 0;
+                        snprintf(g_status, sizeof g_status, "%s", machine_name(leland_machine_id(g_board)));
+                    } else snprintf(g_status, sizeof g_status, "%s", err);
+                    SDL_free(ev.drop.file);
+                } else if (ev.type == SDL_CONTROLLERDEVICEADDED && ev.cdevice.which < 3) {
+                    if (!pad[ev.cdevice.which])
+                        pad[ev.cdevice.which] = SDL_GameControllerOpen(ev.cdevice.which);
+                } else if (ev.type == SDL_KEYDOWN && binding) {
+                    int sc = ev.key.keysym.scancode;
+                    if (binding == 1) g_set.key_left = sc;
+                    else if (binding == 2) g_set.key_right = sc;
+                    else if (binding == 3) g_set.key_gas = sc;
+                    else g_set.key_nitro = sc;
+                    binding++;
+                    if (binding > 4) {
+                        binding = 0;
+                        save_ini();
+                        snprintf(g_status, sizeof g_status, "Keys saved");
+                    }
+                } else if (ev.type == SDL_KEYDOWN && typing) {
+                    if (ev.key.keysym.sym == SDLK_RETURN) {
+                        char err[160];
+                        typing = 0;
+                        if (leland_load_zip(g_board, typed, err, sizeof err) == 0) {
+                            g_have_game = 1;
+                            paused = 0;
+                            snprintf(g_status, sizeof g_status, "%s", machine_name(leland_machine_id(g_board)));
+                        } else snprintf(g_status, sizeof g_status, "%s", err);
+                    } else if (ev.key.keysym.sym == SDLK_BACKSPACE) {
+                        size_t n = strlen(typed);
+                        if (n) typed[n - 1] = 0;
+                    } else if (ev.key.keysym.sym == SDLK_ESCAPE) typing = 0;
+                    else if (ev.key.keysym.sym >= 32 && ev.key.keysym.sym < 127 && strlen(typed) < sizeof typed - 1) {
+                        size_t n = strlen(typed);
+                        typed[n] = (char)ev.key.keysym.sym;
+                        typed[n + 1] = 0;
+                    }
+                } else if (ev.type == SDL_KEYDOWN && ev.key.keysym.sym == SDLK_ESCAPE) menu = 0;
+                else if (ev.type == SDL_MOUSEBUTTONDOWN && ev.button.button == SDL_BUTTON_LEFT) {
+                    int x = ev.button.x, y = ev.button.y;
+                    int box_x = menu > 0 ? 8 + (menu - 1) * 78 : 0;
+                    if (y < MENU_H) {
+                        int slot = x / 78;
+                        menu = (slot >= 0 && slot < 5) ? slot + 1 : 0;
+                    } else if (menu && x >= box_x && x < box_x + 168 && y < MENU_H + 72) {
+                        int item = (y - MENU_H) / 16;
+                        if (menu == 1) {
+                            if (item == 0) {
+                                typing = 1;
+                                typed[0] = 0;
+                                menu = 0;
+                                snprintf(g_status, sizeof g_status, "Type the zip path, then Enter");
+                            }
+                            else if (item == 1 && g_have_game) { leland_reset(g_board); paused = 0; }
+                            else if (item == 2) paused = !paused;
+                            else if (item == 3) quit = 1;
+                        } else if (menu == 2) {
+                            if (item == 0) {
+                                g_set.sensitivity += 10;
+                                if (g_set.sensitivity > 200) g_set.sensitivity = 10;
+                                save_ini();
+                            } else if (item == 1) {
+                                binding = 1;
+                                menu = 0;
+                                snprintf(g_status, sizeof g_status, "Press steer-left, steer-right, gas, nitro");
+                            } else if (item == 2) {
+                                g_set.player = (g_set.player + 1) % leland_machine_players(g_board);
+                                save_ini();
+                            }
+                        } else if (menu == 3) {
+                            if (item == 0) {
+                                g_set.scale = g_set.scale % 4 + 1;
+                                if (!g_set.fullscreen) {
+                                    int ww = LELAND_W * g_set.scale;
+                                    if (ww < 520) ww = 520;
+                                    SDL_SetWindowSize(win, ww, LELAND_H * g_set.scale + MENU_H);
+                                }
+                                save_ini();
+                            } else if (item == 1) {
+                                g_set.fullscreen = !g_set.fullscreen;
+                                SDL_SetWindowFullscreen(win, g_set.fullscreen ? SDL_WINDOW_FULLSCREEN_DESKTOP : 0);
+                                save_ini();
+                            } else if (item == 2) {
+                                g_set.crt = (g_set.crt + 25) % 125;
+                                save_ini();
+                            } else if (item == 3) {
+                                g_set.vsync = !g_set.vsync;
+                                save_ini();
+                                snprintf(g_status, sizeof g_status, "Vsync applies the next launch");
+                            }
+                        } else if (menu == 4) {
+                            if (item == 0) {
+                                g_set.volume = (g_set.volume + 10) % 110;
+                                save_ini();
+                            } else if (item == 1) {
+                                g_set.mute = !g_set.mute;
+                                save_ini();
+                            }
+                        } else if (menu == 5 && item == 0) {
+                            g_set.service = !g_set.service;
+                            save_ini();
+                        }
+                    } else menu = 0;
+                }
+            }
+            keys = SDL_GetKeyboardState(NULL);
+            memset(&ctl, 0, sizeof ctl);
+            ctl.service = g_set.service;
+            if (!typing && !binding && g_set.player >= 0 && g_set.player < LELAND_PLAYERS) {
+                int step = g_set.sensitivity / 8;
+                if (step < 1) step = 1;
+                if (keys[g_set.key_left]) ctl.wheel_delta[g_set.player] -= step;
+                if (keys[g_set.key_right]) ctl.wheel_delta[g_set.player] += step;
+                if (keys[g_set.key_gas]) ctl.pedal[g_set.player] = 255;
+                if (keys[g_set.key_nitro]) ctl.nitro[g_set.player] = 1;
+                if (keys[SDL_SCANCODE_5]) ctl.coin[0] = 1;
+                if (keys[SDL_SCANCODE_1]) ctl.start[0] = 1;
+                if (keys[SDL_SCANCODE_2]) ctl.start[1] = 1;
+            }
+            for (i = 0; i < 3; i++) {
+                int p = i;
+                Sint16 axis, trig;
+                if (!pad[i] || p >= leland_machine_players(g_board)) continue;
+                axis = SDL_GameControllerGetAxis(pad[i], SDL_CONTROLLER_AXIS_LEFTX);
+                ctl.wheel_delta[p] += (int)axis * g_set.sensitivity / (32767 * 8);
+                trig = SDL_GameControllerGetAxis(pad[i], SDL_CONTROLLER_AXIS_TRIGGERRIGHT);
+                if (trig > 800) ctl.pedal[p] = (int)trig * 255 / 32767;
+                if (SDL_GameControllerGetButton(pad[i], SDL_CONTROLLER_BUTTON_A)) ctl.nitro[p] = 1;
+            }
+            if (g_have_game) {
+                leland_set_controls(g_board, &ctl);
+                if (!paused) leland_frame(g_board);
+            }
+            if (g_have_game) apply_crt(crt_buf, leland_pixels(g_board));
+            else memset(crt_buf, 0, sizeof(uint32_t) * (size_t)LELAND_W * LELAND_H);
+            SDL_UpdateTexture(tex, NULL, crt_buf, LELAND_W * 4);
+            SDL_GetWindowSize(win, &win_w, &win_h);
+            scale = g_set.scale;
+            if (g_set.fullscreen) {
+                int sh = (win_h - MENU_H) / LELAND_H;
+                int sw = win_w / LELAND_W;
+                scale = sh < sw ? sh : sw;
+                if (scale < 1) scale = 1;
+            }
+            dw = LELAND_W * scale;
+            dh = LELAND_H * scale;
+            dx = (win_w - dw) / 2;
+            dy = MENU_H;
+            SDL_SetRenderDrawColor(ren, 12, 14, 18, 255);
+            SDL_RenderClear(ren);
+            {
+                SDL_Rect bar = {0, 0, win_w, MENU_H};
+                SDL_Rect dst = {dx, dy, dw, dh};
+                SDL_SetRenderDrawColor(ren, 28, 32, 40, 255);
+                SDL_RenderFillRect(ren, &bar);
+                for (i = 0; i < 5; i++) {
+                    SDL_Color col = {220, 224, 230, 255};
+                    if (menu == i + 1) col = (SDL_Color){255, 196, 64, 255};
+                    draw_text(ren, 8 + i * 78, 7, menus[i], col);
+                }
+                SDL_RenderCopy(ren, tex, NULL, &dst);
+                if (menu) {
+                    SDL_Rect box = {8 + (menu - 1) * 78, MENU_H, 168, 72};
+                    const char *items[4];
+                    char line[64];
+                    int n = 0;
+                    SDL_SetRenderDrawColor(ren, 36, 42, 54, 255);
+                    SDL_RenderFillRect(ren, &box);
+                    if (menu == 1) {
+                        items[0] = "Load zip";
+                        items[1] = "Reset";
+                        items[2] = paused ? "Resume" : "Pause";
+                        items[3] = "Quit";
+                        n = 4;
+                    } else if (menu == 2) {
+                        snprintf(line, sizeof line, "Steer %d", g_set.sensitivity);
+                        items[0] = line;
+                        items[1] = "Bind keys";
+                        items[2] = "Next player";
+                        n = 3;
+                    } else if (menu == 3) {
+                        snprintf(line, sizeof line, "Scale %d", g_set.scale);
+                        items[0] = line;
+                        items[1] = g_set.fullscreen ? "Window" : "Fullscreen";
+                        items[2] = "CRT";
+                        items[3] = g_set.vsync ? "Vsync on" : "Vsync off";
+                        n = 4;
+                    } else if (menu == 4) {
+                        snprintf(line, sizeof line, "Volume %d", g_set.volume);
+                        items[0] = line;
+                        items[1] = g_set.mute ? "Unmute" : "Mute";
+                        n = 2;
+                    } else {
+                        items[0] = g_set.service ? "Service on" : "Service off";
+                        n = 1;
+                    }
+                    for (i = 0; i < n; i++)
+                        draw_text(ren, box.x + 6, box.y + 6 + i * 16, items[i], (SDL_Color){240, 240, 240, 255});
+                }
+                draw_text(ren, 400, 7, typing && typed[0] ? typed : g_status,
+                          (SDL_Color){160, 176, 190, 255});
+            }
+            SDL_RenderPresent(ren);
+            if (!g_set.vsync) SDL_Delay(15);
+        }
+        save_ini();
+        if (audio) SDL_CloseAudioDevice(audio);
+        for (i = 0; i < 3; i++)
+            if (pad[i]) SDL_GameControllerClose(pad[i]);
+        SDL_DestroyTexture(tex);
+        SDL_DestroyRenderer(ren);
+        SDL_DestroyWindow(win);
+        free(crt_buf);
+    }
+    leland_destroy(g_board);
+    SDL_Quit();
+    return 0;
+}

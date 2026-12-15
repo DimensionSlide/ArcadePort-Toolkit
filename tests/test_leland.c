@@ -179,7 +179,7 @@ static void test_eeprom_read(void) {
     clock_bit(&e, 1);
     clock_bit(&e, 0);
     for (i = 0; i < 6; i++) clock_bit(&e, 0);
-    clock_bit(&e, 0); /* dummy */
+    expect(ee93_do(&e) == 0, "dummy zero bit after the address");
     for (i = 0; i < 16; i++) {
         clock_bit(&e, 0);
         got = (uint16_t)((got << 1) | (uint16_t)ee93_do(&e));

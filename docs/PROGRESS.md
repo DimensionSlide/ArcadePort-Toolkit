@@ -3,6 +3,38 @@
 Newest first. Each entry is a date, what was done, what works, what does not
 work yet, and what is next.
 
+## 2026-12-15 — Phase 4b, step 3: 93C46 read timing, Track-Pak boots
+
+### Done
+
+- The EEPROM model put out two zero bits before the first data bit. A real
+  93C46 drives one 0 on the clock that latches the last address bit and
+  then shifts out bit 15 on the very next clock. The Track-Pak (`offroadt`)
+  reads its EEPROM at boot and read every word one bit late, so it never
+  accepted the contents and restarted its start-up. Fixed to one dummy
+  bit, plus sequential reads (the next word follows if clocking continues).
+- The unit test was written to the old timing; it now checks one dummy bit.
+
+### What works
+
+- `offroadt` (Track-Pak) now draws the "Ironman Off Road, The New Track Pak"
+  title picture at frame 71 and then the hints screen, like MAME.
+- `offroad` (base) still shows its title and hints. Both sets stay on the
+  hints screen (the game's attract loop) through 600 frames.
+
+### What does not work yet
+
+- Only the first screens have been checked, by eye against MAME snapshots.
+  Palette fades, the car-select and race screens, sound output and input
+  have not been looked at. The attract loop does not yet move on from the
+  hints screen to the demo race within 600 frames (MAME is the same speed
+  at this point, so this is probably fine).
+
+### Next
+
+- Run longer (several thousand frames), compare against MAME, then check
+  coin and start input and the race.
+
 ## 2026-12-15 — Phase 4b, step 2: block I/O steps one byte at a time
 
 ### Done

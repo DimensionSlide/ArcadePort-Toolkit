@@ -68,7 +68,9 @@ void ee93_pins(ee93_t *e, int cs, int clk, int di) {
             if (op == 2) {
                 e->state = EE_READ;
                 e->addr = addr;
-                e->count = -1;
+                /* The chip drives a 0 on the clock that latches the last
+                   address bit; the next clock shifts out bit 15. */
+                e->count = 0;
                 e->dout = 0;
             } else if (op == 1 && e->ewen) {
                 e->state = EE_WRITE;
@@ -86,14 +88,13 @@ void ee93_pins(ee93_t *e, int cs, int clk, int di) {
         return;
     }
     if (e->state == EE_READ) {
-        if (e->count < 0) {
-            e->count = 0;
-            e->dout = 0;
-            return;
-        }
         e->dout = (e->mem[e->addr] >> (15 - e->count)) & 1;
         e->count++;
-        if (e->count >= 16) e->state = EE_IDLE;
+        if (e->count >= 16) {
+            /* Sequential read: keep clocking and the next word follows. */
+            e->count = 0;
+            e->addr = (e->addr + 1) & 0x3f;
+        }
         return;
     }
     if (e->state == EE_WRITE) {

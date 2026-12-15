@@ -3,6 +3,55 @@
 Newest first. Each entry is a date, what was done, what works, what does not
 work yet, and what is next.
 
+## 2026-12-15 — Phase 3, step 3: pack command and Windows notes
+
+### Done
+
+- `arcadeport-pack` reads a zip you already own and writes a private folder
+  with an exe that has the rotated image appended, plus the translated
+  master entry in `boot.c`. `packed/` is gitignored.
+- `tools/frame_compare.py` compares two raw frames. `docs/WINDOWS.md` is
+  the procedure for a mingw build, the menu, and a later MAME snapshot.
+
+### What works
+
+- A synthetic zip of the right file names and sizes packs, and the
+  resulting exe `--check` loads the embedded image and steps the CPUs.
+
+### What does not work yet
+
+- The packed exe runs the interpreters. `boot.c` is not linked into the
+  hot path. A real zip still does not boot. See step 1.
+
+### Next
+
+- EEPROM, AY tones, and 80186 interrupts, then a real frame compare.
+
+## 2026-12-15 — Phase 3, step 2: SDL shell
+
+### Done
+
+- `arcadeport` opens a window with a menu bar: Game, Controls, Video,
+  Audio, Options. Zip load is a typed path or a drop. Pads use the left
+  stick, right trigger and A button. Keys default to arrows, Z and X.
+  Settings are written to `arcadeport.ini` next to the exe. CRT strength
+  darkens every other line at present time. `--demo` paints a synthetic
+  frame without a zip.
+
+### What works
+
+- `--demo` and `--demo --dump` match the expected red pixel. The pack
+  check below loads a synthetic image through the same exe.
+
+### What does not work yet
+
+- The menu has been built and the demo frame checked. A real game still
+  does not boot, so the menus have not been exercised against one.
+
+### Next
+
+- The pack command.
+
 ## 2026-12-15 — Phase 3, step 1: Leland board
 
 ### Done

@@ -25,18 +25,20 @@ Frank Cringle's ZEXDOC and ZEXALL exercisers. The two exercisers take about a
 minute each. They live under `third_party/zexall/` and are GPL-2.0 guest
 programs, not part of the library.
 
-## Window stub
+## Super Off-Road shell
 
 ```sh
-./build/arcadeport_window 3
+./build/arcadeport
+./build/arcadeport --demo
+./build/arcadeport-pack offroad /path/to/your.zip packed/offroad ./build/arcadeport
 ```
 
-Opens a 320x240 logical frame scaled by an integer (here 3, so the window is
-960x720) with nearest-neighbor sampling. Escape closes it. `AP_EXIT_FRAMES=N`
-presents N frames and exits, which is how the headless smoke test runs. This
-is the Windows backend. It uses SDL2 so the same file builds on the host used
-to develop it. The Leland map in `include/arcadeport/boards/leland8.h` is a
-work in progress and does not draw a game.
+`arcadeport` is the SDL2 window: a menu bar for the zip, controls, video,
+audio and the service switch. Settings go to `arcadeport.ini` next to the
+exe. `arcadeport-pack` writes a private folder whose exe has the game image
+appended. That folder is gitignored when it is named `packed/`. It is not a
+bootable game yet. The steps for a Windows build and a MAME frame compare
+are in [docs/WINDOWS.md](docs/WINDOWS.md).
 
 ## Compatibility analyzer
 

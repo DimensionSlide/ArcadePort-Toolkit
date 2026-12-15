@@ -18,6 +18,14 @@ W, H = 320, 240
 
 def load(path: Path) -> bytes:
     data = path.read_bytes()
+    if data.startswith(b"P6"):
+        header, _, rest = data.partition(b"\n255\n")
+        if not header.startswith(b"P6\n320 240") or len(rest) != W * H * 3:
+            sys.exit(f"{path} is not a 320x240 P6 PPM")
+        raw = bytearray()
+        for i in range(0, len(rest), 3):
+            raw += bytes((rest[i + 2], rest[i + 1], rest[i], 255))
+        return bytes(raw)
     if data.startswith(b"\x89PNG"):
         try:
             from PIL import Image

@@ -62,6 +62,20 @@ Do not commit `packed/`.
 and exits. That is the check that the image is attached. It is not a
 proof that the game runs.
 
+## Dump frames without a window
+
+From the directory that contains `arcadeport.exe` (the log is written there):
+
+```sh
+arcadeport --machine offroadt --frames 300 --dump-frames frames --trace C:\path\to\offroadt.zip
+```
+
+`offroad` uses `--machine offroad`. Each frame is `frames/frame_NNNN.ppm` (320x240, P6). `arcadeport.log` lists every ROM that was found or missing, whether its CRC matches the MAME set, and, when the picture is still blank, the master PC, slave PC and 80186 CS:IP. Dropping the zip on the window does the same load and writes the same log.
+
+```sh
+python3 tools/frame_compare.py frames/frame_0299.ppm other.ppm
+```
+
 ## What you should expect
 
 The window opens. With a real zip the CPUs do run, but this phase does

@@ -3,6 +3,48 @@
 Newest first. Each entry is a date, what was done, what works, what does not
 work yet, and what is next.
 
+## 2026-12-15 — Phase 4: toward the Off Road title
+
+### Done
+
+- 93C46 serial EEPROM on the master output latch. Idle data-out is high.
+  With no `eeprom-offroad.bin` in the zip the image is erased (`0xFF`) plus
+  the serial bytes the Leland driver documents for Off Road. If that file
+  is in the zip, it replaces the default.
+- Two AY-3-8910 chips on the master data port, mixed with the 80186 DACs
+  and the scanline DACs into the SDL audio.
+- Master IRQ every 16 scanlines starting at line 8. Coin switches raise
+  NMI at vblank. Master video-port writes are latched until the next
+  instruction.
+- 80186 INT0 and INT1 are rising edges to vectors `0x0C` and `0x0D`. A
+  timer-0 max count requests vector `0x08`. A running DMA channel copies
+  one byte onto a DAC. A read of the sound response runs the 80186 a
+  short way first so the latch handshake is not always the old value.
+- `--frames N --dump-frames DIR --trace` runs headless and writes PPM
+  frames plus `arcadeport.log` (ROM found/missing, CRC, and PCs when the
+  frame is blank). Dragging a zip onto the window was already accepted;
+  it now writes the same log.
+
+### What works
+
+- `test_leland` covers a 93C46 read, an AY tone, 8 to 20 master IRQs in
+  one frame, and an 80186 interrupt at vector `0x0C`.
+- A synthetic zip dumps three blank PPMs and the log names the CRC
+  mismatches and the halted PCs. `arcadeport --demo` still passes.
+
+### What does not work yet
+
+- No real Off Road zip was run here, so the title screen was not seen.
+  The default EEPROM is not the MAME `eeprom-offroad.bin` image. DMA and
+  the 80186 timers are not cycle-accurate, and the AY envelope is a
+  short approximation. A real zip can still sit on a blank frame; the
+  log is what says where the CPUs are.
+
+### Next
+
+- Dump 300 frames from `offroadt.zip` with the command in
+  `docs/WINDOWS.md` and compare a late PPM to a MAME snapshot.
+
 ## 2026-12-15 — Phase 3, step 3: pack command and Windows notes
 
 ### Done

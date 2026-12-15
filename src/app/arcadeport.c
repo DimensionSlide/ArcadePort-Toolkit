@@ -366,6 +366,11 @@ int main(int argc, char **argv) {
     if (demo) return run_demo(dump);
     exe_path();
     load_ini();
+    {
+        /* Start a fresh log for this run instead of appending to old runs. */
+        FILE *lf = g_log[0] ? fopen(g_log, "w") : NULL;
+        if (lf) fclose(lf);
+    }
 
     {
         FILE *ov = NULL;

@@ -3,6 +3,32 @@
 Newest first. Each entry is a date, what was done, what works, what does not
 work yet, and what is next.
 
+## 2026-12-15 — Phase 4b, step 1: the slave Z80 now runs
+
+### Done
+
+- Master output 0x09 released the slave from reset but never cleared its
+  halted flag, so the slave sat at PC 0000 forever and the master's
+  start-up handshake never got its reply. Releasing reset now clears it.
+- CRC entries for `03-25016-0x.u58t` and `03-25017-0x.u59t` (the MAME
+  list has them), so the log no longer says "unchecked".
+- `arcadeport.log` is started fresh on each run instead of appended to.
+
+### What works
+
+- With a real Off Road zip the slave now runs real code (its PC moves
+  through `00b9`, `010d`, `10b3`..`10cd`, `1612`) and the master leaves the
+  `61f6` / `6426` timeout loop. All 8 tests still pass.
+
+### What does not work yet
+
+- Frames are still fully black after 600 frames on both sets. MAME shows
+  the Ironman Off Road title within about two seconds.
+
+### Next
+
+- Trace the master against MAME to see what it waits on now.
+
 ## 2026-12-15 — Phase 4: toward the Off Road title
 
 ### Done

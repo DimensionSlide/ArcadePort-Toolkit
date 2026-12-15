@@ -206,6 +206,7 @@ static uint8_t input_port(leland_t *b, int which) {
 
 static void master_output(leland_t *b, int offset, uint8_t data) {
     if (offset == 0x09) {
+        int was_slave_reset = b->slave_reset;
         b->slave_reset = (data & 0x01) ? 0 : 1;
         b->palette_on = (data & 0x02) ? 1 : 0;
         if ((data & 0x04) == 0) b->slave.nmi = 1;
@@ -215,6 +216,10 @@ static void master_output(leland_t *b, int offset, uint8_t data) {
             z80_reset(&b->slave);
             b->slave.bus = &b->slave_bus;
             b->slave.halted = 1;
+        } else if (was_slave_reset) {
+            /* Released from reset: a real Z80 starts executing again.
+               Without this the slave stayed parked at PC 0000 forever. */
+            b->slave.halted = 0;
         }
     } else if (offset == 0x0a) {
         ay8910_address(&b->ay[0], data);

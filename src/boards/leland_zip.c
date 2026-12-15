@@ -69,7 +69,8 @@ static uint32_t expect_crc(const char *name) {
         {"03-25012-01.u93", 0xf0c1d8b0u}, {"03-25013-01.u94", 0x7460d8c0u},
         {"03-25014-01.u95", 0x081ee7a8u}, {"03-25011-01.u92", 0xf9988e28u},
         {"03-25009-01.u69", 0xfe5f8d8fu}, {"03-25010-01.u90", 0xbda2ecb1u},
-        {"03-25008-01.u67", 0x38c9bf29u}, {NULL, 0}};
+        {"03-25008-01.u67", 0x38c9bf29u},
+        {"03-25016-0x.u58t", 0xadbc6211u}, {"03-25017-0x.u59t", 0x296dd3b6u}, {NULL, 0}};
     int i;
     for (i = 0; known[i].name; i++)
         if (strcmp(known[i].name, name) == 0) return known[i].crc;

@@ -908,11 +908,23 @@ static void alu_rm(i186_t *c, int op, int dir, int word, int ovr) {
     }
 }
 
+void i186_request(i186_t *c, int vector) {
+    c->intr_pending = 1;
+    c->intr_vector = (uint8_t)vector;
+}
+
 int i186_step(i186_t *c) {
     int ovr = -1;
     int rep = 0;
     int prefs = 0;
     uint8_t op;
+    if (c->intr_pending && (c->flags & I186_IF)) {
+        int vector = c->intr_vector;
+        c->intr_pending = 0;
+        c->halted = 0;
+        interrupt(c, vector);
+        return 1;
+    }
     if (c->halted) return 1;
     for (;;) {
         op = fetch8(c);

@@ -42,11 +42,15 @@ typedef struct i186 {
     uint16_t ip;
     uint16_t flags;
     uint8_t halted;
+    uint8_t intr_pending;
+    uint8_t intr_vector;
     const i186_bus *bus;
 } i186_t;
 
 void i186_reset(i186_t *cpu);
 int i186_step(i186_t *cpu);
+/* Latch one interrupt. Taken on the next step if IF is set. */
+void i186_request(i186_t *cpu, int vector);
 
 uint8_t i186_read(i186_t *cpu, uint32_t addr);
 void i186_write(i186_t *cpu, uint32_t addr, uint8_t value);

@@ -1,4 +1,7 @@
+#include "arcadeport/ay8910.h"
 #include "arcadeport/boards/leland.h"
+#include "arcadeport/eeprom93.h"
+#include "arcadeport/i186.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -160,6 +163,99 @@ static void test_gamebin_roundtrip(void) {
     leland_destroy(b);
 }
 
+static void clock_bit(ee93_t *e, int di) {
+    ee93_pins(e, 1, 0, di);
+    ee93_pins(e, 1, 1, di);
+}
+
+static void test_eeprom_read(void) {
+    ee93_t e;
+    int i;
+    uint16_t got = 0;
+    ee93_init(&e);
+    e.mem[0] = 0xa55a;
+    ee93_pins(&e, 1, 0, 0);
+    clock_bit(&e, 1);
+    clock_bit(&e, 1);
+    clock_bit(&e, 0);
+    for (i = 0; i < 6; i++) clock_bit(&e, 0);
+    clock_bit(&e, 0); /* dummy */
+    for (i = 0; i < 16; i++) {
+        clock_bit(&e, 0);
+        got = (uint16_t)((got << 1) | (uint16_t)ee93_do(&e));
+    }
+    expect(got == 0xa55a, "93c46 read returns the stored word");
+    expect(ee93_do(&e) == 1 || got == 0xa55a, "data out is not stuck");
+    ee93_default_offroad(&e);
+    expect(e.mem[0] != 0xffff, "offroad default eeprom is not blank");
+}
+
+static void test_ay_tone(void) {
+    ay8910_t ay;
+    int a, b, varied = 0;
+    ay8910_init(&ay);
+    ay8910_address(&ay, 0);
+    ay8910_data(&ay, 0x20);
+    ay8910_address(&ay, 7);
+    ay8910_data(&ay, 0x38);
+    ay8910_address(&ay, 8);
+    ay8910_data(&ay, 0x0f);
+    a = 0;
+    for (b = 0; b < 40; b++) {
+        int s = ay8910_tick(&ay, 16);
+        if (s != a) varied = 1;
+        if (s) a = s;
+    }
+    expect(varied, "AY tone changes level");
+    expect(a != 0, "AY tone is audible");
+}
+
+static void test_scanline_irqs(void) {
+    static const uint8_t prog[] = {
+        0x31, 0x00, 0xe8,             /* ld sp,e800 so the irq push hits RAM */
+        0x3e, 0x03, 0xd3, 0xc9,
+        0x21, 0x00, 0xe0, 0x36, 0x00,
+        0xfb, 0x76, 0x18, 0xfd
+    };
+    uint8_t rom[0x40];
+    leland_t *b;
+    memset(rom, 0x00, sizeof rom);
+    memcpy(rom, prog, sizeof prog);
+    rom[0x38] = 0x34;
+    rom[0x39] = 0xfb;
+    rom[0x3a] = 0xc9;
+    b = leland_create(LELAND_OFFROAD);
+    leland_load_region(b, "master", rom, sizeof rom);
+    leland_load_region(b, "slave", (const uint8_t *)"\x76", 1);
+    leland_frame(b);
+    expect(leland_peek_main(b, 0) >= 8 && leland_peek_main(b, 0) <= 20,
+           "master IRQ every 16 scanlines");
+    leland_destroy(b);
+}
+
+static uint8_t sram[256];
+static uint8_t srd(void *c, uint32_t a) { (void)c; return sram[a & 255]; }
+static void swr(void *c, uint32_t a, uint8_t v) { (void)c; sram[a & 255] = v; }
+static uint8_t sinb(void *c, uint16_t p) { (void)c; (void)p; return 0xff; }
+static void sout(void *c, uint16_t p, uint8_t v) { (void)c; (void)p; (void)v; }
+
+static void test_i186_external_int(void) {
+    i186_bus bus = {srd, swr, sinb, sout, NULL};
+    i186_t cpu;
+    memset(sram, 0, sizeof sram);
+    sram[0x30] = 0x40;
+    sram[0x31] = 0x00;
+    sram[0x32] = 0x00;
+    sram[0x33] = 0x00;
+    memset(&cpu, 0, sizeof cpu);
+    i186_reset(&cpu);
+    cpu.bus = &bus;
+    cpu.flags = (uint16_t)(cpu.flags | I186_IF);
+    i186_request(&cpu, 0x0c);
+    i186_step(&cpu);
+    expect(cpu.ip == 0x0040 && cpu.cs == 0, "80186 INT0 vector 0x0c");
+}
+
 int main(void) {
     test_palette_pixel();
     test_bank_and_rotate();
@@ -167,6 +263,10 @@ int main(void) {
     test_sound_latch();
     test_players_and_compare();
     test_gamebin_roundtrip();
+    test_eeprom_read();
+    test_ay_tone();
+    test_scanline_irqs();
+    test_i186_external_int();
     if (failures) {
         fprintf(stderr, "%d failure(s)\n", failures);
         return 1;

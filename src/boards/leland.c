@@ -1,6 +1,9 @@
 #include "arcadeport/boards/leland.h"
 
+#include "arcadeport/ay8910.h"
+#include "arcadeport/eeprom93.h"
 #include "arcadeport/i186.h"
+#include "arcadeport/i186_periph.h"
 #include "arcadeport/z80.h"
 
 #include <stdlib.h>
@@ -70,11 +73,24 @@ struct leland {
     uint8_t analog_result;
     uint16_t command;
     uint8_t response;
+    int response_ready;
     uint8_t sound_reset; /* 1 = held in reset */
     uint8_t dac[8];
     uint8_t dac_vol[8];
-    uint8_t ay_reg;
-    uint8_t ay[16];
+    ay8910_t ay[2];
+    ee93_t eeprom;
+    i186_periph periph;
+    int irq_total;
+    int pending_vram;
+    int pending_off;
+    uint8_t pending_data;
+    int int_level[2];
+    uint8_t dac_control;
+    int16_t audio[512];
+    int audio_n;
+    int audio_r;
+    char logmsg[4096];
+    int log_len;
     struct {
         uint16_t addr;
         uint8_t latch[2];
@@ -180,7 +196,8 @@ static uint8_t input_port(leland_t *b, int which) {
             if (b->controls.coin[0]) v = (uint8_t)(v & ~0x08);
         }
     } else if (which == 3) {
-        v = (uint8_t)((v & ~0x01) | 0x01); /* EEPROM data-out stuck high */
+        if (ee93_do(&b->eeprom)) v = (uint8_t)(v | 0x01);
+        else v = (uint8_t)(v & ~0x01);
         if (b->vblank) v = (uint8_t)(v & ~0x02);
         if (b->controls.service) v = (uint8_t)(v & ~0x08);
     }
@@ -192,18 +209,22 @@ static void master_output(leland_t *b, int offset, uint8_t data) {
         b->slave_reset = (data & 0x01) ? 0 : 1;
         b->palette_on = (data & 0x02) ? 1 : 0;
         if ((data & 0x04) == 0) b->slave.nmi = 1;
-        if ((data & 0x08) == 0) b->slave.irq = 1;
+        b->slave.irq = (data & 0x08) ? 0 : 1;
+        ee93_pins(&b->eeprom, (data >> 6) & 1, (data >> 5) & 1, (data >> 4) & 1);
         if (b->slave_reset) {
             z80_reset(&b->slave);
             b->slave.bus = &b->slave_bus;
             b->slave.halted = 1;
         }
     } else if (offset == 0x0a) {
-        b->ay_reg = (uint8_t)(data & 0x0f);
+        ay8910_address(&b->ay[0], data);
+        ay8910_address(&b->ay[1], data);
     } else if (offset == 0x0b) {
-        b->ay[b->ay_reg] = data;
-        if (b->ay_reg == 14) {
+        ay8910_data(&b->ay[0], data);
+        ay8910_data(&b->ay[1], data);
+        if (b->ay[0].latch == 14) {
             b->gfxbank = data;
+            b->dac_control = (uint8_t)(data & 3);
         }
     } else if (offset >= 0x0c && offset <= 0x0f) {
         switch (offset - 0x0c) {
@@ -362,12 +383,19 @@ static uint8_t master_in(void *ctx, uint16_t port) {
             b->master.nmi = 0;
             return 0xff;
         }
-        if (off == 0x03) return b->ay[b->ay_reg];
+        if (off == 0x03) return (uint8_t)(ay8910_read(&b->ay[0]) & ay8910_read(&b->ay[1]));
         if (off == 0x10) return input_port(b, 2);
         if (off == 0x11) return input_port(b, 3);
         return 0xff;
     }
-    if (port == 0xf2) return b->response;
+    if (port == 0xf2) {
+        int n;
+        if (!b->response_ready && !b->sound_reset) {
+            for (n = 0; n < 32; n++) i186_step(&b->sound);
+        }
+        b->response_ready = 0;
+        return b->response;
+    }
     if (port == 0xf8) return dial_compute(b, 2, b->analog[5]);
     if (port == 0xf9) return dial_compute(b, 0, b->analog[3]);
     if (port == 0xfb) return dial_compute(b, 1, b->analog[4]);
@@ -382,7 +410,11 @@ static void master_out(void *ctx, uint16_t port, uint8_t value) {
     port = (uint16_t)(port & 0xff);
     off = video_offset(b, port);
     if (off >= 0) {
-        vram_write(b, 0, off, value);
+        /* Master video writes land on the next instruction, matching the
+           board's latched data port. */
+        b->pending_vram = 1;
+        b->pending_off = off;
+        b->pending_data = value;
         return;
     }
     off = io_offset(b, port);
@@ -398,6 +430,16 @@ static void master_out(void *ctx, uint16_t port, uint8_t value) {
         if (was_reset && !b->sound_reset) {
             i186_reset(&b->sound);
             b->sound.bus = &b->sound_bus;
+            i186_periph_reset(&b->periph);
+            b->int_level[0] = b->int_level[1] = 0;
+        }
+        if (!b->sound_reset) {
+            int level0 = (value & 0x20) ? 1 : 0;
+            int level1 = (value & 0x08) ? 1 : 0;
+            if (level0 && !b->int_level[0]) i186_request(&b->sound, 0x0c);
+            if (level1 && !b->int_level[1]) i186_request(&b->sound, 0x0d);
+            b->int_level[0] = level0;
+            b->int_level[1] = level1;
         }
         return;
     }
@@ -468,7 +510,10 @@ static uint16_t sound_periph_r(leland_t *b, unsigned index) {
 }
 
 static void sound_periph_w(leland_t *b, unsigned index, uint16_t data) {
-    if ((index >> 6) == 1) b->response = (uint8_t)data;
+    if ((index >> 6) == 1) {
+        b->response = (uint8_t)data;
+        b->response_ready = 1;
+    }
 }
 
 static uint8_t sound_read(void *ctx, uint32_t addr) {
@@ -497,16 +542,49 @@ static void sound_write(void *ctx, uint32_t addr, uint8_t value) {
     if (addr < 0x20000) b->sound_ram[addr & (SOUND_RAM - 1)] = value;
 }
 
+static void periph_byte(leland_t *b, uint16_t port, int write, uint8_t *value) {
+    unsigned index = (unsigned)((port & 0xff) >> 1);
+    uint16_t word = i186_periph_read(&b->periph, index);
+    if (!write) {
+        *value = (port & 1) ? (uint8_t)(word >> 8) : (uint8_t)word;
+        return;
+    }
+    if (port & 1) word = (uint16_t)((word & 0x00ff) | ((uint16_t)(*value) << 8));
+    else word = (uint16_t)((word & 0xff00) | *value);
+    i186_periph_write(&b->periph, index, word);
+}
+
 static uint8_t sound_in(void *ctx, uint16_t port) {
-    (void)ctx;
-    (void)port;
-    return 0xff;
+    leland_t *b = (leland_t *)ctx;
+    uint8_t value = 0xff;
+    if ((port & 0xff00) == 0xff00) periph_byte(b, port, 0, &value);
+    return value;
+}
+
+static void dma_step(leland_t *b, int channel) {
+    unsigned base = channel ? I186_DMA1_SRC_LO : I186_DMA0_SRC_LO;
+    uint16_t ctrl = i186_periph_read(&b->periph, base + 5);
+    uint16_t count = i186_periph_read(&b->periph, base + 4);
+    uint32_t src;
+    uint8_t sample;
+    if ((ctrl & 0x0002) == 0 || count == 0) return;
+    src = i186_periph_read(&b->periph, base) | ((uint32_t)i186_periph_read(&b->periph, base + 1) << 16);
+    sample = sound_read(b, src & 0xfffff);
+    b->dac[channel & 7] = sample;
+    if (ctrl & 0x0400) src++;
+    if (count) count--;
+    i186_periph_write(&b->periph, base, (uint16_t)src);
+    i186_periph_write(&b->periph, base + 1, (uint16_t)(src >> 16));
+    i186_periph_write(&b->periph, base + 4, count);
 }
 
 static void sound_out(void *ctx, uint16_t port, uint8_t value) {
     leland_t *b = (leland_t *)ctx;
     unsigned ch = (port >> 1) & 7;
-    if ((port & 0xff00) == 0xff00) return; /* on-chip block, not a DAC */
+    if ((port & 0xff00) == 0xff00) {
+        periph_byte(b, port, 1, &value);
+        return;
+    }
     if (port & 1) b->dac_vol[ch] = value;
     else b->dac[ch] = value;
 }
@@ -556,21 +634,18 @@ void leland_render(leland_t *b) {
     }
 }
 
+static void flush_vram(leland_t *b) {
+    if (!b->pending_vram) return;
+    vram_write(b, 0, b->pending_off, b->pending_data);
+    b->pending_vram = 0;
+}
+
 static void step_pair(leland_t *b, int *mt) {
-    if (b->master.irq && b->master.iff1) {
-        *mt += z80_step(&b->master);
-        b->master.irq = 0;
-    } else {
-        *mt += z80_step(&b->master);
-    }
-    if (!b->slave_reset) {
-        if (b->slave.irq && b->slave.iff1) {
-            z80_step(&b->slave);
-            b->slave.irq = 0;
-        } else {
-            z80_step(&b->slave);
-        }
-    }
+    int hold = b->master.irq;
+    flush_vram(b);
+    *mt += z80_step(&b->master);
+    if (hold) b->master.irq = 0;
+    if (!b->slave_reset) z80_step(&b->slave);
 }
 
 void leland_run(leland_t *b, int master_tstates) {
@@ -583,32 +658,68 @@ void leland_run(leland_t *b, int master_tstates) {
         if (dt < 1) dt = 4;
         t += dt;
         line_t += dt;
-        if (!b->sound_reset) i186_step(&b->sound);
+        if (!b->sound_reset) {
+            uint16_t before = i186_periph_read(&b->periph, I186_INT_STATUS);
+            i186_step(&b->sound);
+            if ((t & 63) == 0) {
+                i186_periph_tick(&b->periph, 0);
+                i186_periph_tick(&b->periph, 2);
+                if ((i186_periph_read(&b->periph, I186_INT_STATUS) & 1) && !(before & 1))
+                    i186_request(&b->sound, 0x08);
+                dma_step(b, 0);
+                dma_step(b, 1);
+            }
+        }
         if (line_t >= 355) {
             line_t -= 355;
             if (b->scanline < 255) b->scanline++;
             b->vblank = b->scanline >= 240;
-            if (b->scanline == 240) b->master.irq = 1;
+            /* IRQ on VA10: every 16 lines starting at line 8. */
+            if (b->scanline >= 8 && ((b->scanline - 8) % 16) == 0) {
+                b->master.irq = 1;
+                b->irq_total++;
+            }
+            if (b->scanline == 240 && (input_port(b, 1) & 0x0e) != 0x0e)
+                b->master.nmi = 1;
         }
     }
 }
+
+static void render_audio(leland_t *b);
 
 void leland_frame(leland_t *b) {
     b->scanline = 0;
     b->vblank = 0;
     leland_run(b, Z80_FRAME);
     leland_render(b);
+    render_audio(b);
+}
+
+static void render_audio(leland_t *b) {
+    int s;
+    b->audio_n = 334;
+    b->audio_r = 0;
+    for (s = 0; s < b->audio_n; s++) {
+        int mix = ay8910_tick(&b->ay[0], 76) + ay8910_tick(&b->ay[1], 76);
+        int i;
+        for (i = 0; i < 8; i++)
+            if (b->dac_vol[i])
+                mix += ((int)b->dac[i] - 128) * (int)b->dac_vol[i] / 16;
+        if (!(b->dac_control & 1) && b->vram[0xa0]) mix += ((int)b->vram[0xa0] - 128) * 8;
+        if (!(b->dac_control & 2) && b->vram[0xa1]) mix += ((int)b->vram[0xa1] - 128) * 8;
+        if (mix > 32767) mix = 32767;
+        if (mix < -32768) mix = -32768;
+        b->audio[s] = (int16_t)mix;
+    }
 }
 
 void leland_mix(const leland_t *b, int16_t *dst, int n) {
-    int i, s;
-    int mix = 0;
-    for (i = 0; i < 8; i++)
-        mix += ((int)b->dac[i] - 128) * (int)b->dac_vol[i];
-    mix /= 64;
-    if (mix > 32767) mix = 32767;
-    if (mix < -32768) mix = -32768;
-    for (s = 0; s < n; s++) dst[s] = (int16_t)mix;
+    int s;
+    leland_t *m = (leland_t *)b;
+    for (s = 0; s < n; s++) {
+        if (m->audio_r < m->audio_n) dst[s] = m->audio[m->audio_r++];
+        else dst[s] = m->audio_n ? m->audio[m->audio_n - 1] : 0;
+    }
 }
 
 leland_t *leland_create(leland_machine machine) {
@@ -656,6 +767,11 @@ leland_t *leland_create(leland_machine machine) {
     b->master_bank = 0;
     bank_update(b);
     b->slave_bank = 0x10000;
+    ay8910_init(&b->ay[0]);
+    ay8910_init(&b->ay[1]);
+    ee93_default_offroad(&b->eeprom);
+    i186_periph_reset(&b->periph);
+    b->analog_result = 0xff;
     leland_reset(b);
     return b;
 }
@@ -688,6 +804,9 @@ void leland_reset(leland_t *b) {
     b->scanline = 0;
     b->vblank = 0;
     b->slave_reset = 0;
+    b->analog_result = 0xff;
+    b->pending_vram = 0;
+    b->int_level[0] = b->int_level[1] = 0;
     b->master_bank = (b->master_bank & ~7u);
     bank_update(b);
 }
@@ -867,6 +986,60 @@ static int get_u32(FILE *in, uint32_t *v) {
     if (fread(b, 1, 4, in) != 4) return -1;
     *v = (uint32_t)b[0] | ((uint32_t)b[1] << 8) | ((uint32_t)b[2] << 16) | ((uint32_t)b[3] << 24);
     return 0;
+}
+
+void leland_load_eeprom(leland_t *b, const uint8_t *be, size_t n) {
+    if (!b || !be) return;
+    ee93_load_be(&b->eeprom, be, n);
+}
+
+void leland_log_clear(leland_t *b) {
+    if (!b) return;
+    b->log_len = 0;
+    b->logmsg[0] = 0;
+}
+
+void leland_log(leland_t *b, const char *line) {
+    size_t n;
+    size_t room;
+    if (!b || !line) return;
+    n = strlen(line);
+    room = sizeof b->logmsg - (size_t)b->log_len - 1;
+    if (n > room) n = room;
+    if (!n) return;
+    memcpy(b->logmsg + b->log_len, line, n);
+    b->log_len += (int)n;
+    b->logmsg[b->log_len] = 0;
+}
+
+const char *leland_load_log(const leland_t *b) { return b ? b->logmsg : ""; }
+
+uint8_t leland_peek_main(const leland_t *b, uint16_t offset) {
+    if (!b || offset >= MAIN_RAM) return 0;
+    return b->main_ram[offset];
+}
+
+void leland_read_cpu(const leland_t *b, leland_cpu_state *out) {
+    int i;
+    uint32_t first;
+    memset(out, 0, sizeof *out);
+    if (!b) return;
+    out->master_pc = b->master.pc;
+    out->slave_pc = b->slave.pc;
+    out->master_iff = b->master.iff1;
+    out->sound_cs = b->sound.cs;
+    out->sound_ip = b->sound.ip;
+    out->sound_halted = b->sound.halted;
+    out->irqs = b->irq_total;
+    first = b->pixels ? b->pixels[0] : 0;
+    out->blank = 1;
+    if (b->pixels) {
+        for (i = 0; i < LELAND_W * LELAND_H; i++)
+            if (b->pixels[i] != first) {
+                out->blank = 0;
+                break;
+            }
+    }
 }
 
 int leland_emit_master(const leland_t *b, FILE *out, size_t bytes) {

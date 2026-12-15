@@ -7,6 +7,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/stat.h>
 
 #ifdef _WIN32
 #include <direct.h>
@@ -36,6 +37,8 @@ static int g_have_game;
 static char g_status[160];
 static char g_exe[1024];
 static char g_ini[1100];
+static char g_log[1100];
+static int g_frame_no;
 
 static void defaults(void) {
     memset(&g_set, 0, sizeof g_set);
@@ -63,8 +66,63 @@ static void exe_path(void) {
         char *slash = strrchr(g_ini, '/');
         char *bslash = strrchr(g_ini, '\\');
         char *cut = slash > bslash ? slash : bslash;
-        if (cut) snprintf(cut + 1, sizeof g_ini - (size_t)(cut + 1 - g_ini), "arcadeport.ini");
-        else snprintf(g_ini, sizeof g_ini, "arcadeport.ini");
+        if (cut) {
+            snprintf(cut + 1, sizeof g_ini - (size_t)(cut + 1 - g_ini), "arcadeport.ini");
+            snprintf(g_log, sizeof g_log, "%s", g_ini);
+            {
+                char *dot = strrchr(g_log, '.');
+                if (dot) snprintf(dot, sizeof g_log - (size_t)(dot - g_log), ".log");
+            }
+        } else {
+            snprintf(g_ini, sizeof g_ini, "arcadeport.ini");
+            snprintf(g_log, sizeof g_log, "arcadeport.log");
+        }
+    }
+}
+
+static void append_log(const char *text) {
+    FILE *f;
+    if (!g_log[0] || !text || !text[0]) return;
+    f = fopen(g_log, "a");
+    if (!f) return;
+    fputs(text, f);
+    if (text[strlen(text) - 1] != '\n') fputc('\n', f);
+    fclose(f);
+}
+
+static void note_load(const char *status) {
+    const char *detail = g_board ? leland_load_log(g_board) : "";
+    append_log(status);
+    if (detail && detail[0]) append_log(detail);
+}
+
+static int write_ppm(const char *path, const uint32_t *px) {
+    FILE *f = fopen(path, "wb");
+    int i;
+    if (!f) return -1;
+    fprintf(f, "P6\n%d %d\n255\n", LELAND_W, LELAND_H);
+    for (i = 0; i < LELAND_W * LELAND_H; i++) {
+        uint8_t rgb[3];
+        rgb[0] = (uint8_t)((px[i] >> 16) & 255);
+        rgb[1] = (uint8_t)((px[i] >> 8) & 255);
+        rgb[2] = (uint8_t)(px[i] & 255);
+        fwrite(rgb, 1, 3, f);
+    }
+    fclose(f);
+    return 0;
+}
+
+static void log_cpus(int frame) {
+    leland_cpu_state st;
+    char line[240];
+    leland_read_cpu(g_board, &st);
+    snprintf(line, sizeof line,
+             "frame %d blank=%d master PC=%04x IFF=%u slave PC=%04x sound %04x:%04x irqs=%d\n",
+             frame, st.blank, st.master_pc, st.master_iff, st.slave_pc, st.sound_cs, st.sound_ip, st.irqs);
+    append_log(line);
+    if (st.blank) {
+        snprintf(g_status, sizeof g_status, "blank f%d master %04x slave %04x sound %04x:%04x",
+                 frame, st.master_pc, st.slave_pc, st.sound_cs, st.sound_ip);
     }
 }
 
@@ -292,9 +350,15 @@ int main(int argc, char **argv) {
     const char *machine_arg = NULL;
     int demo = 0;
     int check = 0;
+    int trace = 0;
+    int nframes = 0;
+    const char *framedir = NULL;
     for (i = 1; i < argc; i++) {
         if (strcmp(argv[i], "--demo") == 0) demo = 1;
         else if (strcmp(argv[i], "--check") == 0) check = 1;
+        else if (strcmp(argv[i], "--trace") == 0) trace = 1;
+        else if (strcmp(argv[i], "--frames") == 0 && i + 1 < argc) nframes = atoi(argv[++i]);
+        else if (strcmp(argv[i], "--dump-frames") == 0 && i + 1 < argc) framedir = argv[++i];
         else if (strcmp(argv[i], "--dump") == 0 && i + 1 < argc) dump = argv[++i];
         else if (strcmp(argv[i], "--machine") == 0 && i + 1 < argc) machine_arg = argv[++i];
         else if (argv[i][0] != '-') zip = argv[i];
@@ -332,9 +396,50 @@ int main(int argc, char **argv) {
             if (leland_load_zip(g_board, zip, err, sizeof err) == 0) {
                 g_have_game = 1;
                 snprintf(g_status, sizeof g_status, "%s", machine_name(id));
+                note_load(g_status);
             } else {
                 snprintf(g_status, sizeof g_status, "%s", err);
+                note_load(g_status);
             }
+        }
+        if (nframes > 0) {
+            int f;
+            if (!g_have_game) {
+                fprintf(stderr, "%s\n", g_status[0] ? g_status : "no game image");
+                append_log(g_status);
+                leland_destroy(g_board);
+                return 1;
+            }
+            if (framedir) {
+#ifdef _WIN32
+                _mkdir(framedir);
+#else
+                mkdir(framedir, 0755);
+#endif
+            }
+            fprintf(stderr, "log %s\n", g_log);
+            fputs(leland_load_log(g_board), stderr);
+            for (f = 0; f < nframes; f++) {
+                char path[512];
+                leland_frame(g_board);
+                if (framedir) {
+                    snprintf(path, sizeof path, "%s/frame_%04d.ppm", framedir, f);
+                    if (write_ppm(path, leland_pixels(g_board)) != 0) {
+                        fprintf(stderr, "could not write %s\n", path);
+                        break;
+                    }
+                }
+                if (trace || f == 0 || f + 1 == nframes) log_cpus(f);
+                else {
+                    leland_cpu_state st;
+                    leland_read_cpu(g_board, &st);
+                    if (st.blank) log_cpus(f);
+                }
+            }
+            log_cpus(nframes > 0 ? nframes - 1 : 0);
+            printf("frames %d\n", nframes);
+            leland_destroy(g_board);
+            return 0;
         }
         if (!g_have_game && !g_status[0])
             snprintf(g_status, sizeof g_status, "No game - Game Load or drop a zip");
@@ -404,8 +509,13 @@ int main(int argc, char **argv) {
                     if (leland_load_zip(g_board, ev.drop.file, err, sizeof err) == 0) {
                         g_have_game = 1;
                         paused = 0;
-                        snprintf(g_status, sizeof g_status, "%s", machine_name(leland_machine_id(g_board)));
-                    } else snprintf(g_status, sizeof g_status, "%s", err);
+                        g_frame_no = 0;
+                        snprintf(g_status, sizeof g_status, "dropped %s", machine_name(leland_machine_id(g_board)));
+                        note_load(g_status);
+                    } else {
+                        snprintf(g_status, sizeof g_status, "%s", err);
+                        note_load(g_status);
+                    }
                     SDL_free(ev.drop.file);
                 } else if (ev.type == SDL_CONTROLLERDEVICEADDED && ev.cdevice.which < 3) {
                     if (!pad[ev.cdevice.which])
@@ -429,8 +539,13 @@ int main(int argc, char **argv) {
                         if (leland_load_zip(g_board, typed, err, sizeof err) == 0) {
                             g_have_game = 1;
                             paused = 0;
+                            g_frame_no = 0;
                             snprintf(g_status, sizeof g_status, "%s", machine_name(leland_machine_id(g_board)));
-                        } else snprintf(g_status, sizeof g_status, "%s", err);
+                            note_load(g_status);
+                        } else {
+                            snprintf(g_status, sizeof g_status, "%s", err);
+                            note_load(g_status);
+                        }
                     } else if (ev.key.keysym.sym == SDLK_BACKSPACE) {
                         size_t n = strlen(typed);
                         if (n) typed[n - 1] = 0;
@@ -534,7 +649,11 @@ int main(int argc, char **argv) {
             }
             if (g_have_game) {
                 leland_set_controls(g_board, &ctl);
-                if (!paused) leland_frame(g_board);
+                if (!paused) {
+                    leland_frame(g_board);
+                    g_frame_no++;
+                    if ((g_frame_no % 60) == 0) log_cpus(g_frame_no);
+                }
             }
             if (g_have_game) apply_crt(crt_buf, leland_pixels(g_board));
             else memset(crt_buf, 0, sizeof(uint32_t) * (size_t)LELAND_W * LELAND_H);

@@ -54,6 +54,8 @@ find_package(ZLIB REQUIRED)
 add_library(arcadeport_leland
     src/boards/leland.c
     src/boards/leland_zip.c
+    src/boards/eeprom93.c
+    src/boards/ay8910.c
 )
 target_include_directories(arcadeport_leland PUBLIC ${CMAKE_SOURCE_DIR}/include)
 target_link_libraries(arcadeport_leland PUBLIC arcadeport_z80 arcadeport_i186 ZLIB::ZLIB)

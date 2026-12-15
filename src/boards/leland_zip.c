@@ -42,6 +42,40 @@ static const char *base_name(const char *s) {
     return b;
 }
 
+static uint32_t expect_crc(const char *name) {
+    static const struct {
+        const char *name;
+        uint32_t crc;
+    } known[] = {
+        {"03-22121-04.u58t", 0xc5790988u}, {"03-22122-03.u59t", 0xae862fdcu},
+        {"03-22120-01.u57t", 0xe9f0f175u}, {"03-22119-02.u56t", 0x38642f22u},
+        {"03-22100-02.u3", 0x08c96a4bu}, {"03-22108-02.u4t", 0x0d72780au},
+        {"03-22109-02.u5t", 0x5429ce2cu}, {"03-22110-02.u6t", 0xf97bad5cu},
+        {"03-22111-01.u7t", 0xf79157a1u}, {"03-22112-01.u8t", 0x3eef38d3u},
+        {"03-22116-03.u25t", 0x95bb31d3u}, {"03-22113-03.u13t", 0x71b28df6u},
+        {"03-22117-03.u26t", 0x703d81ceu}, {"03-22114-03.u14t", 0xf8b31bf8u},
+        {"03-22118-03.u27t", 0x806ccf8bu}, {"03-22115-03.u15t", 0xc8439a7au},
+        {"03-22105-02.u93", 0x4426e367u}, {"03-22106-02.u94", 0x687dc1fcu},
+        {"03-22107-02.u95", 0xcee6ee5fu}, {"03-22104-01.u92", 0x03e0497du},
+        {"03-22102-01.u69", 0xc3f2e443u}, {"03-22103-02.u90", 0x2266757au},
+        {"03-22101-02.u67", 0xecab0527u}, {"03-25015-01.u56t", 0x2c1a22b3u},
+        {"03-25000-01.u3", 0x95abb9f1u}, {"03-25001-01.u2t", 0xc46c1627u},
+        {"03-25002-01.u3t", 0x2276546fu}, {"03-25003-01.u4t", 0xaa4b5975u},
+        {"03-25004-01.u5t", 0x69100b06u}, {"03-25005-01.u6t", 0xb75015b8u},
+        {"03-25006-01.u7t", 0xa5af5b4fu}, {"03-25007-01.u8t", 0x0f735078u},
+        {"03-25021-01.u25t", 0xf952f800u}, {"03-25018-01.u13t", 0x7beec9fcu},
+        {"03-25022-01.u26t", 0x6227ea94u}, {"03-25019-01.u14t", 0x0a44331du},
+        {"03-25023-01.u27t", 0xb80c5f99u}, {"03-25020-01.u15t", 0x2a1a1c3cu},
+        {"03-25012-01.u93", 0xf0c1d8b0u}, {"03-25013-01.u94", 0x7460d8c0u},
+        {"03-25014-01.u95", 0x081ee7a8u}, {"03-25011-01.u92", 0xf9988e28u},
+        {"03-25009-01.u69", 0xfe5f8d8fu}, {"03-25010-01.u90", 0xbda2ecb1u},
+        {"03-25008-01.u67", 0x38c9bf29u}, {NULL, 0}};
+    int i;
+    for (i = 0; known[i].name; i++)
+        if (strcmp(known[i].name, name) == 0) return known[i].crc;
+    return 0;
+}
+
 static int name_ok(const leland_rom *rom, const char *base) {
     size_t n;
     if (!rom->prefix) return strcmp(rom->name, base) == 0;
@@ -106,6 +140,8 @@ int leland_load_zip(leland_t *board, const char *path, char *err, size_t errlen)
     entries = ru16(eocd + 10);
     cd_off = ru32(eocd + 16);
     roms = leland_roms(leland_machine_id(board), &nroms);
+    leland_log_clear(board);
+    leland_log(board, "zip load\n");
     got = (uint8_t *)calloc((size_t)nroms, 1);
     if (!got) {
         free(zip);
@@ -136,6 +172,27 @@ int leland_load_zip(leland_t *board, const char *path, char *err, size_t errlen)
         base = base_name(name);
         cd_off += 46u + name_len + extra_len + comment_len;
         if (flags & 1) continue;
+        if (strcmp(base, "eeprom-offroad.bin") == 0 && uncomp == 0x80 &&
+            (uint64_t)local + 30 <= (uint64_t)sz) {
+            const uint8_t *lh = zip + local;
+            if (ru32(lh) == 0x04034b50u) {
+                uint16_t ln = ru16(lh + 26), en = ru16(lh + 28);
+                const uint8_t *payload = lh + 30 + ln + en;
+                uint8_t raw[0x80];
+                int ok = 0;
+                if (method == 0 && comp == uncomp) {
+                    memcpy(raw, payload, 0x80);
+                    ok = 1;
+                } else if (method == 8 && inflate_raw(payload, comp, raw, 0x80) == 0) {
+                    ok = 1;
+                }
+                if (ok) {
+                    leland_load_eeprom(board, raw, 0x80);
+                    leland_log(board, "EEPROM eeprom-offroad.bin loaded\n");
+                }
+            }
+            continue;
+        }
         for (i = 0; i < nroms; i++) {
             const uint8_t *lh;
             uint16_t ln, en;
@@ -190,6 +247,19 @@ int leland_load_zip(leland_t *board, const char *path, char *err, size_t errlen)
                 free(zip);
                 return -1;
             }
+            {
+                uint32_t sum = (uint32_t)crc32(0, raw, (uInt)uncomp);
+                uint32_t want = expect_crc(base);
+                char line[180];
+                if (want && sum != want)
+                    snprintf(line, sizeof line, "ROM %s %u bytes CRC %08x expected %08x MISMATCH\n",
+                             base, uncomp, sum, want);
+                else if (want)
+                    snprintf(line, sizeof line, "ROM %s %u bytes CRC %08x ok\n", base, uncomp, sum);
+                else
+                    snprintf(line, sizeof line, "ROM %s %u bytes CRC %08x unchecked\n", base, uncomp, sum);
+                leland_log(board, line);
+            }
             free(raw);
             got[i] = 1;
         }
@@ -197,6 +267,11 @@ int leland_load_zip(leland_t *board, const char *path, char *err, size_t errlen)
     for (r = 0; r < nroms; r++) {
         if (!got[r]) {
             set_err(err, errlen, "zip is missing %s", roms[r].name);
+            {
+                char line[120];
+                snprintf(line, sizeof line, "MISSING %s\n", roms[r].name);
+                leland_log(board, line);
+            }
             free(got);
             free(zip);
             return -1;

@@ -78,6 +78,24 @@ const uint32_t *leland_pixels(const leland_t *board);
 int leland_machine_players(const leland_t *board);
 leland_machine leland_machine_id(const leland_t *board);
 
+typedef struct leland_cpu_state {
+    uint16_t master_pc;
+    uint16_t slave_pc;
+    uint8_t master_iff;
+    uint16_t sound_cs;
+    uint16_t sound_ip;
+    uint8_t sound_halted;
+    int irqs;
+    int blank;
+} leland_cpu_state;
+
+void leland_read_cpu(const leland_t *board, leland_cpu_state *out);
+uint8_t leland_peek_main(const leland_t *board, uint16_t offset);
+void leland_load_eeprom(leland_t *board, const uint8_t *be, size_t n);
+void leland_log_clear(leland_t *board);
+void leland_log(leland_t *board, const char *line);
+const char *leland_load_log(const leland_t *board);
+
 /* Sample-and-hold mix of the DAC channels. n samples, mono int16. */
 void leland_mix(const leland_t *board, int16_t *dst, int n);
 

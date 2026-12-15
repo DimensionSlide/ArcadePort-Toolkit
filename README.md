@@ -9,6 +9,8 @@ later phase will prove a port matches MAME.
 This tree does not contain ROM data, graphics, sound, or the MAME listxml.
 Those stay on the machine that owns them.
 
+What works, what does not, and what comes next is in [docs/PROGRESS.md](docs/PROGRESS.md).
+
 ## Build
 
 ```sh

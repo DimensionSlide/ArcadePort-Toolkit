@@ -27,6 +27,28 @@ target_compile_options(test_zex PRIVATE -O3 -Wall -Wextra)
 add_executable(test_emit tests/test_emit.c)
 target_link_libraries(test_emit PRIVATE arcadeport_z80)
 
+add_library(arcadeport_i186
+    src/i186/i186_exec.c
+    src/i186/i186_decode.c
+    src/i186/i186_emit.c
+    src/i186/i186_periph.c
+    src/i186/leland_sound.c
+)
+target_include_directories(arcadeport_i186 PUBLIC ${CMAKE_SOURCE_DIR}/include)
+target_compile_options(arcadeport_i186 PRIVATE -Wall -Wextra)
+
+add_library(i186_sst SHARED src/i186/i186_exec.c src/i186/i186_flat.c)
+target_include_directories(i186_sst PUBLIC ${CMAKE_SOURCE_DIR}/include)
+target_compile_options(i186_sst PRIVATE -O3 -Wall -Wextra -fPIC)
+set_target_properties(i186_sst PROPERTIES POSITION_INDEPENDENT_CODE ON)
+
+add_executable(test_i186 tests/test_i186.c)
+target_link_libraries(test_i186 PRIVATE arcadeport_i186)
+target_compile_options(test_i186 PRIVATE -Wall -Wextra)
+
+add_executable(test_i186_emit tests/test_i186_emit.c)
+target_link_libraries(test_i186_emit PRIVATE arcadeport_i186)
+
 find_package(PkgConfig QUIET)
 if(PkgConfig_FOUND)
     pkg_check_modules(SDL2 IMPORTED_TARGET sdl2)
@@ -40,6 +62,17 @@ endif()
 
 enable_testing()
 add_test(NAME z80_unit COMMAND test_z80)
+add_test(NAME i186_unit COMMAND test_i186)
+add_test(NAME i186_emit COMMAND ${CMAKE_COMMAND}
+    -DGEN=$<TARGET_FILE:test_i186_emit>
+    -DCC=${CMAKE_C_COMPILER}
+    -DINC=${CMAKE_SOURCE_DIR}/include
+    -DSRC=${CMAKE_SOURCE_DIR}/src/i186/i186_exec.c
+    -DEMIT=${CMAKE_SOURCE_DIR}/src/i186/i186_emit.c
+    -DDECODE=${CMAKE_SOURCE_DIR}/src/i186/i186_decode.c
+    -DHARNESS=${CMAKE_SOURCE_DIR}/tests/i186_emit_main.c
+    -DOUT=${CMAKE_BINARY_DIR}/i186-emit
+    -P ${CMAKE_SOURCE_DIR}/tests/run_i186_emit.cmake)
 add_test(NAME analyze_fixture COMMAND ${CMAKE_COMMAND} -E env PYTHONPATH=${CMAKE_SOURCE_DIR}/tools
          python3 ${CMAKE_SOURCE_DIR}/tests/test_analyze.py)
 add_test(NAME emit COMMAND ${CMAKE_COMMAND}

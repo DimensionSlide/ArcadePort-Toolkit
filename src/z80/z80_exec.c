@@ -278,8 +278,8 @@ static int exec_cb(z80_t *c, int idx) {
     return idx ? 23 : (mem ? 15 : 8);
 }
 
-static void block_ld(z80_t *c, int dec, int rep) {
-    do {
+static int block_ld(z80_t *c, int dec, int rep) {
+    {
         uint8_t val = rd(c, HL(c));
         wr(c, DE(c), val);
         if (dec) {
@@ -297,12 +297,12 @@ static void block_ld(z80_t *c, int dec, int rep) {
         f = (uint8_t)(f | (n & Z80_XF));
         c->f = f;
         c->q = f;
-        if (!rep || BC(c) == 0) break;
-    } while (1);
+        return rep && BC(c) != 0;
+    }
 }
 
-static void block_cp(z80_t *c, int dec, int rep) {
-    do {
+static int block_cp(z80_t *c, int dec, int rep) {
+    {
         uint8_t val = rd(c, HL(c));
         uint8_t res = (uint8_t)(c->a - val);
         int hf = ((int)(c->a & 0x0f) - (int)(val & 0x0f)) < 0;
@@ -318,12 +318,12 @@ static void block_cp(z80_t *c, int dec, int rep) {
         f = (uint8_t)(f | (n & Z80_XF));
         c->f = f;
         c->q = f;
-        if (!rep || BC(c) == 0 || (res == 0)) break;
-    } while (1);
+        return rep && BC(c) != 0 && res != 0;
+    }
 }
 
-static void block_in(z80_t *c, int dec, int rep) {
-    do {
+static int block_in(z80_t *c, int dec, int rep) {
+    {
         uint8_t val = inp(c, BC(c));
         wr(c, HL(c), val);
         if (dec) SET_HL(c, (uint16_t)(HL(c) - 1));
@@ -337,12 +337,12 @@ static void block_in(z80_t *c, int dec, int rep) {
         c->f = f;
         c->q = f;
         c->wz = (uint16_t)((c->b << 8) | adj);
-        if (!rep || c->b == 0) break;
-    } while (1);
+        return rep && c->b != 0;
+    }
 }
 
-static void block_out(z80_t *c, int dec, int rep) {
-    do {
+static int block_out(z80_t *c, int dec, int rep) {
+    {
         uint8_t val = rd(c, HL(c));
         outp(c, BC(c), val);
         if (dec) SET_HL(c, (uint16_t)(HL(c) - 1));
@@ -355,8 +355,8 @@ static void block_out(z80_t *c, int dec, int rep) {
         c->f = f;
         c->q = f;
         c->wz = (uint16_t)((c->b << 8) | c->c);
-        if (!rep || c->b == 0) break;
-    } while (1);
+        return rep && c->b != 0;
+    }
 }
 
 static int exec_ed(z80_t *c) {
@@ -442,19 +442,43 @@ static int exec_ed(z80_t *c) {
         return 8;
     }
     if (op == 0xa0 || op == 0xa8 || op == 0xb0 || op == 0xb8) {
-        block_ld(c, op == 0xa8 || op == 0xb8, op == 0xb0 || op == 0xb8);
+        /* One iteration per step, like the real chip: a repeat rewinds the PC
+           so the other CPU and the board's latched video port see every byte. */
+        if (block_ld(c, op == 0xa8 || op == 0xb8, op == 0xb0 || op == 0xb8)) {
+            c->pc = (uint16_t)(c->pc - 2);
+            c->wz = (uint16_t)(c->pc + 1);
+            return 21;
+        }
         return 16;
     }
     if (op == 0xa1 || op == 0xa9 || op == 0xb1 || op == 0xb9) {
-        block_cp(c, op == 0xa9 || op == 0xb9, op == 0xb1 || op == 0xb9);
+        /* One iteration per step, like the real chip: a repeat rewinds the PC
+           so the other CPU and the board's latched video port see every byte. */
+        if (block_cp(c, op == 0xa9 || op == 0xb9, op == 0xb1 || op == 0xb9)) {
+            c->pc = (uint16_t)(c->pc - 2);
+            c->wz = (uint16_t)(c->pc + 1);
+            return 21;
+        }
         return 16;
     }
     if (op == 0xa2 || op == 0xaa || op == 0xb2 || op == 0xba) {
-        block_in(c, op == 0xaa || op == 0xba, op == 0xb2 || op == 0xba);
+        /* One iteration per step, like the real chip: a repeat rewinds the PC
+           so the other CPU and the board's latched video port see every byte. */
+        if (block_in(c, op == 0xaa || op == 0xba, op == 0xb2 || op == 0xba)) {
+            c->pc = (uint16_t)(c->pc - 2);
+            c->wz = (uint16_t)(c->pc + 1);
+            return 21;
+        }
         return 16;
     }
     if (op == 0xa3 || op == 0xab || op == 0xb3 || op == 0xbb) {
-        block_out(c, op == 0xab || op == 0xbb, op == 0xb3 || op == 0xbb);
+        /* One iteration per step, like the real chip: a repeat rewinds the PC
+           so the other CPU and the board's latched video port see every byte. */
+        if (block_out(c, op == 0xab || op == 0xbb, op == 0xb3 || op == 0xbb)) {
+            c->pc = (uint16_t)(c->pc - 2);
+            c->wz = (uint16_t)(c->pc + 1);
+            return 21;
+        }
         return 16;
     }
     c->q = 0;

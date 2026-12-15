@@ -3,6 +3,37 @@
 Newest first. Each entry is a date, what was done, what works, what does not
 work yet, and what is next.
 
+## 2026-12-15 — Phase 4b, step 2: block I/O steps one byte at a time
+
+### Done
+
+- The Z80 core ran a whole `OTIR` / `LDIR` / `INIR` / `CPIR` (and the
+  decrementing forms) inside one step. The Leland master's video port is a
+  latched port that takes one byte per instruction, so only the last byte of
+  the master's `OTIR` command block reached video RAM and the slave never saw
+  a command. Block instructions now do one iteration per step and rewind the
+  PC while repeating (21 T-states per repeat, 16 on the last), as the real
+  chip does.
+- Found by comparing our port trace with a MAME run of the same zip: the
+  master's video address stayed put during the command write.
+
+### What works
+
+- `offroad` (the base set) now shows the "Ironman Ivan Stewart's Super Off
+  Road" title picture at about frame 19 and the hints screen after it. It
+  looks like MAME's screen.
+- Master PC settles in the `6380`..`638c` wait loop, the same place MAME's
+  master sits on that screen. zexdoc, zexall and the other 7 tests pass.
+
+### What does not work yet
+
+- `offroadt` (Track-Pak) is not right: it shows flat colour and black
+  frames and its master keeps cycling through `37cb` / `0c55`.
+
+### Next
+
+- Trace `offroadt` against MAME.
+
 ## 2026-12-15 — Phase 4b, step 1: the slave Z80 now runs
 
 ### Done

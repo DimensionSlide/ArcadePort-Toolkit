@@ -3,6 +3,33 @@
 Newest first. Each entry is a date, what was done, what works, what does not
 work yet, and what is next.
 
+## 2026-12-15 — Phase 3, step 1: Leland board
+
+### Done
+
+- Added `leland_create` for offroad, offroadt and offroadt2p. Master and
+  slave Z80 maps, the Off Road bank list, battery RAM, palette view, video
+  address ports, scroll, the wheel dial, pedals, nitro, coins and the
+  service switch. The 80186 command latch and eight DAC channels are wired.
+  One frame is 320x240 at the 65.955649 Hz raster (90970 Z80 T-states).
+
+### What works
+
+- `test_leland` passes: a synthetic master ROM paints a palette pixel, a
+  rotated bank byte lands in the right place, a wheel delta is readable,
+  the 80186 echoes the command latch, and two cold frames compare equal.
+
+### What does not work yet
+
+- Nothing has been run from a real game zip. EEPROM is stuck high, the AY
+  chip only latches port A for the graphics bank (no tones), video writes
+  are not delayed, and the 80186 does not take external interrupts or run
+  DMA. A real ROM is not expected to boot yet.
+
+### Next
+
+- SDL shell, zip load, and the Windows pack command.
+
 ## 2026-12-15 — Phase 2, 80186 translator
 
 ### Done

@@ -1,0 +1,95 @@
+#ifndef ARCADEPORT_BOARDS_LELAND_H
+#define ARCADEPORT_BOARDS_LELAND_H
+
+#include <stddef.h>
+#include <stdint.h>
+#include <stdio.h>
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+/* Super Off-Road / Track-Pak on the Leland "lelandi" board.
+   Behavior is summarized from MAME 0.289 cinematronics/leland.cpp,
+   leland_m.cpp, leland_v.cpp and leland_a.cpp, used as a hardware
+   reference. No MAME source is copied.
+
+   This is not a cycle-accurate recreation. EEPROM, AY tone synthesis,
+   80186 interrupt delivery and DMA sample playback are incomplete.
+   See docs/PROGRESS.md. */
+
+enum {
+    LELAND_W = 320,
+    LELAND_H = 240,
+    LELAND_PLAYERS = 3
+};
+
+typedef enum leland_machine {
+    LELAND_OFFROAD = 0,
+    LELAND_OFFROADT = 1,
+    LELAND_OFFROADT2P = 2
+} leland_machine;
+
+typedef struct leland leland_t;
+
+typedef struct leland_controls {
+    /* wheel_delta is added to that player's dial once per frame.
+       pedal is 0 (released) .. 255 (full). nitro/coin/start/service
+       are 1 when pressed. */
+    int wheel_delta[LELAND_PLAYERS];
+    int pedal[LELAND_PLAYERS];
+    int nitro[LELAND_PLAYERS];
+    int coin[LELAND_PLAYERS];
+    int start[2];
+    int service;
+} leland_controls;
+
+leland_t *leland_create(leland_machine machine);
+void leland_destroy(leland_t *board);
+void leland_reset(leland_t *board);
+
+/* Raw MAME-style regions, before the bank rotate. Names: master, slave,
+   audiocpu, bg_gfx, bg_prom. Returns 0 on success. */
+int leland_load_region(leland_t *board, const char *name,
+                       const uint8_t *data, size_t size);
+
+/* Rotate master once and slave twice, matching the board init. */
+void leland_finish_load(leland_t *board);
+
+void leland_set_controls(leland_t *board, const leland_controls *controls);
+
+/* Run one frame (about 65.955649 Hz) and draw 320x240 ARGB. */
+void leland_frame(leland_t *board);
+
+/* Run a limited number of master T-states. Used by tests. */
+void leland_run(leland_t *board, int master_tstates);
+void leland_render(leland_t *board);
+
+const uint32_t *leland_pixels(const leland_t *board);
+int leland_machine_players(const leland_t *board);
+leland_machine leland_machine_id(const leland_t *board);
+
+/* Sample-and-hold mix of the DAC channels. n samples, mono int16. */
+void leland_mix(const leland_t *board, int16_t *dst, int n);
+
+int leland_write_gamebin(const leland_t *board, FILE *out);
+int leland_read_gamebin(leland_t *board, FILE *in);
+
+/* One ROM file inside a MAME zip. offset is into the region. */
+typedef struct leland_rom {
+    const char *region;
+    const char *name; /* exact zip entry, or a prefix ending in '-' */
+    int prefix;       /* 1: match name as a prefix plus the same suffix */
+    uint32_t offset;
+    uint32_t size;
+    int odd;          /* 1: ROM_LOAD16_BYTE on the odd addresses */
+} leland_rom;
+
+const leland_rom *leland_roms(leland_machine machine, int *count);
+uint32_t leland_region_size(leland_machine machine, const char *name);
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif

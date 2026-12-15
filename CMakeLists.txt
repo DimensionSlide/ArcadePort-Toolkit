@@ -49,6 +49,17 @@ target_compile_options(test_i186 PRIVATE -Wall -Wextra)
 add_executable(test_i186_emit tests/test_i186_emit.c)
 target_link_libraries(test_i186_emit PRIVATE arcadeport_i186)
 
+add_library(arcadeport_leland
+    src/boards/leland.c
+)
+target_include_directories(arcadeport_leland PUBLIC ${CMAKE_SOURCE_DIR}/include)
+target_link_libraries(arcadeport_leland PUBLIC arcadeport_z80 arcadeport_i186)
+target_compile_options(arcadeport_leland PRIVATE -Wall -Wextra)
+
+add_executable(test_leland tests/test_leland.c)
+target_link_libraries(test_leland PRIVATE arcadeport_leland)
+target_compile_options(test_leland PRIVATE -Wall -Wextra)
+
 find_package(PkgConfig QUIET)
 if(PkgConfig_FOUND)
     pkg_check_modules(SDL2 IMPORTED_TARGET sdl2)
@@ -63,6 +74,7 @@ endif()
 enable_testing()
 add_test(NAME z80_unit COMMAND test_z80)
 add_test(NAME i186_unit COMMAND test_i186)
+add_test(NAME leland_board COMMAND test_leland)
 add_test(NAME i186_emit COMMAND ${CMAKE_COMMAND}
     -DGEN=$<TARGET_FILE:test_i186_emit>
     -DCC=${CMAKE_C_COMPILER}

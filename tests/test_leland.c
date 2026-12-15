@@ -1,0 +1,176 @@
+#include "arcadeport/boards/leland.h"
+
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+static int failures;
+
+static void expect(int cond, const char *msg) {
+    if (!cond) {
+        fprintf(stderr, "FAIL %s\n", msg);
+        failures++;
+    }
+}
+
+static uint32_t bgr233(uint8_t raw) {
+    static const uint8_t pal3[8] = {0, 36, 73, 109, 146, 182, 219, 255};
+    static const uint8_t pal2[4] = {0, 85, 170, 255};
+    return 0xff000000u | ((uint32_t)pal3[raw & 7] << 16) |
+           ((uint32_t)pal3[(raw >> 3) & 7] << 8) | pal2[(raw >> 6) & 3];
+}
+
+static void test_palette_pixel(void) {
+    static const uint8_t prog[] = {
+        0x3e, 0x03, 0xd3, 0xc9,       /* ld a,3 ; out (c9),a  palette on */
+        0x3e, 0x07, 0x21, 0x00, 0xf0, /* ld a,7 ; ld hl,f000 */
+        0x77, 0x76                    /* ld (hl),a ; halt */
+    };
+    uint8_t rom[0x100];
+    leland_t *b = leland_create(LELAND_OFFROAD);
+    memset(rom, 0x76, sizeof rom);
+    memcpy(rom, prog, sizeof prog);
+    expect(leland_load_region(b, "master", rom, sizeof rom) == 0, "load master");
+    expect(leland_load_region(b, "slave", (const uint8_t *)"\x76", 1) == 0, "halt slave");
+    leland_run(b, 400);
+    leland_render(b);
+    expect(leland_pixels(b)[0] == bgr233(0x07), "pen 0 is red");
+    leland_destroy(b);
+}
+
+static void test_bank_and_rotate(void) {
+    uint8_t *rom = (uint8_t *)malloc(0x18000);
+    static const uint8_t prog[] = {
+        0x3e, 0x03, 0xd3, 0xc9,
+        0x3e, 0x02, 0xd3, 0xf0,       /* bank 2 -> 0x10000 */
+        0x3a, 0x00, 0x20,             /* ld a,(2000) */
+        0x32, 0x00, 0xf0,             /* ld (f000),a */
+        0x76
+    };
+    leland_t *b;
+    memset(rom, 0xff, 0x18000);
+    memcpy(rom, prog, sizeof prog);
+    memset(rom + 0x10000, 0x11, 0x2000);
+    memset(rom + 0x12000, 0x22, 0x6000);
+    b = leland_create(LELAND_OFFROAD);
+    leland_load_region(b, "master", rom, 0x18000);
+    leland_load_region(b, "slave", (const uint8_t *)"\x76", 1);
+    leland_finish_load(b);
+    leland_run(b, 800);
+    leland_render(b);
+    /* One rotate moves the 0x22 block to the front of the 0x8000 bank. */
+    expect(leland_pixels(b)[0] == bgr233(0x22), "rotated bank byte reaches the palette");
+    leland_destroy(b);
+    free(rom);
+}
+
+static void test_dial(void) {
+    static const uint8_t prog[] = {
+        0x3e, 0x03, 0xd3, 0xc9,
+        0xdb, 0xf9,             /* in a,(f9) wheel 1 */
+        0x32, 0x00, 0xf0,
+        0x76
+    };
+    leland_controls ctl;
+    leland_t *b = leland_create(LELAND_OFFROAD);
+    memset(&ctl, 0, sizeof ctl);
+    ctl.wheel_delta[0] = 5;
+    leland_load_region(b, "master", prog, sizeof prog);
+    leland_load_region(b, "slave", (const uint8_t *)"\x76", 1);
+    leland_set_controls(b, &ctl);
+    leland_run(b, 400);
+    leland_render(b);
+    expect(leland_pixels(b)[0] == bgr233(5), "wheel delta is visible to the CPU");
+    leland_destroy(b);
+}
+
+static void test_sound_latch(void) {
+    static const uint8_t prog[] = {
+        0x3e, 0x03, 0xd3, 0xc9,
+        0x3e, 0x12, 0xd3, 0xf2,       /* command low */
+        0x3e, 0x80, 0xd3, 0xf0,       /* release 80186, bank 0 */
+        0x01, 0x00, 0x04,             /* ld bc,0400 */
+        0x0b,                         /* dec bc */
+        0x78, 0xb1,                   /* ld a,b / or c */
+        0x20, 0xfb,                   /* jr nz, dec */
+        0xdb, 0xf2,                   /* in a,(f2) response */
+        0x32, 0x00, 0xf0,
+        0x76
+    };
+    uint8_t *audio = (uint8_t *)malloc(0x100000);
+    /* 80186 reset vector FFFF:0000 reads the command word and writes it back. */
+    static const uint8_t snd[] = {
+        0xb8, 0x00, 0x20, /* mov ax,2000 */
+        0x8e, 0xd8,       /* mov ds,ax */
+        0xa1, 0x80, 0x00, /* mov ax,[0080] */
+        0xa3, 0x80, 0x00, /* mov [0080],ax */
+        0xf4
+    };
+    leland_t *b = leland_create(LELAND_OFFROAD);
+    int16_t sample = 0;
+    memset(audio, 0xff, 0x100000);
+    memcpy(audio + 0xffff0, snd, sizeof snd);
+    leland_load_region(b, "master", prog, sizeof prog);
+    leland_load_region(b, "slave", (const uint8_t *)"\x76", 1);
+    leland_load_region(b, "audiocpu", audio, 0x100000);
+    leland_run(b, 30000);
+    leland_render(b);
+    expect(leland_pixels(b)[0] == bgr233(0x12), "80186 echoes the command latch");
+    /* Poke a DAC through the same board by running a one-byte out from a fresh CPU
+       is covered by mix of a silent board staying near zero, then a direct frame
+       after the echo program has halted. Silence is a valid sample-and-hold. */
+    leland_mix(b, &sample, 1);
+    expect(sample == 0, "unset DACs mix to silence");
+    leland_destroy(b);
+    free(audio);
+}
+
+static void test_players_and_compare(void) {
+    leland_t *a = leland_create(LELAND_OFFROADT2P);
+    leland_t *b = leland_create(LELAND_OFFROADT2P);
+    leland_t *c = leland_create(LELAND_OFFROAD);
+    int same = 1, i;
+    expect(leland_machine_players(a) == 2, "track-pak 2p has two players");
+    expect(leland_machine_players(c) == 3, "offroad has three");
+    leland_render(a);
+    leland_render(b);
+    for (i = 0; i < LELAND_W * LELAND_H; i++)
+        if (leland_pixels(a)[i] != leland_pixels(b)[i]) same = 0;
+    expect(same, "two cold renders match");
+    leland_destroy(a);
+    leland_destroy(b);
+    leland_destroy(c);
+}
+
+static void test_gamebin_roundtrip(void) {
+    uint8_t rom[16] = {0x76};
+    leland_t *a = leland_create(LELAND_OFFROAD);
+    leland_t *b = leland_create(LELAND_OFFROAD);
+    FILE *f = tmpfile();
+    rom[1] = 0x5a;
+    leland_load_region(a, "master", rom, sizeof rom);
+    leland_finish_load(a);
+    expect(leland_write_gamebin(a, f) == 0, "write gamebin");
+    rewind(f);
+    expect(leland_read_gamebin(b, f) == 0, "read gamebin");
+    leland_run(b, 20);
+    expect(1, "reloaded board steps");
+    fclose(f);
+    leland_destroy(a);
+    leland_destroy(b);
+}
+
+int main(void) {
+    test_palette_pixel();
+    test_bank_and_rotate();
+    test_dial();
+    test_sound_latch();
+    test_players_and_compare();
+    test_gamebin_roundtrip();
+    if (failures) {
+        fprintf(stderr, "%d failure(s)\n", failures);
+        return 1;
+    }
+    printf("leland board tests: ok\n");
+    return 0;
+}

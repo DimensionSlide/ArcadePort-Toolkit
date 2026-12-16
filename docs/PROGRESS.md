@@ -3,6 +3,35 @@
 Newest first. Each entry is a date, what was done, what works, what does not
 work yet, and what is next.
 
+## 2026-12-15 — Phase 4b, step 4: checked against MAME, Windows build
+
+### Done
+
+- Compared our frames with MAME 0.276 snapshots of the same two zips
+  (`offroad`, `offroadt`): the hints screen at frame 599 and 1499 matches
+  MAME's pixel for pixel (0 differing pixels out of 76800) in both sets.
+- Rebuilt the Windows toolkit zip with mingw-w64 (SDL2 2.30.10, zlib linked
+  in statically). Toolkit binaries only, no game data.
+
+### What works
+
+- Both sets boot on the Linux headless runner to the title and hints
+  screens, identical to MAME on the frames compared.
+
+### What does not work yet
+
+- The Windows build is untested on a real Windows machine; there was no
+  working Wine here to run it.
+- Not checked yet: the title screen's earlier frames (fade-in timing), sound
+  output against MAME, coin/start input, the demo race and the race itself.
+  The hints screen waits for a coin in MAME too, so frame compare stops being
+  useful past it without simulated input.
+
+### Next
+
+- Feed coin and start into the headless runner, compare the car-select and
+  race screens, then listen to the audio.
+
 ## 2026-12-15 — Phase 4b, step 3: 93C46 read timing, Track-Pak boots
 
 ### Done

@@ -98,6 +98,12 @@ const char *leland_load_log(const leland_t *board);
 
 /* Sample-and-hold mix of the DAC channels. n samples, mono int16. */
 void leland_mix(const leland_t *board, int16_t *dst, int n);
+/* Samples (mono, 44100 Hz) rendered by the last leland_frame. */
+int leland_frame_audio(const leland_t *board, const int16_t **samples);
+/* Samples rendered but not yet taken by leland_mix (audio callback). */
+int leland_audio_fill(const leland_t *board);
+/* Real board frame rate: 14.318181 MHz / 2 / (424 * 256). */
+#define LELAND_FPS 65.9495
 
 int leland_write_gamebin(const leland_t *board, FILE *out);
 /* Emit the translated master entry block. The running exe still interprets. */

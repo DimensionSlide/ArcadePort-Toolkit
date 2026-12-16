@@ -3,6 +3,50 @@
 Newest first. Each entry is a date, what was done, what works, what does not
 work yet, and what is next.
 
+## 2026-12-15 — Phase 4d: sound board emulated, audio matches MAME
+
+### Done
+
+- Found why there was no sound: the 80186 sound board was only a stub. Its
+  program moves the 80186 control block into memory at 20300h (relocation
+  register 9203h), but we only decoded it in I/O space, so its chip-select,
+  timer, DMA and interrupt setup never landed. On top of that there were no
+  8254 PITs, no DMA pacing, and audio was sampled once per frame, so even a
+  working board would have produced a flat line.
+- New `src/boards/leland_snd.c`: 80186 interrupt controller, timers
+  and DMA, the control block in I/O or memory, peripheral chip selects, two
+  8254 PITs at 4 MHz (PIT 0 outputs 0/1 drive the DMA requests, the other
+  outputs are the DAC ready lines the program polls), six 8-bit DACs with
+  volume, the 10-bit DAC paced by timer 0, and a box-filtered 44.1 kHz mix.
+  MAME 0.276 leland_a.cpp and i186.cpp used as the hardware reference.
+- The 80186 bus can now pass whole 16-bit OUTs and word writes (the control
+  block and the 10-bit DAC need them). Old callers are unchanged.
+- Board timing fixed: the screen runs at 65.95 Hz (14.318 MHz / 2 over
+  424 x 256), not 60. The Windows window now runs board frames on that clock
+  and is nudged by the audio queue. The audio device opens at 44.1 kHz and
+  the log notes the driver, rate and buffer.
+- Added `--dump-wav FILE` to the headless runner (mono 16-bit, 44.1 kHz).
+
+### What works
+
+- Music, engine and effects on both sets. Same scripted run against MAME
+  0.276 `-wavwrite`: length 21.23 s vs 21.24 s; per-second loudness envelope
+  correlation 0.94 (offroadt) and 0.95 (offroad); race RMS within 2-6%;
+  energy per frequency band within a few percent from 0 to 16 kHz.
+- Graphics unchanged: setup frames still pixel-identical to MAME.
+
+### What does not work yet
+
+- Not sample-exact: the 80186 is charged a flat 7 clocks per instruction,
+  and PIT modes 1/5 gate inputs are not modeled (the game uses mode 2).
+- The master board's AY-8910 and its two scanline DACs are mixed in but not
+  checked against MAME (MAME's output for this run is all 80186 board).
+- Windows audio not heard by me; the build is cross-compiled only.
+
+### Next
+
+- Owner to retest sound on Windows; then wheel and pedal feel.
+
 ## 2026-12-15 — Phase 4c: track background fixed, headless input script
 
 ### Done

@@ -406,6 +406,28 @@ static void script_apply(int frame, leland_controls *ctl) {
     }
 }
 
+
+/* 16-bit mono PCM header at LSND rate (44100 Hz). */
+static void wav_put32(FILE *f, unsigned long v) {
+    unsigned char b[4];
+    b[0] = (unsigned char)(v & 0xff); b[1] = (unsigned char)((v >> 8) & 0xff);
+    b[2] = (unsigned char)((v >> 16) & 0xff); b[3] = (unsigned char)((v >> 24) & 0xff);
+    fwrite(b, 1, 4, f);
+}
+static void wav_put16(FILE *f, unsigned v) {
+    unsigned char b[2];
+    b[0] = (unsigned char)(v & 0xff); b[1] = (unsigned char)((v >> 8) & 0xff);
+    fwrite(b, 1, 2, f);
+}
+static void wav_header(FILE *f, long samples) {
+    unsigned long data = (unsigned long)samples * 2;
+    fwrite("RIFF", 1, 4, f); wav_put32(f, 36 + data);
+    fwrite("WAVEfmt ", 1, 8, f); wav_put32(f, 16);
+    wav_put16(f, 1); wav_put16(f, 1); wav_put32(f, 44100); wav_put32(f, 88200);
+    wav_put16(f, 2); wav_put16(f, 16);
+    fwrite("data", 1, 4, f); wav_put32(f, data);
+}
+
 int main(int argc, char **argv) {
     int i;
     const char *dump = NULL;
@@ -417,6 +439,9 @@ int main(int argc, char **argv) {
     int nframes = 0;
     const char *framedir = NULL;
     const char *script = NULL;
+    const char *wavpath = NULL;
+    FILE *wav = NULL;
+    long wav_samples = 0;
     for (i = 1; i < argc; i++) {
         if (strcmp(argv[i], "--demo") == 0) demo = 1;
         else if (strcmp(argv[i], "--check") == 0) check = 1;
@@ -424,6 +449,7 @@ int main(int argc, char **argv) {
         else if (strcmp(argv[i], "--frames") == 0 && i + 1 < argc) nframes = atoi(argv[++i]);
         else if (strcmp(argv[i], "--dump-frames") == 0 && i + 1 < argc) framedir = argv[++i];
         else if (strcmp(argv[i], "--script") == 0 && i + 1 < argc) script = argv[++i];
+        else if (strcmp(argv[i], "--dump-wav") == 0 && i + 1 < argc) wavpath = argv[++i];
         else if (strcmp(argv[i], "--dump") == 0 && i + 1 < argc) dump = argv[++i];
         else if (strcmp(argv[i], "--machine") == 0 && i + 1 < argc) machine_arg = argv[++i];
         else if (argv[i][0] != '-') zip = argv[i];
@@ -490,6 +516,11 @@ int main(int argc, char **argv) {
             fprintf(stderr, "log %s\n", g_log);
             fputs(leland_load_log(g_board), stderr);
             if (script) script_parse(script);
+            if (wavpath) {
+                wav = fopen(wavpath, "wb");
+                if (!wav) fprintf(stderr, "could not write %s\n", wavpath);
+                else wav_header(wav, 0);
+            }
             for (f = 0; f < nframes; f++) {
                 char path[512];
                 if (g_script_n) {
@@ -498,6 +529,18 @@ int main(int argc, char **argv) {
                     leland_set_controls(g_board, &sc);
                 }
                 leland_frame(g_board);
+                if (wav) {
+                    const int16_t *smp;
+                    int ns = leland_frame_audio(g_board, &smp);
+                    int k;
+                    for (k = 0; k < ns; k++) {
+                        unsigned char le[2];
+                        le[0] = (unsigned char)(smp[k] & 0xff);
+                        le[1] = (unsigned char)((smp[k] >> 8) & 0xff);
+                        fwrite(le, 1, 2, wav);
+                    }
+                    wav_samples += ns;
+                }
                 if (framedir) {
                     snprintf(path, sizeof path, "%s/frame_%04d.ppm", framedir, f);
                     if (write_ppm(path, leland_pixels(g_board)) != 0) {
@@ -513,6 +556,12 @@ int main(int argc, char **argv) {
                 }
             }
             log_cpus(nframes > 0 ? nframes - 1 : 0);
+            if (wav) {
+                fseek(wav, 0, SEEK_SET);
+                wav_header(wav, wav_samples);
+                fclose(wav);
+                printf("wav %ld samples\n", wav_samples);
+            }
             printf("frames %d\n", nframes);
             leland_destroy(g_board);
             return 0;
@@ -545,6 +594,8 @@ int main(int argc, char **argv) {
         uint32_t *crt_buf = (uint32_t *)malloc(sizeof(uint32_t) * LELAND_W * LELAND_H);
         int menu = 0;
         int paused = 0;
+        Uint64 last_tick = 0;
+        double frame_acc = 0.0;
         int typing = 0;
         int binding = 0;
         char typed[512];
@@ -565,13 +616,24 @@ int main(int argc, char **argv) {
         if (!ren) ren = SDL_CreateRenderer(win, -1, 0);
         tex = SDL_CreateTexture(ren, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STREAMING, LELAND_W, LELAND_H);
         memset(&want, 0, sizeof want);
-        want.freq = 22050;
+        want.freq = 44100;
         want.format = AUDIO_S16SYS;
         want.channels = 1;
         want.samples = 1024;
         want.callback = audio_cb;
         audio = SDL_OpenAudioDevice(NULL, 0, &want, &have, 0);
-        if (audio) SDL_PauseAudioDevice(audio, 0);
+        if (audio) {
+            char line[200];
+            SDL_PauseAudioDevice(audio, 0);
+            snprintf(line, sizeof line, "audio: %s driver, %d Hz, %d ch, buffer %d",
+                     SDL_GetCurrentAudioDriver() ? SDL_GetCurrentAudioDriver() : "?",
+                     have.freq, have.channels, have.samples);
+            append_log(line);
+        } else {
+            char line[200];
+            snprintf(line, sizeof line, "audio: could not open device: %s", SDL_GetError());
+            append_log(line);
+        }
 
         while (!quit) {
             SDL_Event ev;
@@ -726,9 +788,30 @@ int main(int argc, char **argv) {
             if (g_have_game) {
                 leland_set_controls(g_board, &ctl);
                 if (!paused) {
-                    leland_frame(g_board);
-                    g_frame_no++;
-                    if ((g_frame_no % 60) == 0) log_cpus(g_frame_no);
+                    /* Run board frames at the board's own 65.95 Hz, paced by
+                       the clock, and nudged by the audio queue so sound
+                       neither runs dry nor piles up. */
+                    Uint64 now = SDL_GetPerformanceCounter();
+                    double freq = (double)SDL_GetPerformanceFrequency();
+                    int ran = 0;
+                    int fill;
+                    if (!last_tick) last_tick = now;
+                    frame_acc += (double)(now - last_tick) / freq * LELAND_FPS;
+                    last_tick = now;
+                    if (frame_acc > 4.0) frame_acc = 4.0;
+                    fill = audio ? leland_audio_fill(g_board) : 2000;
+                    if (fill > 6000 && frame_acc >= 1.0) frame_acc -= 1.0;
+                    while (frame_acc >= 1.0 && ran < 3) {
+                        leland_frame(g_board);
+                        frame_acc -= 1.0;
+                        ran++;
+                        g_frame_no++;
+                        if ((g_frame_no % 60) == 0) log_cpus(g_frame_no);
+                    }
+                    if (!ran && audio && leland_audio_fill(g_board) < 1200) {
+                        leland_frame(g_board);
+                        g_frame_no++;
+                    }
                 }
             }
             if (g_have_game) apply_crt(crt_buf, leland_pixels(g_board));
@@ -801,7 +884,7 @@ int main(int argc, char **argv) {
                           (SDL_Color){160, 176, 190, 255});
             }
             SDL_RenderPresent(ren);
-            if (!g_set.vsync) SDL_Delay(15);
+            if (!g_set.vsync) SDL_Delay(4);
         }
         save_ini();
         if (audio) SDL_CloseAudioDevice(audio);

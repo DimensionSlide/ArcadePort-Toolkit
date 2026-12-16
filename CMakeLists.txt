@@ -53,6 +53,7 @@ find_package(ZLIB REQUIRED)
 
 add_library(arcadeport_leland
     src/boards/leland.c
+    src/boards/leland_snd.c
     src/boards/leland_zip.c
     src/boards/eeprom93.c
     src/boards/ay8910.c

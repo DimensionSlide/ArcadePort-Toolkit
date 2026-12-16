@@ -101,8 +101,17 @@ static void test_sound_latch(void) {
         0x76
     };
     uint8_t *audio = (uint8_t *)malloc(0x100000);
-    /* 80186 reset vector FFFF:0000 reads the command word and writes it back. */
+    /* 80186 reset vector FFFF:0000 jumps to F000:0000, which maps the
+       peripheral chip selects into memory at 20000 the way the sound ROM
+       does, then reads the command word and writes it back. */
+    static const uint8_t jump[] = {0xea, 0x00, 0x00, 0x00, 0xf0};
     static const uint8_t snd[] = {
+        0xba, 0xa4, 0xff, /* mov dx,ffa4 (PACS) */
+        0xb8, 0x3c, 0x20, /* mov ax,203c */
+        0xef,             /* out dx,ax */
+        0xba, 0xa8, 0xff, /* mov dx,ffa8 (MPCS) */
+        0xb8, 0xfc, 0xc0, /* mov ax,c0fc: PCS in memory */
+        0xef,             /* out dx,ax */
         0xb8, 0x00, 0x20, /* mov ax,2000 */
         0x8e, 0xd8,       /* mov ds,ax */
         0xa1, 0x80, 0x00, /* mov ax,[0080] */
@@ -112,7 +121,8 @@ static void test_sound_latch(void) {
     leland_t *b = leland_create(LELAND_OFFROAD);
     int16_t sample = 0;
     memset(audio, 0xff, 0x100000);
-    memcpy(audio + 0xffff0, snd, sizeof snd);
+    memcpy(audio + 0xffff0, jump, sizeof jump);
+    memcpy(audio + 0xf0000, snd, sizeof snd);
     leland_load_region(b, "master", prog, sizeof prog);
     leland_load_region(b, "slave", (const uint8_t *)"\x76", 1);
     leland_load_region(b, "audiocpu", audio, 0x100000);
@@ -240,7 +250,7 @@ static uint8_t sinb(void *c, uint16_t p) { (void)c; (void)p; return 0xff; }
 static void sout(void *c, uint16_t p, uint8_t v) { (void)c; (void)p; (void)v; }
 
 static void test_i186_external_int(void) {
-    i186_bus bus = {srd, swr, sinb, sout, NULL};
+    i186_bus bus = {srd, swr, sinb, sout, NULL, NULL, NULL};
     i186_t cpu;
     memset(sram, 0, sizeof sram);
     sram[0x30] = 0x40;

@@ -25,7 +25,7 @@ static void prep(i186_t *cpu, i186_bus *bus) {
 }
 
 int main(void) {
-    i186_bus bus = {rd, wr, inb, outb, NULL};
+    i186_bus bus = {rd, wr, inb, outb, NULL, NULL, NULL};
     i186_t interp, rec;
     prep(&interp, &bus);
     while (!interp.halted) i186_step(&interp);

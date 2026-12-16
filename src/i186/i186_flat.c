@@ -26,6 +26,6 @@ static void outb(void *ctx, uint16_t port, uint8_t value) {
     (void)value;
 }
 
-static const i186_bus flat_bus = {rd, wr, inb, outb, NULL};
+static const i186_bus flat_bus = {rd, wr, inb, outb, NULL, NULL, NULL};
 
 void i186_bind_flat(i186_t *cpu) { cpu->bus = &flat_bus; }

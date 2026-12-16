@@ -33,6 +33,12 @@ typedef struct i186_bus {
     uint8_t (*in)(void *ctx, uint16_t port);
     void (*out)(void *ctx, uint16_t port, uint8_t value);
     void *ctx;
+    /* Optional. When set, OUT and word memory writes go through these so a
+       board sees whole 16-bit accesses (the 80186 control block needs them).
+       out16 width 1 is a byte OUT and passes all of AX, as the chip drives
+       both bytes onto its internal bus; width 2 is a word OUT. */
+    void (*out16)(void *ctx, uint16_t port, uint16_t value, int width);
+    void (*write16)(void *ctx, uint32_t addr, uint16_t value);
 } i186_bus;
 
 typedef struct i186 {

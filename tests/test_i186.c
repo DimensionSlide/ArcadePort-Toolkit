@@ -34,7 +34,7 @@ static void boot(i186_t *cpu, const i186_bus *bus) {
 }
 
 static void test_add_and_flags(void) {
-    i186_bus bus = {rd, wr, inb, outb, NULL};
+    i186_bus bus = {rd, wr, inb, outb, NULL, NULL, NULL};
     i186_t cpu;
     const uint8_t code[] = {0xb8, 0xff, 0x7f, 0x05, 0x01, 0x00, 0xf4};
     boot(&cpu, &bus);
@@ -47,7 +47,7 @@ static void test_add_and_flags(void) {
 }
 
 static void test_push_sp_and_pusha(void) {
-    i186_bus bus = {rd, wr, inb, outb, NULL};
+    i186_bus bus = {rd, wr, inb, outb, NULL, NULL, NULL};
     i186_t cpu;
     const uint8_t code[] = {0x54, 0x60, 0xf4}; /* push sp; pusha; hlt */
     boot(&cpu, &bus);
@@ -63,7 +63,7 @@ static void test_push_sp_and_pusha(void) {
 }
 
 static void test_enter_leave(void) {
-    i186_bus bus = {rd, wr, inb, outb, NULL};
+    i186_bus bus = {rd, wr, inb, outb, NULL, NULL, NULL};
     i186_t cpu;
     const uint8_t code[] = {0xc8, 0x04, 0x00, 0x00, 0xc9, 0xf4};
     boot(&cpu, &bus);
@@ -79,7 +79,7 @@ static void test_enter_leave(void) {
 }
 
 static void test_rep_movsb(void) {
-    i186_bus bus = {rd, wr, inb, outb, NULL};
+    i186_bus bus = {rd, wr, inb, outb, NULL, NULL, NULL};
     i186_t cpu;
     const uint8_t code[] = {0xf3, 0xa4, 0xf4};
     boot(&cpu, &bus);
@@ -95,7 +95,7 @@ static void test_rep_movsb(void) {
 }
 
 static void test_imul_imm_and_push_imm(void) {
-    i186_bus bus = {rd, wr, inb, outb, NULL};
+    i186_bus bus = {rd, wr, inb, outb, NULL, NULL, NULL};
     i186_t cpu;
     const uint8_t code[] = {0x6b, 0xc0, 0x03, 0x6a, 0xfe, 0xf4}; /* imul ax,ax,3; push -2 */
     boot(&cpu, &bus);
@@ -110,7 +110,7 @@ static void test_imul_imm_and_push_imm(void) {
 }
 
 static void test_ins(void) {
-    i186_bus bus = {rd, wr, inb, outb, NULL};
+    i186_bus bus = {rd, wr, inb, outb, NULL, NULL, NULL};
     i186_t cpu;
     const uint8_t code[] = {0x6c, 0xf4};
     boot(&cpu, &bus);
@@ -123,7 +123,7 @@ static void test_ins(void) {
 }
 
 static void test_segment_override(void) {
-    i186_bus bus = {rd, wr, inb, outb, NULL};
+    i186_bus bus = {rd, wr, inb, outb, NULL, NULL, NULL};
     i186_t cpu;
     const uint8_t code[] = {0x26, 0x8a, 0x07, 0xf4}; /* mov al, es:[bx] */
     boot(&cpu, &bus);

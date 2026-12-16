@@ -58,6 +58,10 @@ static uint16_t rd16(i186_t *c, uint16_t seg, uint16_t off) {
 }
 
 static void wr16(i186_t *c, uint16_t seg, uint16_t off, uint16_t v) {
+    if (c->bus->write16 && off != 0xffff) {
+        c->bus->write16(c->bus->ctx, (((uint32_t)seg << 4) + off) & 0xfffffu, v);
+        return;
+    }
     wr8(c, seg, off, (uint8_t)v);
     wr8(c, seg, (uint16_t)(off + 1), (uint8_t)(v >> 8));
 }
@@ -449,14 +453,24 @@ static void ins(i186_t *c, int word, int rep) {
     } while (rep && c->cx != 0);
 }
 
+static void out_word(i186_t *c, uint16_t port, uint16_t v) {
+    if (c->bus->out16) { c->bus->out16(c->bus->ctx, port, v, 2); return; }
+    i186_out(c, port, (uint8_t)v);
+    i186_out(c, (uint16_t)(port + 1), (uint8_t)(v >> 8));
+}
+
+static void out_byte_ax(i186_t *c, uint16_t port) {
+    if (c->bus->out16) { c->bus->out16(c->bus->ctx, port, c->ax, 1); return; }
+    i186_out(c, port, (uint8_t)c->ax);
+}
+
 static void outs(i186_t *c, int word, int rep, int ovr) {
     uint16_t seg = data_seg(c, ovr);
     if (rep && c->cx == 0) return;
     do {
         if (word) {
             uint16_t v = rd16(c, seg, c->si);
-            i186_out(c, c->dx, (uint8_t)v);
-            i186_out(c, (uint16_t)(c->dx + 1), (uint8_t)(v >> 8));
+            out_word(c, c->dx, v);
         } else {
             i186_out(c, c->dx, rd8(c, seg, c->si));
         }
@@ -1099,13 +1113,8 @@ int i186_step(i186_t *c) {
         c->ax = (uint16_t)(i186_in(c, p) | (i186_in(c, (uint16_t)(p + 1)) << 8));
         break;
     }
-    case 0xe6: i186_out(c, fetch8(c), (uint8_t)c->ax); break;
-    case 0xe7: {
-        uint16_t p = fetch8(c);
-        i186_out(c, p, (uint8_t)c->ax);
-        i186_out(c, (uint16_t)(p + 1), (uint8_t)(c->ax >> 8));
-        break;
-    }
+    case 0xe6: out_byte_ax(c, fetch8(c)); break;
+    case 0xe7: out_word(c, fetch8(c), c->ax); break;
     case 0xe8: { int16_t d = (int16_t)fetch16(c); push16(c, c->ip); c->ip = (uint16_t)(c->ip + d); break; }
     case 0xe9: { int16_t d = (int16_t)fetch16(c); c->ip = (uint16_t)(c->ip + d); break; }
     case 0xea: { uint16_t off = fetch16(c); uint16_t seg = fetch16(c); c->ip = off; c->cs = seg; break; }
@@ -1116,11 +1125,8 @@ int i186_step(i186_t *c) {
     }
     case 0xec: c->ax = (uint16_t)((c->ax & 0xff00) | i186_in(c, c->dx)); break;
     case 0xed: c->ax = (uint16_t)(i186_in(c, c->dx) | (i186_in(c, (uint16_t)(c->dx + 1)) << 8)); break;
-    case 0xee: i186_out(c, c->dx, (uint8_t)c->ax); break;
-    case 0xef:
-        i186_out(c, c->dx, (uint8_t)c->ax);
-        i186_out(c, (uint16_t)(c->dx + 1), (uint8_t)(c->ax >> 8));
-        break;
+    case 0xee: out_byte_ax(c, c->dx); break;
+    case 0xef: out_word(c, c->dx, c->ax); break;
     case 0xf4: c->halted = 1; break;
     case 0xf5: c->flags = (uint16_t)(c->flags ^ I186_CF); c->flags = (uint16_t)((c->flags & ~0xF002u) | I186_FLAG_FIXED); break;
     case 0xf6: grp_f6(c, 0, ovr, rep); break;

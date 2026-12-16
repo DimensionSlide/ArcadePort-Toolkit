@@ -3,6 +3,44 @@
 Newest first. Each entry is a date, what was done, what works, what does not
 work yet, and what is next.
 
+## 2026-12-15 — Phase 4c: track background fixed, headless input script
+
+### Done
+
+- Found the cause of the garbled track: the background tile decoder read the
+  gfx ROM bits the wrong way round. MAME's tile layout puts pixel x on bit
+  7-x of the row byte and treats the first third of the ROM region as the
+  most significant pen bit; we used bit x and made it the least significant.
+  Each 8x8 tile came out mirrored with its colours scrambled.
+- Added `--script` to the headless runner, e.g.
+  `--script "f150-160:coin1,f200-205:start1,f900-:gas1"` (fA-B holds
+  frames A to B, fA- holds from A on). Names: coin1-3, start1-2, nitro1-3,
+  gas1-3, left1-3, right1-3.
+- Drove ours and MAME 0.276 (Lua input) with the same coin, button and pedal
+  timing on both sets.
+
+### What works
+
+- Both sets reach a race. Race frames at 300, 450 (setup screens) and 600
+  (offroadt) match MAME pixel for pixel. Offroad (Fandango) at frame 600 differs
+  by 365 of 76800 pixels and later frames by about 1200-1700, all inside the
+  boxes around trucks (computer-driven trucks diverge in timing), none on the
+  track or HUD.
+
+### What does not work yet
+
+- No sound check yet, no wheel or pedal feel check (only a fixed full-gas
+  pedal was tried), and the Windows build is still untested on real Windows by
+  me.
+- Background scroll and bank are read once per frame, while MAME updates them
+  per scanline. No visible difference on the frames compared, but a
+  mid-frame split would show up if a track uses one.
+
+### Next
+
+- Owner to retest `arcadeport-windows-phase4c.zip`.
+- Sound, then control feel.
+
 ## 2026-12-15 — Phase 4b, step 4: checked against MAME, Windows build
 
 ### Done

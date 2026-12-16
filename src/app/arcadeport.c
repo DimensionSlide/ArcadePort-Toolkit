@@ -343,6 +343,69 @@ static leland_machine parse_machine(const char *s) {
     return LELAND_OFFROAD;
 }
 
+
+/* --script "f200-203:coin1,f260-262:start1,f300-:gas1,f300-:left1"
+   Held inputs for the headless runner. fA-B holds frames A..B, fA-
+   holds from A on, fA is one frame. Names: coin1..3, start1, start2,
+   nitro1..3, gas1..3, left1..3, right1..3 (wheel turns while held). */
+#define SCRIPT_MAX 64
+typedef struct script_item {
+    int from, to;
+    char name[12];
+} script_item;
+static script_item g_script[SCRIPT_MAX];
+static int g_script_n;
+
+static void script_parse(const char *text) {
+    const char *p = text;
+    g_script_n = 0;
+    while (*p && g_script_n < SCRIPT_MAX) {
+        script_item *it = &g_script[g_script_n];
+        int n = 0;
+        while (*p == ' ' || *p == ',') p++;
+        if (*p != 'f') break;
+        p++;
+        it->from = atoi(p);
+        while (*p >= '0' && *p <= '9') p++;
+        it->to = it->from;
+        if (*p == '-') {
+            p++;
+            if (*p >= '0' && *p <= '9') {
+                it->to = atoi(p);
+                while (*p >= '0' && *p <= '9') p++;
+            } else {
+                it->to = 0x7fffffff;
+            }
+        }
+        if (*p != ':') break;
+        p++;
+        while (*p && *p != ',' && n < (int)sizeof it->name - 1) it->name[n++] = *p++;
+        it->name[n] = 0;
+        g_script_n++;
+    }
+}
+
+static void script_apply(int frame, leland_controls *ctl) {
+    int i;
+    memset(ctl, 0, sizeof *ctl);
+    for (i = 0; i < g_script_n; i++) {
+        const script_item *it = &g_script[i];
+        const char *nm = it->name;
+        int k;
+        if (frame < it->from || frame > it->to) continue;
+        k = nm[strlen(nm) - 1] - '1';
+        if (k < 0 || k > 2) continue;
+        if (strncmp(nm, "coin", 4) == 0) ctl->coin[k] = 1;
+        else if (strncmp(nm, "start", 5) == 0) {
+            if (k < 2) ctl->start[k] = 1;
+            ctl->nitro[k] = 1; /* the 3-player boards start on the nitro button */
+        } else if (strncmp(nm, "nitro", 5) == 0) ctl->nitro[k] = 1;
+        else if (strncmp(nm, "gas", 3) == 0) ctl->pedal[k] = 255;
+        else if (strncmp(nm, "left", 4) == 0) ctl->wheel_delta[k] -= 2;
+        else if (strncmp(nm, "right", 5) == 0) ctl->wheel_delta[k] += 2;
+    }
+}
+
 int main(int argc, char **argv) {
     int i;
     const char *dump = NULL;
@@ -353,12 +416,14 @@ int main(int argc, char **argv) {
     int trace = 0;
     int nframes = 0;
     const char *framedir = NULL;
+    const char *script = NULL;
     for (i = 1; i < argc; i++) {
         if (strcmp(argv[i], "--demo") == 0) demo = 1;
         else if (strcmp(argv[i], "--check") == 0) check = 1;
         else if (strcmp(argv[i], "--trace") == 0) trace = 1;
         else if (strcmp(argv[i], "--frames") == 0 && i + 1 < argc) nframes = atoi(argv[++i]);
         else if (strcmp(argv[i], "--dump-frames") == 0 && i + 1 < argc) framedir = argv[++i];
+        else if (strcmp(argv[i], "--script") == 0 && i + 1 < argc) script = argv[++i];
         else if (strcmp(argv[i], "--dump") == 0 && i + 1 < argc) dump = argv[++i];
         else if (strcmp(argv[i], "--machine") == 0 && i + 1 < argc) machine_arg = argv[++i];
         else if (argv[i][0] != '-') zip = argv[i];
@@ -424,8 +489,14 @@ int main(int argc, char **argv) {
             }
             fprintf(stderr, "log %s\n", g_log);
             fputs(leland_load_log(g_board), stderr);
+            if (script) script_parse(script);
             for (f = 0; f < nframes; f++) {
                 char path[512];
+                if (g_script_n) {
+                    leland_controls sc;
+                    script_apply(f, &sc);
+                    leland_set_controls(g_board, &sc);
+                }
                 leland_frame(g_board);
                 if (framedir) {
                     snprintf(path, sizeof path, "%s/frame_%04d.ppm", framedir, f);

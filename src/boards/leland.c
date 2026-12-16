@@ -601,10 +601,12 @@ static int tile_pixel(const leland_t *b, int tile, int x, int y) {
     int pen = 0;
     int p;
     if (!b->gfx) return 0;
+    /* MAME's layout: pixel x is bit 7-x of the row byte, and the first
+       plane (the first third of the ROM region) is the top bit of the pen. */
     for (p = 0; p < 3; p++) {
         uint32_t at = p * plane + off;
         uint8_t byte = at < GFX_BYTES ? b->gfx[at] : 0;
-        if (byte & (1u << bit)) pen |= 1 << p;
+        if (byte & (0x80u >> bit)) pen |= 4 >> p;
     }
     return pen;
 }

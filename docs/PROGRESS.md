@@ -3,6 +3,50 @@
 Newest first. Each entry is a date, what was done, what works, what does not
 work yet, and what is next.
 
+## 2026-12-15 — Phase 4e: speed fix, FPS display, sound compared with MAME
+
+### Done
+
+- Frame pacer: removed the audio-queue correction added in 4d. It took one
+  pending game frame away on every pass of the window loop while the audio
+  queue held more than 6000 samples. Without vsync the loop runs hundreds of
+  times a second, so the game could be held well below real speed. Game speed
+  now follows the clock at 65.95 Hz only. If the audio queue runs low
+  (under 1000 samples) one extra frame is still run, which can only speed
+  things up for a moment.
+- FPS display in the top right corner of the game area, drawn on the window
+  only (frame dumps stay clean): game frames per second and speed against
+  65.95 Hz, e.g. "66.0 FPS 100%". On by default, toggled with F11 or Video >
+  FPS display, saved as show_fps in the ini.
+- arcadeport.log gets a timing line every 5 s: game fps, speed %, present
+  fps, host ms per game frame (average and max), audio queue fill, and audio
+  underruns.
+- Longer comparison with MAME 0.276 (45 s scripted run with coin, start,
+  nitro taps, gas and steering, both sets, same inputs).
+
+### What works
+
+- Under Xvfb the window runs at 66.0 game fps (100%), about 1.9 ms of host
+  time per game frame.
+- Host cost on Linux, 3000 frames: 1.80 ms/frame before the sound board
+  (71ed0fb), 2.37 ms/frame now. Far below the 15.2 ms budget.
+- Sound: log-spectrogram correlation with MAME 0.945 (offroad) and 0.960
+  (offroadt). Every band from 30 Hz to 7 kHz is within about 1 dB of MAME;
+  9-12 kHz is about 2 dB louder. No missing source found: the master AY-8910
+  registers stay 0 and the two scanline DACs never change in this run, and
+  all six 8-bit DACs plus the 10-bit DAC are written. Audio output is
+  byte-identical to 4d.
+
+### What does not work yet
+
+- The slowdown is not reproduced on Windows here (no working Wine). The
+  pacer bug is the likely cause; the FPS display and timing log will show it.
+- Windows build is cross-compiled only.
+
+### Next
+
+- Owner to retest with the FPS display on and send arcadeport.log.
+
 ## 2026-12-15 — Phase 4d: sound board emulated, audio matches MAME
 
 ### Done

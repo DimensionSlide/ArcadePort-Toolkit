@@ -29,6 +29,7 @@ typedef struct settings {
     int service;
     int key_left, key_right, key_gas, key_nitro;
     int player;
+    int show_fps;
 } settings;
 
 static settings g_set;
@@ -39,6 +40,8 @@ static char g_exe[1024];
 static char g_ini[1100];
 static char g_log[1100];
 static int g_frame_no;
+static volatile int g_audio_under;
+static int stat_log_due;
 
 static void defaults(void) {
     memset(&g_set, 0, sizeof g_set);
@@ -47,6 +50,7 @@ static void defaults(void) {
     g_set.crt = 25;
     g_set.volume = 80;
     g_set.sensitivity = 80;
+    g_set.show_fps = 1;
     g_set.key_left = SDL_SCANCODE_LEFT;
     g_set.key_right = SDL_SCANCODE_RIGHT;
     g_set.key_gas = SDL_SCANCODE_Z;
@@ -146,6 +150,7 @@ static void load_ini(void) {
         else if (sscanf(line, "key_gas=%d", &v) == 1) g_set.key_gas = v;
         else if (sscanf(line, "key_nitro=%d", &v) == 1) g_set.key_nitro = v;
         else if (sscanf(line, "player=%d", &v) == 1) g_set.player = v;
+        else if (sscanf(line, "show_fps=%d", &v) == 1) g_set.show_fps = v;
     }
     fclose(f);
     if (g_set.scale < 1) g_set.scale = 1;
@@ -163,7 +168,7 @@ static void save_ini(void) {
     if (!f) return;
     fprintf(f, "scale=%d\nfullscreen=%d\nvsync=%d\ncrt=%d\nvolume=%d\nmute=%d\n",
             g_set.scale, g_set.fullscreen, g_set.vsync, g_set.crt, g_set.volume, g_set.mute);
-    fprintf(f, "sensitivity=%d\nservice=%d\nplayer=%d\n", g_set.sensitivity, g_set.service, g_set.player);
+    fprintf(f, "sensitivity=%d\nservice=%d\nplayer=%d\nshow_fps=%d\n", g_set.sensitivity, g_set.service, g_set.player, g_set.show_fps);
     fprintf(f, "key_left=%d\nkey_right=%d\nkey_gas=%d\nkey_nitro=%d\n",
             g_set.key_left, g_set.key_right, g_set.key_gas, g_set.key_nitro);
     fclose(f);
@@ -281,6 +286,10 @@ static const uint8_t *glyph(char c) {
         static const uint8_t dash[7] = {0, 0, 0, 0x1f, 0, 0, 0};
         return dash;
     }
+    if (c == '%') {
+        static const uint8_t pct[7] = {0x19, 0x19, 0x02, 0x04, 0x08, 0x13, 0x13};
+        return pct;
+    }
     if (c == '.') {
         static const uint8_t dot[7] = {0, 0, 0, 0, 0, 0x0c, 0x0c};
         return dot;
@@ -311,6 +320,7 @@ static void audio_cb(void *ud, Uint8 *stream, int len) {
         memset(stream, 0, (size_t)len);
         return;
     }
+    if (leland_audio_fill(g_board) < n) g_audio_under++;
     leland_mix(g_board, dst, n);
     for (i = 0; i < n; i++) dst[i] = (int16_t)((int)dst[i] * g_set.volume / 100);
 }
@@ -596,6 +606,11 @@ int main(int argc, char **argv) {
         int paused = 0;
         Uint64 last_tick = 0;
         double frame_acc = 0.0;
+        Uint64 stat_t = SDL_GetPerformanceCounter();
+        int stat_frames = 0, stat_presents = 0, stat_under0 = 0;
+        double stat_busy_ms = 0, stat_busy_max = 0;
+        double fps_emu = 0, fps_present = 0, fps_pct = 0;
+        int log_secs = 0;
         int typing = 0;
         int binding = 0;
         char typed[512];
@@ -694,13 +709,17 @@ int main(int argc, char **argv) {
                         typed[n + 1] = 0;
                     }
                 } else if (ev.type == SDL_KEYDOWN && ev.key.keysym.sym == SDLK_ESCAPE) menu = 0;
+                else if (ev.type == SDL_KEYDOWN && ev.key.keysym.sym == SDLK_F11 && !ev.key.repeat) {
+                    g_set.show_fps = !g_set.show_fps;
+                    save_ini();
+                }
                 else if (ev.type == SDL_MOUSEBUTTONDOWN && ev.button.button == SDL_BUTTON_LEFT) {
                     int x = ev.button.x, y = ev.button.y;
                     int box_x = menu > 0 ? 8 + (menu - 1) * 78 : 0;
                     if (y < MENU_H) {
                         int slot = x / 78;
                         menu = (slot >= 0 && slot < 5) ? slot + 1 : 0;
-                    } else if (menu && x >= box_x && x < box_x + 168 && y < MENU_H + 72) {
+                    } else if (menu && x >= box_x && x < box_x + 168 && y < MENU_H + 96) {
                         int item = (y - MENU_H) / 16;
                         if (menu == 1) {
                             if (item == 0) {
@@ -745,6 +764,9 @@ int main(int argc, char **argv) {
                                 g_set.vsync = !g_set.vsync;
                                 save_ini();
                                 snprintf(g_status, sizeof g_status, "Vsync applies the next launch");
+                            } else if (item == 4) {
+                                g_set.show_fps = !g_set.show_fps;
+                                save_ini();
                             }
                         } else if (menu == 4) {
                             if (item == 0) {
@@ -794,13 +816,16 @@ int main(int argc, char **argv) {
                     Uint64 now = SDL_GetPerformanceCounter();
                     double freq = (double)SDL_GetPerformanceFrequency();
                     int ran = 0;
-                    int fill;
+                    Uint64 t0 = now;
+                    double busy_ms;
+                    (void)t0;
                     if (!last_tick) last_tick = now;
                     frame_acc += (double)(now - last_tick) / freq * LELAND_FPS;
                     last_tick = now;
                     if (frame_acc > 4.0) frame_acc = 4.0;
-                    fill = audio ? leland_audio_fill(g_board) : 2000;
-                    if (fill > 6000 && frame_acc >= 1.0) frame_acc -= 1.0;
+                    /* No audio-queue correction here: the old one removed a
+                       pending frame on every loop pass while the queue was
+                       high, which slowed the game. Speed follows the clock. */
                     while (frame_acc >= 1.0 && ran < 3) {
                         leland_frame(g_board);
                         frame_acc -= 1.0;
@@ -808,10 +833,18 @@ int main(int argc, char **argv) {
                         g_frame_no++;
                         if ((g_frame_no % 60) == 0) log_cpus(g_frame_no);
                     }
-                    if (!ran && audio && leland_audio_fill(g_board) < 1200) {
+                    if (!ran && audio && leland_audio_fill(g_board) < 1000) {
                         leland_frame(g_board);
                         g_frame_no++;
+                        ran++;
                     }
+                    stat_frames += ran;
+                    busy_ms = (double)(SDL_GetPerformanceCounter() - t0) * 1000.0 / freq;
+                    stat_busy_ms += busy_ms;
+                    if (busy_ms > stat_busy_max) stat_busy_max = busy_ms;
+                } else {
+                    last_tick = 0;
+                    frame_acc = 0;
                 }
             }
             if (g_have_game) apply_crt(crt_buf, leland_pixels(g_board));
@@ -843,8 +876,8 @@ int main(int argc, char **argv) {
                 }
                 SDL_RenderCopy(ren, tex, NULL, &dst);
                 if (menu) {
-                    SDL_Rect box = {8 + (menu - 1) * 78, MENU_H, 168, 72};
-                    const char *items[4];
+                    SDL_Rect box = {8 + (menu - 1) * 78, MENU_H, 168, menu == 3 ? 88 : 72};
+                    const char *items[6];
                     char line[64];
                     int n = 0;
                     SDL_SetRenderDrawColor(ren, 36, 42, 54, 255);
@@ -867,7 +900,8 @@ int main(int argc, char **argv) {
                         items[1] = g_set.fullscreen ? "Window" : "Fullscreen";
                         items[2] = "CRT";
                         items[3] = g_set.vsync ? "Vsync on" : "Vsync off";
-                        n = 4;
+                        items[4] = g_set.show_fps ? "FPS display on" : "FPS display off";
+                        n = 5;
                     } else if (menu == 4) {
                         snprintf(line, sizeof line, "Volume %d", g_set.volume);
                         items[0] = line;
@@ -883,8 +917,65 @@ int main(int argc, char **argv) {
                 draw_text(ren, 400, 7, typing && typed[0] ? typed : g_status,
                           (SDL_Color){160, 176, 190, 255});
             }
+            stat_presents++;
+            {
+                Uint64 now = SDL_GetPerformanceCounter();
+                double el = (double)(now - stat_t) / (double)SDL_GetPerformanceFrequency();
+                if (el >= 1.0) {
+                    fps_emu = stat_frames / el;
+                    fps_present = stat_presents / el;
+                    fps_pct = fps_emu * 100.0 / LELAND_FPS;
+                    log_secs++;
+                    if (log_secs >= 5) {
+                        log_secs = 0;
+                        char line[200];
+                        snprintf(line, sizeof line,
+                                 "timing: %.1f game fps (%.0f%%), %.1f present fps, %.2f ms/game frame (max %.2f), audio queue %d, underruns %d",
+                                 fps_emu, fps_pct, fps_present,
+                                 stat_frames ? stat_busy_ms / stat_frames : 0.0, stat_busy_max,
+                                 g_board ? leland_audio_fill(g_board) : 0, g_audio_under - stat_under0);
+                        append_log(line);
+                        stat_under0 = g_audio_under;
+                    }
+                    stat_t = now;
+                    stat_frames = stat_presents = 0;
+                    stat_busy_ms = stat_busy_max = 0;
+                    stat_log_due = 1;
+                }
+            }
+            if (g_set.show_fps) {
+                char txt[48];
+                int len, px = 2;
+                SDL_Rect bg;
+                snprintf(txt, sizeof txt, "%.1f FPS %d%%", fps_emu, (int)(fps_pct + 0.5));
+                len = (int)strlen(txt);
+                bg.x = win_w - len * 6 * px - 8;
+                bg.y = MENU_H + 4;
+                bg.w = len * 6 * px + 6;
+                bg.h = 7 * px + 4;
+                SDL_SetRenderDrawColor(ren, 0, 0, 0, 255);
+                SDL_RenderFillRect(ren, &bg);
+                SDL_SetRenderDrawColor(ren, 255, 230, 80, 255);
+                {
+                    int cx = bg.x + 3;
+                    const char *q;
+                    for (q = txt; *q; q++, cx += 6 * px) {
+                        const uint8_t *rows = glyph(*q);
+                        int row, colb;
+                        for (row = 0; row < 7; row++)
+                            for (colb = 0; colb < 5; colb++)
+                                if (rows[row] & (0x10 >> colb)) {
+                                    SDL_Rect r2 = {cx + colb * px, bg.y + 2 + row * px, px, px};
+                                    SDL_RenderFillRect(ren, &r2);
+                                }
+                    }
+                }
+            }
             SDL_RenderPresent(ren);
-            if (!g_set.vsync) SDL_Delay(4);
+            if (!g_set.vsync) {
+                /* Cap the loop near 4 ms without vsync, but sleep precisely. */
+                SDL_Delay(2);
+            }
         }
         save_ini();
         if (audio) SDL_CloseAudioDevice(audio);

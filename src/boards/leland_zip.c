@@ -42,7 +42,7 @@ static const char *base_name(const char *s) {
     return b;
 }
 
-static uint32_t expect_crc(const char *name) {
+uint32_t leland_rom_crc(const char *name) {
     static const struct {
         const char *name;
         uint32_t crc;
@@ -98,43 +98,20 @@ static int inflate_raw(const uint8_t *src, size_t src_n, uint8_t *dst, size_t ds
     return (rc == Z_STREAM_END && z.total_out == dst_n) ? 0 : -1;
 }
 
-int leland_load_zip(leland_t *board, const char *path, char *err, size_t errlen) {
-    FILE *f = fopen(path, "rb");
-    uint8_t *zip = NULL;
-    long sz;
+int leland_load_zip_mem(leland_t *board, const uint8_t *zip, size_t zip_size, char *err, size_t errlen) {
+    long sz = (long)zip_size;
     const uint8_t *eocd;
     uint32_t cd_off;
     uint16_t entries, e;
     int nroms = 0, r;
     const leland_rom *roms;
     uint8_t *got = NULL;
-    if (!f) {
-        set_err(err, errlen, "could not open zip");
-        return -1;
-    }
-    if (fseek(f, 0, SEEK_END) != 0) {
-        fclose(f);
-        set_err(err, errlen, "could not read zip");
-        return -1;
-    }
-    sz = ftell(f);
-    if (sz < 22 || sz > 64 * 1024 * 1024) {
-        fclose(f);
+    if (!zip || zip_size < 22 || zip_size > 256u * 1024 * 1024) {
         set_err(err, errlen, "zip size is not usable");
         return -1;
     }
-    rewind(f);
-    zip = (uint8_t *)malloc((size_t)sz);
-    if (!zip || fread(zip, 1, (size_t)sz, f) != (size_t)sz) {
-        free(zip);
-        fclose(f);
-        set_err(err, errlen, "could not read zip");
-        return -1;
-    }
-    fclose(f);
     eocd = find_eocd(zip, (size_t)sz);
     if (!eocd) {
-        free(zip);
         set_err(err, errlen, "zip directory is missing");
         return -1;
     }
@@ -145,7 +122,6 @@ int leland_load_zip(leland_t *board, const char *path, char *err, size_t errlen)
     leland_log(board, "zip load\n");
     got = (uint8_t *)calloc((size_t)nroms, 1);
     if (!got) {
-        free(zip);
         set_err(err, errlen, "out of memory");
         return -1;
     }
@@ -203,7 +179,6 @@ int leland_load_zip(leland_t *board, const char *path, char *err, size_t errlen)
             if (uncomp != roms[i].size) {
                 set_err(err, errlen, "%s is %u bytes, expected %u", base, uncomp, roms[i].size);
                 free(got);
-                free(zip);
                 return -1;
             }
             if ((uint64_t)local + 30 > (uint64_t)sz) break;
@@ -216,7 +191,6 @@ int leland_load_zip(leland_t *board, const char *path, char *err, size_t errlen)
             raw = (uint8_t *)malloc(uncomp ? uncomp : 1);
             if (!raw) {
                 free(got);
-                free(zip);
                 set_err(err, errlen, "out of memory");
                 return -1;
             }
@@ -231,27 +205,24 @@ int leland_load_zip(leland_t *board, const char *path, char *err, size_t errlen)
                     set_err(err, errlen, "could not inflate %s", base);
                     free(raw);
                     free(got);
-                    free(zip);
                     return -1;
                 }
             } else {
                 set_err(err, errlen, "unsupported zip method for %s", base);
                 free(raw);
                 free(got);
-                free(zip);
                 return -1;
             }
             if (leland_load_bytes(board, roms[i].region, roms[i].offset, raw, uncomp, roms[i].odd) != 0) {
                 set_err(err, errlen, "could not place %s", base);
                 free(raw);
                 free(got);
-                free(zip);
                 return -1;
             }
             {
                 uint32_t sum = (uint32_t)crc32(0, raw, (uInt)uncomp);
-                uint32_t want = expect_crc(base);
-                char line[180];
+                uint32_t want = leland_rom_crc(base);
+                char line[320];
                 if (want && sum != want)
                     snprintf(line, sizeof line, "ROM %s %u bytes CRC %08x expected %08x MISMATCH\n",
                              base, uncomp, sum, want);
@@ -274,13 +245,46 @@ int leland_load_zip(leland_t *board, const char *path, char *err, size_t errlen)
                 leland_log(board, line);
             }
             free(got);
-            free(zip);
             return -1;
         }
     }
     free(got);
-    free(zip);
     leland_finish_load(board);
     set_err(err, errlen, "");
     return 0;
+}
+
+int leland_load_zip(leland_t *board, const char *path, char *err, size_t errlen) {
+    FILE *f = fopen(path, "rb");
+    uint8_t *zip = NULL;
+    long sz;
+    if (!f) {
+        set_err(err, errlen, "could not open zip");
+        return -1;
+    }
+    if (fseek(f, 0, SEEK_END) != 0) {
+        fclose(f);
+        set_err(err, errlen, "could not read zip");
+        return -1;
+    }
+    sz = ftell(f);
+    if (sz < 22 || sz > 64 * 1024 * 1024) {
+        fclose(f);
+        set_err(err, errlen, "zip size is not usable");
+        return -1;
+    }
+    rewind(f);
+    zip = (uint8_t *)malloc((size_t)sz);
+    if (!zip || fread(zip, 1, (size_t)sz, f) != (size_t)sz) {
+        free(zip);
+        fclose(f);
+        set_err(err, errlen, "could not read zip");
+        return -1;
+    }
+    fclose(f);
+    {
+        int rc = leland_load_zip_mem(board, zip, (size_t)sz, err, errlen);
+        free(zip);
+        return rc;
+    }
 }

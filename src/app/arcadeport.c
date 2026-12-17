@@ -1,6 +1,9 @@
 #define _POSIX_C_SOURCE 200809L
 #define SDL_MAIN_HANDLED
 #include <SDL.h>
+#ifdef _WIN32
+#include <SDL_syswm.h>
+#endif
 
 #include "arcadeport/boards/leland.h"
 
@@ -61,7 +64,7 @@ static void defaults(void) {
     g_set.volume = 80;
     g_set.sensitivity = 80;
     g_set.show_fps = 1;
-    g_set.integer_scale = 1;
+    g_set.integer_scale = 0;
     g_set.key_left = SDL_SCANCODE_LEFT;
     g_set.key_right = SDL_SCANCODE_RIGHT;
     g_set.key_gas = SDL_SCANCODE_Z;
@@ -451,6 +454,10 @@ static void layout(int win_w, int win_h, SDL_Rect *dst) {
         if (s < 1) s = 1;
         dst->w = LELAND_W * s;
         dst->h = LELAND_H * s;
+    } else if (labs((long)aw * LELAND_H - (long)ah * LELAND_W) < LELAND_W) {
+        /* 4:3 within a pixel of rounding: fill edge to edge, no bars. */
+        dst->w = aw;
+        dst->h = ah;
     } else if ((long)aw * LELAND_H > (long)ah * LELAND_W) {
         dst->h = ah;
         dst->w = ah * LELAND_W / LELAND_H;
@@ -461,6 +468,84 @@ static void layout(int win_w, int win_h, SDL_Rect *dst) {
     dst->x = (win_w - dst->w) / 2;
     dst->y = MENU_H + (ah - dst->h) / 2;
 }
+
+/* Client size whose game area (below the menu bar) is exactly 4:3.
+   by_width: keep the width and derive the height, else the reverse. */
+static void snap43(int by_width, int *w, int *h) {
+    int gw = *w, gh = *h - MENU_H;
+    if (by_width) gh = gw * LELAND_H / LELAND_W;
+    else gw = gh * LELAND_W / LELAND_H;
+    if (gw < LELAND_W || gh < LELAND_H) {
+        gw = LELAND_W;
+        gh = LELAND_H;
+    }
+    *w = gw;
+    *h = gh + MENU_H;
+}
+
+#ifdef _WIN32
+/* Lock the window border to 4:3 while the user drags it. SDL2 has no hook
+   for this, so the SDL window procedure is subclassed for WM_SIZING only. */
+static WNDPROC g_prev_proc;
+static LRESULT CALLBACK sizing_proc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
+    if (msg == WM_SIZING && lp) {
+        RECT *r = (RECT *)lp;
+        RECT frame = {0, 0, 0, 0};
+        int fw, fh, cw, ch, by_width;
+        AdjustWindowRectEx(&frame, (DWORD)GetWindowLongW(h, GWL_STYLE), FALSE,
+                           (DWORD)GetWindowLongW(h, GWL_EXSTYLE));
+        fw = frame.right - frame.left;
+        fh = frame.bottom - frame.top;
+        cw = (r->right - r->left) - fw;
+        ch = (r->bottom - r->top) - fh;
+        if (wp == WMSZ_LEFT || wp == WMSZ_RIGHT) by_width = 1;
+        else if (wp == WMSZ_TOP || wp == WMSZ_BOTTOM) by_width = 0;
+        else by_width = (long)(ch - MENU_H) * LELAND_W <= (long)cw * LELAND_H; /* corner: larger side wins */
+        snap43(by_width, &cw, &ch);
+        if (wp == WMSZ_LEFT || wp == WMSZ_TOPLEFT || wp == WMSZ_BOTTOMLEFT) r->left = r->right - (cw + fw);
+        else r->right = r->left + cw + fw;
+        if (wp == WMSZ_TOP || wp == WMSZ_TOPLEFT || wp == WMSZ_TOPRIGHT) r->top = r->bottom - (ch + fh);
+        else r->bottom = r->top + ch + fh;
+        return TRUE;
+    }
+    return CallWindowProcW(g_prev_proc, h, msg, wp, lp);
+}
+
+static void hook_sizing(SDL_Window *win) {
+    SDL_SysWMinfo info;
+    SDL_VERSION(&info.version);
+    if (SDL_GetWindowWMInfo(win, &info) && info.subsystem == SDL_SYSWM_WINDOWS && info.info.win.window)
+        g_prev_proc = (WNDPROC)SetWindowLongPtrW(info.info.win.window, GWLP_WNDPROC, (LONG_PTR)sizing_proc);
+}
+
+/* Windows runs a modal loop while the border is dragged, so the main loop
+   stops. Repaint the last frame from the resize events meanwhile, so the
+   picture follows the border live. */
+static SDL_Window *g_qp_win;
+static SDL_Renderer *g_qp_ren;
+static SDL_Texture *g_qp_tex;
+static void draw_text(SDL_Renderer *r, int x, int y, const char *s, SDL_Color col);
+static int SDLCALL live_resize(void *ud, SDL_Event *ev) {
+    static const char *names[5] = {"Game", "Controls", "Video", "Audio", "Options"};
+    (void)ud;
+    if (ev->type == SDL_WINDOWEVENT && g_qp_ren &&
+        (ev->window.event == SDL_WINDOWEVENT_SIZE_CHANGED || ev->window.event == SDL_WINDOWEVENT_EXPOSED)) {
+        int w, h, i;
+        SDL_Rect dst, bar;
+        SDL_GetRendererOutputSize(g_qp_ren, &w, &h);
+        layout(w, h, &dst);
+        bar.x = 0; bar.y = 0; bar.w = w; bar.h = MENU_H;
+        SDL_SetRenderDrawColor(g_qp_ren, 12, 14, 18, 255);
+        SDL_RenderClear(g_qp_ren);
+        SDL_SetRenderDrawColor(g_qp_ren, 28, 32, 40, 255);
+        SDL_RenderFillRect(g_qp_ren, &bar);
+        for (i = 0; i < 5; i++) draw_text(g_qp_ren, 8 + i * MENU_SLOT, 7, names[i], (SDL_Color){220, 224, 230, 255});
+        SDL_RenderCopy(g_qp_ren, g_qp_tex, NULL, &dst);
+        SDL_RenderPresent(g_qp_ren);
+    }
+    return 1;
+}
+#endif
 
 /* Remember the restored size and the maximized flag; returns 1 if changed. */
 static int remember_window(SDL_Window *win) {
@@ -751,6 +836,11 @@ int main(int argc, char **argv) {
         double fps_emu = 0, fps_present = 0, fps_pct = 0;
         int log_secs = 0;
         int nv_secs = 0;
+        /* Non-Windows: after a resize settles, snap a restored window to a
+           4:3 game area (Windows locks the border during the drag instead,
+           and leaves Aero Snap layouts alone). */
+        Uint32 snap_due = 0;
+        int snap_w = 0, snap_h = 0;
         /* Maximize a few frames after the window is up, so the window
            manager has seen the saved size and Restore returns to it. */
         int max_pending = g_set.maximized && !g_set.fullscreen ? 3 : 0;
@@ -770,6 +860,7 @@ int main(int argc, char **argv) {
                 ww = LELAND_W * g_set.scale;
                 wh = LELAND_H * g_set.scale + MENU_H;
             }
+            snap43(1, &ww, &wh); /* older inis may hold a non-4:3 size */
             if (g_set.fullscreen) flags |= SDL_WINDOW_FULLSCREEN_DESKTOP;
             win = SDL_CreateWindow(g_embedded && g_have_game ? machine_name(leland_machine_id(g_board)) : "ArcadePort",
                                    SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, ww, wh, flags);
@@ -778,10 +869,20 @@ int main(int argc, char **argv) {
                 return 1;
             }
             SDL_SetWindowMinimumSize(win, MIN_WIN_W, MIN_WIN_H);
+#ifdef _WIN32
+            hook_sizing(win);
+#endif
         }
         ren = SDL_CreateRenderer(win, -1, SDL_RENDERER_ACCELERATED | (g_set.vsync ? SDL_RENDERER_PRESENTVSYNC : 0));
         if (!ren) ren = SDL_CreateRenderer(win, -1, 0);
         tex = SDL_CreateTexture(ren, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STREAMING, LELAND_W, LELAND_H);
+        SDL_GetWindowSize(win, &snap_w, &snap_h);
+#ifdef _WIN32
+        g_qp_win = win;
+        g_qp_ren = ren;
+        g_qp_tex = tex;
+        SDL_AddEventWatch(live_resize, NULL);
+#endif
         memset(&want, 0, sizeof want);
         want.freq = 44100;
         want.format = AUDIO_S16SYS;
@@ -809,6 +910,12 @@ int main(int argc, char **argv) {
             int win_w, win_h, dw, dh, dx, dy;
             while (SDL_PollEvent(&ev)) {
                 if (ev.type == SDL_QUIT) quit = 1;
+                else if (ev.type == SDL_WINDOWEVENT && ev.window.event == SDL_WINDOWEVENT_SIZE_CHANGED) {
+#ifndef _WIN32
+                    snap_due = SDL_GetTicks() + 150;
+                    if (!snap_due) snap_due = 1;
+#endif
+                }
                 else if (ev.type == SDL_DROPFILE && ev.drop.file && g_embedded) {
                     snprintf(g_status, sizeof g_status, "This exe has its game built in");
                     SDL_free(ev.drop.file);
@@ -951,6 +1058,25 @@ int main(int argc, char **argv) {
                             save_ini();
                         }
                     } else menu = 0;
+                }
+            }
+            if (snap_due && SDL_TICKS_PASSED(SDL_GetTicks(), snap_due)) {
+                Uint32 fl = SDL_GetWindowFlags(win);
+                snap_due = 0;
+                if (!(fl & (SDL_WINDOW_MAXIMIZED | SDL_WINDOW_FULLSCREEN | SDL_WINDOW_FULLSCREEN_DESKTOP | SDL_WINDOW_MINIMIZED))) {
+                    int cw, ch, nw, nh, by_width;
+                    SDL_GetWindowSize(win, &cw, &ch);
+                    if (!snap_w) {
+                        snap_w = cw;
+                        snap_h = ch;
+                    }
+                    by_width = abs(cw - snap_w) * LELAND_H >= abs(ch - snap_h) * LELAND_W;
+                    nw = cw;
+                    nh = ch;
+                    snap43(by_width, &nw, &nh);
+                    if (abs(nw - cw) > 1 || abs(nh - ch) > 1) SDL_SetWindowSize(win, nw, nh);
+                    snap_w = nw;
+                    snap_h = nh;
                 }
             }
             keys = SDL_GetKeyboardState(NULL);

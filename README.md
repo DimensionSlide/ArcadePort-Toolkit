@@ -33,15 +33,19 @@ programs, not part of the library.
 ./build/arcadeport-pack offroad /path/to/your.zip packed/offroad ./build/arcadeport
 ```
 
-`arcadeport` is the SDL2 window: a resizable, maximizable window with a menu
-bar for the game, controls, video (window size, integer scale, fullscreen,
-CRT, vsync, FPS display), audio and the service switch. Settings go to an
-ini named after the exe, next to it; EEPROM and high scores go to
-`<set>.nv` beside it. `arcadeport-pack` builds a standalone, portable copy from
-your own MAME zip: one exe with the game image embedded that boots straight
-into the game (Windows builds link SDL2 statically, so there is no DLL).
-That output is a private copy and is gitignored. Details, the Windows build
-and the packer are in [docs/WINDOWS.md](docs/WINDOWS.md).
+`arcadeport` is the SDL2 window: a resizable window whose border stays locked to
+4:3 while you drag it (the picture fills it, no bars; maximized or
+fullscreen it is centred with bars), with a menu bar for the game,
+controls, video (window size, optional integer scale, fullscreen, CRT,
+vsync, FPS display), audio and the service switch. Settings go to an ini
+named after the exe, next to it; EEPROM and high scores go to `<set>.nv`.
+
+`arcadeport-pack` and the Windows GUI `ArcadePortBuilder.exe` (drag and drop your
+zip, press Port) build a standalone, portable copy from your own MAME zip:
+one exe with the game image embedded that boots straight into the game.
+Both share `src/app/packcore.c` (zip identification by ROM CRC, packing). That
+output is a private copy and is gitignored. Details are in
+[docs/WINDOWS.md](docs/WINDOWS.md).
 
 ## Compatibility analyzer
 

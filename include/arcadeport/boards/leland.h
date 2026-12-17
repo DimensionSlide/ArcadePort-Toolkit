@@ -61,6 +61,10 @@ int leland_load_bytes(leland_t *board, const char *region, uint32_t offset,
 /* Read a MAME zip the player already owns. Does not keep the zip.
    Returns 0 after the bank rotate. err receives a short reason. */
 int leland_load_zip(leland_t *board, const char *path, char *err, size_t errlen);
+/* Same, from a zip already in memory (the caller keeps the buffer). */
+int leland_load_zip_mem(leland_t *board, const uint8_t *zip, size_t zip_size, char *err, size_t errlen);
+/* MAME CRC32 of a known ROM file name (base name), 0 if unknown. */
+uint32_t leland_rom_crc(const char *name);
 
 /* Rotate master once and slave twice, matching the board init. */
 void leland_finish_load(leland_t *board);

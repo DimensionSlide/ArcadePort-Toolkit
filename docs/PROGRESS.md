@@ -3,6 +3,62 @@
 Newest first. Each entry is a date, what was done, what works, what does not
 work yet, and what is next.
 
+## 2026-12-16 — Phase 6: smooth 4:3 resize and the ArcadePort Builder GUI
+
+### Done
+
+- Phase 5 standalone builds checked on Windows 10 by the owner: both work.
+- Smooth 4:3 resize: while a restored window is dragged, its border is
+  locked so the game area under the menu bar stays exactly 4:3 and the
+  picture fills it with no bars. Windows: the SDL window procedure is
+  subclassed for WM_SIZING (frame from AdjustWindowRectEx, the dragged
+  WMSZ_* edge decides which side follows, corners keep the larger side,
+  320x262 minimum), and an SDL event watch repaints the picture during the
+  modal drag loop. Other systems: snap to 4:3 150 ms after a resize settles.
+  Maximized and fullscreen keep the centred picture with bars. Older inis
+  with a non-4:3 size are snapped on start.
+- integer_scale now defaults to 0 (still under Video > Integer scale).
+  Nearest-neighbour scaling is unchanged.
+- New shared module src/app/packcore.c (+ include/arcadeport/packcore.h):
+  zip identification from the central directory (ROM names, sizes, CRCs
+  against the MAME set, file name as tie-break), friendly messages for
+  damaged, unsupported or incomplete zips, UTF-8 paths with wide-char file
+  APIs on Windows, and the pack step (refuses CRC mismatches). The board
+  loader gained leland_load_zip_mem and leland_rom_crc.
+- arcadeport-pack uses packcore: the set can be left out (auto), and
+  --identify prints the check. Each output now has "<name> README.txt".
+- ArcadePort Builder (src/gui/builder_win32.c): native Win32 GUI with common
+  controls v6, Segoe UI, DPI aware. Drop a zip (or Browse), see game, board
+  and ROM check, pick the target (Windows; PlayStation, Saturn, Dreamcast,
+  N64 shown as coming soon), output folder (default "ported" beside it) and
+  file name, Port, then Open output folder or Play. The clean runtime is
+  embedded as resource 100, so the builder is one exe (2.1 MB) with no ROM
+  data. Also: builder <zip> [--out dir] --port.
+- New unit test test_packcore (synthetic zips only).
+
+### What works
+
+- Xvfb: drags to 1000x520, 500x700, 853x600 and the minimum snap to 4:3
+  with zero bar pixels; maximize letterboxes; restore returns to the saved
+  4:3 size; integer scale still toggles.
+- Wine 10 with Wine-drawn frames (so WM_SIZING runs): right, bottom, corner
+  and left-edge drags stay 4:3 with zero bar pixels; maximized start shows
+  bars; ini keeps win_w, win_h, maximized, integer_scale.
+- Builder under Wine: identifies offroad.zip and offroadt.zip (all 23 / 25
+  ROMs, CRCs match), explains an unsupported zip, ports both. The ported exes
+  give frames and WAV byte-identical to phase 5 over 3000 scripted frames.
+- ctest: 10/10.
+
+### What does not work yet
+
+- WM_SIZING lock and the Builder still need a check on real Windows 10.
+- Under Wine with a window manager in charge of the frame, resizes come from
+  the WM and are not locked (bars appear); real Windows always sends WM_SIZING.
+
+### Next
+
+- Owner test of ArcadePort Builder with the real zips on Windows 10.
+
 ## 2026-12-16 — Phase 5: resizable window and standalone exe packer
 
 ### Done

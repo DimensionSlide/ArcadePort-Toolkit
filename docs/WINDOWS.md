@@ -45,19 +45,24 @@ stick to steer, the right trigger for gas and A for nitro.
 - It is a normal resizable window: drag any edge or corner, maximize and
   restore. The smallest size is one 1x picture plus the menu bar
   (320 x 262 client pixels).
-- The 320x240 picture keeps its 4:3 shape and is centred under the menu
-  bar, with bars on the sides or top and bottom as needed.
-- Video > Integer scale (on by default) uses the largest whole-number
-  scale that fits, so every game pixel is the same size. Off, the picture
-  fills the space (nearest-neighbour, so some rows or columns are one pixel
-  wider).
+- While you drag the border of a restored window, the border itself is
+  locked to 4:3: the area under the 22 px menu bar keeps exactly the
+  320x240 shape, so the picture grows and shrinks with the window and fills
+  it edge to edge with no bars. On Windows this is done in WM_SIZING (the
+  edge or corner you drag decides which side follows; on a corner the larger
+  side wins), and the picture is repainted live during the drag. On other
+  systems the window is snapped to 4:3 once the resize settles.
+- Maximized or fullscreen, the window size belongs to the OS: the 4:3
+  picture is centred with clean bars. Aero Snap layouts are left alone too.
+- Scaling is nearest-neighbour, so pixels stay sharp. Video > Integer scale
+  (off by default) switches to the largest whole-number scale that fits, so
+  every game pixel is the same size, with bars where needed.
 - Video > Window size Nx snaps the window to exactly N times the picture
   (1x to 4x) plus the menu bar.
 - The menu bar and the FPS display are drawn at native pixels on top, so
   they stay sharp at any size. The FPS display sits in the top-right corner
   of the picture (2x text, 1x when the picture itself is 1x). The app is
   DPI aware on scaled Windows desktops, so Windows does not blur it.
-- Fullscreen (Video menu) uses the desktop resolution with the same fit.
 
 Everything is saved in an ini next to the exe, named after the exe
 (`arcadeport.exe` → `arcadeport.ini`, `SuperOffRoad.exe` → `SuperOffRoad.ini`).
@@ -71,23 +76,49 @@ battery RAM (high scores), is written to `<set>.nv` next to the exe
 and every 30 seconds. Headless runs (`--frames`) never read or write it, so
 their output stays comparable with MAME.
 
-## Make a standalone copy (bring your own zip)
+## ArcadePort Builder (Windows GUI)
+
+`ArcadePortBuilder.exe` is built next to `arcadeport.exe` by the mingw build (target
+`ArcadePortBuilder`). It is one file: the clean, ROM-free runtime is embedded in
+it as resource 100, and it uses the same `packcore.c` as the command line packer.
+
+1. Drag your MAME zip onto the window (or Browse..., or drop the zip on the
+   builder's icon in Explorer).
+2. It reads the zip directory and checks every ROM name, size and CRC
+   against the MAME set: game title, board family, ROM check. Other zips get
+   a plain explanation of what is supported and why.
+3. Target: Windows (.exe standalone). PlayStation, Sega Saturn, Dreamcast
+   and Nintendo 64 are shown as coming soon.
+4. Output folder (default `ported` beside the builder) and file name (from the game,
+   e.g. `SuperOffRoad.exe`).
+5. Port writes the standalone exe plus `<name> README.txt`; Open output folder
+   and Play are then one click away.
+
+`ArcadePortBuilder.exe <zip> [--out <folder>] --port` does the same without clicks.
+If `SDL2.dll` sits beside the builder (a dynamically linked build) it is copied
+next to the new exe.
+
+## Make a standalone copy from the command line
 
 ```sh
-arcadeport-pack [--name NAME] [--emit-c] <offroad|offroadt|offroadt2p> <your.zip> <outdir> <runtime>
-arcadeport-pack offroad  offroad.zip  SuperOffRoad-win64         build-win/arcadeport.exe
-arcadeport-pack offroadt offroadt.zip SuperOffRoadTrackPak-win64 build-win/arcadeport.exe
+arcadeport-pack [--name FILE] [--emit-c] [offroad|offroadt|offroadt2p|auto] <your.zip> <outdir> <runtime>
+arcadeport-pack --identify <your.zip>
+arcadeport-pack offroad.zip  SuperOffRoad-win64         build-win/arcadeport.exe
+arcadeport-pack offroadt.zip SuperOffRoadTrackPak-win64 build-win/arcadeport.exe
 ```
+
+Leave out the set (or write `auto`) to identify it from the zip, as the builder
+does. `--identify` only prints the check.
 
 The packer runs on the build host (the Linux build packs Windows exes too;
 the runtime argument decides the target). It loads the zip with the same
-CRC-checked loader as the window, then writes:
+CRC-checked loader as the window (a CRC mismatch stops it), then writes:
 
 - `<outdir>/SuperOffRoad.exe` (or `SuperOffRoadTrackPak.exe`, `SuperOffRoadTrackPak2P.exe`, or `--name`): a copy of the runtime with the
   game image appended. The image is an `APG1` block (machine id, the five
   ROM regions as loaded, and the EEPROM image from the zip), followed by an
   8-byte trailer: block size (uint32, little endian) and `APGX`.
-- `README.txt` for the person who runs it.
+- `<name> README.txt` for the person who runs it.
 - `SDL2.dll`, copied only if one sits next to a dynamically linked runtime.
 - `boot.c` only with `--emit-c`: the translated master entry, for study.
 

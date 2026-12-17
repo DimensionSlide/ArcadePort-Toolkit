@@ -3,6 +3,64 @@
 Newest first. Each entry is a date, what was done, what works, what does not
 work yet, and what is next.
 
+## 2026-12-16 — Phase 5: resizable window and standalone exe packer
+
+### Done
+
+- Phase 4e checked on Windows 10 by the owner: 65.9-66.0 game fps (100%),
+  3.2-4.2 ms per game frame, 0 audio underruns after start-up.
+- Resizable window: drag any edge or corner, maximize and restore. The 4:3
+  picture is centred under the menu bar with side or top/bottom bars.
+  New Video > Integer scale (on by default; off = fill the space). Video >
+  Window size Nx snaps the window to 1x-4x. Minimum client size 320x262
+  (1x picture + menu bar). Menu slots narrowed to 64 px so the menu bar fits
+  at 320 wide; menu boxes are kept inside the window. The FPS display sits in
+  the top-right corner of the picture (1x text when the picture is 1x).
+  Windows DPI awareness is on (per-monitor v2), so nothing is bitmap-stretched.
+- Ini: new keys win_w, win_h (restored size), maximized, integer_scale. A
+  maximized window reopens maximized and Restore returns to the saved size.
+  The ini and log are now named after the exe (arcadeport.exe still uses
+  arcadeport.ini).
+- Save data: EEPROM and battery RAM go to <set>.nv next to the exe (on exit,
+  Reset, before another zip is loaded, every 30 s). New board API
+  leland_nvram_size/save/load, with a unit test. Headless runs do not touch it.
+- arcadeport-pack rewritten as a bring-your-own-zip standalone builder:
+  output named SuperOffRoad.exe / SuperOffRoadTrackPak.exe (or --name),
+  README.txt for the user, SDL2.dll copied only for a dynamic runtime,
+  boot.c only with --emit-c. The game image now also carries the zip's EEPROM
+  image (APG1 block with 6 regions; 5-region images still load).
+- Standalone mode: window titled "Super Off-Road" / "Super Off-Road Track-Pak",
+  Game > Load zip removed, dropped files ignored.
+- CMake option ARCADEPORT_STATIC_SDL2 links SDL2, libgcc and winpthread into
+  arcadeport.exe (1.9 MB stripped). Imports are Windows system DLLs only.
+- docs/WINDOWS.md rewritten (build, window, ini keys, packer, headless runs);
+  README updated.
+
+### What works
+
+- Under Xvfb (xfwm4): drag-resize to 1000x520, 500x700, 700x600, clamp at
+  320x262, maximize (1280x960 at 4x), restore, relaunch maximized, restore to
+  the saved size. Picture position and size match the expected fit in every
+  case, with integer scale on and off; menu clicks and the FPS display stay
+  in place.
+- Packed exe = embedded ROM payload run by the same interpreter (not a static
+  recompilation). 3000 scripted frames and the WAV are byte-identical to the
+  zip path and to 4e, on Linux and for the static Windows exe under Wine 10.
+  Setup frames still match MAME pixel for pixel.
+- Static Windows exe under Wine: SDL picks the WASAPI driver, 66.0 fps (100%),
+  about 2 ms per game frame, 0 underruns after start-up, resize and maximize work.
+
+### What does not work yet
+
+- The static build and the window behaviour still need a check on real
+  Windows 10 (Wine is not Windows).
+- The race frames still differ from MAME around the trucks, as before.
+
+### Next
+
+- Owner test of the standalone builds on Windows 10: resize, maximize,
+  ini and .nv persistence, sound.
+
 ## 2026-12-15 — Phase 4e: speed fix, FPS display, sound compared with MAME
 
 ### Done

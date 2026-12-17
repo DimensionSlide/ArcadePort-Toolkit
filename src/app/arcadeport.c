@@ -17,6 +17,11 @@
 #endif
 
 #define MENU_H 22
+#define MENU_SLOT 64
+#define MENU_BOX_W 168
+/* Smallest window: one 1x game picture plus the menu bar. */
+#define MIN_WIN_W LELAND_W
+#define MIN_WIN_H (LELAND_H + MENU_H)
 
 typedef struct settings {
     int scale;
@@ -30,6 +35,9 @@ typedef struct settings {
     int key_left, key_right, key_gas, key_nitro;
     int player;
     int show_fps;
+    int win_w, win_h;   /* restored (not maximized) window size, 0 = from scale */
+    int maximized;
+    int integer_scale;  /* whole-number picture scale inside the window */
 } settings;
 
 static settings g_set;
@@ -39,6 +47,8 @@ static char g_status[160];
 static char g_exe[1024];
 static char g_ini[1100];
 static char g_log[1100];
+static size_t g_dir_len;    /* length of the exe directory prefix in g_ini */
+static int g_embedded;      /* the game image came from this exe */
 static int g_frame_no;
 static volatile int g_audio_under;
 static int stat_log_due;
@@ -51,6 +61,7 @@ static void defaults(void) {
     g_set.volume = 80;
     g_set.sensitivity = 80;
     g_set.show_fps = 1;
+    g_set.integer_scale = 1;
     g_set.key_left = SDL_SCANCODE_LEFT;
     g_set.key_right = SDL_SCANCODE_RIGHT;
     g_set.key_gas = SDL_SCANCODE_Z;
@@ -71,7 +82,17 @@ static void exe_path(void) {
         char *bslash = strrchr(g_ini, '\\');
         char *cut = slash > bslash ? slash : bslash;
         if (cut) {
-            snprintf(cut + 1, sizeof g_ini - (size_t)(cut + 1 - g_ini), "arcadeport.ini");
+            /* Settings and log are named after the exe, so two packed games
+               in one folder keep separate files: SuperOffRoad.exe uses
+               SuperOffRoad.ini, arcadeport.exe keeps arcadeport.ini. */
+            char base[256];
+            char *ext;
+            snprintf(base, sizeof base, "%s", g_exe + (cut + 1 - g_ini));
+            ext = strrchr(base, '.');
+            if (ext && (strcmp(ext, ".exe") == 0 || strcmp(ext, ".EXE") == 0)) *ext = 0;
+            if (!base[0]) snprintf(base, sizeof base, "arcadeport");
+            g_dir_len = (size_t)(cut + 1 - g_ini);
+            snprintf(cut + 1, sizeof g_ini - g_dir_len, "%s.ini", base);
             snprintf(g_log, sizeof g_log, "%s", g_ini);
             {
                 char *dot = strrchr(g_log, '.');
@@ -151,6 +172,10 @@ static void load_ini(void) {
         else if (sscanf(line, "key_nitro=%d", &v) == 1) g_set.key_nitro = v;
         else if (sscanf(line, "player=%d", &v) == 1) g_set.player = v;
         else if (sscanf(line, "show_fps=%d", &v) == 1) g_set.show_fps = v;
+        else if (sscanf(line, "win_w=%d", &v) == 1) g_set.win_w = v;
+        else if (sscanf(line, "win_h=%d", &v) == 1) g_set.win_h = v;
+        else if (sscanf(line, "maximized=%d", &v) == 1) g_set.maximized = v;
+        else if (sscanf(line, "integer_scale=%d", &v) == 1) g_set.integer_scale = v;
     }
     fclose(f);
     if (g_set.scale < 1) g_set.scale = 1;
@@ -161,6 +186,8 @@ static void load_ini(void) {
     if (g_set.volume > 100) g_set.volume = 100;
     if (g_set.sensitivity < 10) g_set.sensitivity = 10;
     if (g_set.sensitivity > 200) g_set.sensitivity = 200;
+    if (g_set.win_w < MIN_WIN_W || g_set.win_h < MIN_WIN_H || g_set.win_w > 16384 || g_set.win_h > 16384)
+        g_set.win_w = g_set.win_h = 0;
 }
 
 static void save_ini(void) {
@@ -169,6 +196,8 @@ static void save_ini(void) {
     fprintf(f, "scale=%d\nfullscreen=%d\nvsync=%d\ncrt=%d\nvolume=%d\nmute=%d\n",
             g_set.scale, g_set.fullscreen, g_set.vsync, g_set.crt, g_set.volume, g_set.mute);
     fprintf(f, "sensitivity=%d\nservice=%d\nplayer=%d\nshow_fps=%d\n", g_set.sensitivity, g_set.service, g_set.player, g_set.show_fps);
+    fprintf(f, "win_w=%d\nwin_h=%d\nmaximized=%d\ninteger_scale=%d\n",
+            g_set.win_w, g_set.win_h, g_set.maximized, g_set.integer_scale);
     fprintf(f, "key_left=%d\nkey_right=%d\nkey_gas=%d\nkey_nitro=%d\n",
             g_set.key_left, g_set.key_right, g_set.key_gas, g_set.key_nitro);
     fclose(f);
@@ -342,9 +371,114 @@ static void apply_crt(uint32_t *dst, const uint32_t *src) {
 }
 
 static const char *machine_name(leland_machine id) {
-    if (id == LELAND_OFFROADT) return "Track-Pak";
-    if (id == LELAND_OFFROADT2P) return "Track-Pak 2P";
+    if (id == LELAND_OFFROADT) return "Super Off-Road Track-Pak";
+    if (id == LELAND_OFFROADT2P) return "Super Off-Road Track-Pak 2P";
     return "Super Off-Road";
+}
+
+static const char *machine_tag(leland_machine id) {
+    if (id == LELAND_OFFROADT) return "offroadt";
+    if (id == LELAND_OFFROADT2P) return "offroadt2p";
+    return "offroad";
+}
+
+/* EEPROM + battery RAM live in <exe dir>/<set>.nv, beside the ini. Only
+   the window app reads and writes it; headless runs start clean so their
+   output stays comparable with MAME. */
+static void nv_path(char *out, size_t n) {
+    snprintf(out, n, "%.*s%s.nv", (int)g_dir_len, g_ini, machine_tag(leland_machine_id(g_board)));
+}
+
+static void nv_load(void) {
+    char path[1200], line[1300];
+    size_t need = leland_nvram_size(), got;
+    uint8_t *buf;
+    FILE *f;
+    if (!g_board || !g_have_game) return;
+    nv_path(path, sizeof path);
+    f = fopen(path, "rb");
+    if (!f) return;
+    buf = (uint8_t *)malloc(need + 1);
+    got = buf ? fread(buf, 1, need + 1, f) : 0;
+    fclose(f);
+    if (buf && got == need && leland_nvram_load(g_board, buf, need) == 0)
+        snprintf(line, sizeof line, "save data loaded from %s", path);
+    else
+        snprintf(line, sizeof line, "save data in %s ignored (wrong size or format)", path);
+    free(buf);
+    append_log(line);
+}
+
+static void nv_save(void) {
+    char path[1200];
+    size_t need = leland_nvram_size();
+    uint8_t *buf;
+    FILE *f;
+    if (!g_board || !g_have_game) return;
+    buf = (uint8_t *)malloc(need);
+    if (!buf) return;
+    leland_nvram_save(g_board, buf);
+    nv_path(path, sizeof path);
+    f = fopen(path, "wb");
+    if (f) {
+        fwrite(buf, 1, need, f);
+        fclose(f);
+    }
+    free(buf);
+}
+
+static int menu_count(int menu) {
+    static const int counts[5] = {4, 3, 6, 2, 1};
+    if (menu < 1 || menu > 5) return 0;
+    if (menu == 1 && g_embedded) return 3;
+    return counts[menu - 1];
+}
+
+static int menu_box_x(int menu, int win_w) {
+    int x = 8 + (menu - 1) * MENU_SLOT;
+    if (x + MENU_BOX_W > win_w) x = win_w - MENU_BOX_W;
+    return x < 0 ? 0 : x;
+}
+
+/* Fit the 4:3 picture into the area under the menu bar and center it.
+   Integer mode uses the largest whole multiple that fits. */
+static void layout(int win_w, int win_h, SDL_Rect *dst) {
+    int aw = win_w, ah = win_h - MENU_H;
+    if (aw < 1) aw = 1;
+    if (ah < 1) ah = 1;
+    if (g_set.integer_scale) {
+        int s = aw / LELAND_W < ah / LELAND_H ? aw / LELAND_W : ah / LELAND_H;
+        if (s < 1) s = 1;
+        dst->w = LELAND_W * s;
+        dst->h = LELAND_H * s;
+    } else if ((long)aw * LELAND_H > (long)ah * LELAND_W) {
+        dst->h = ah;
+        dst->w = ah * LELAND_W / LELAND_H;
+    } else {
+        dst->w = aw;
+        dst->h = aw * LELAND_H / LELAND_W;
+    }
+    dst->x = (win_w - dst->w) / 2;
+    dst->y = MENU_H + (ah - dst->h) / 2;
+}
+
+/* Remember the restored size and the maximized flag; returns 1 if changed. */
+static int remember_window(SDL_Window *win) {
+    Uint32 fl = SDL_GetWindowFlags(win);
+    int changed = 0;
+    if (fl & (SDL_WINDOW_FULLSCREEN | SDL_WINDOW_FULLSCREEN_DESKTOP | SDL_WINDOW_MINIMIZED)) return 0;
+    if (fl & SDL_WINDOW_MAXIMIZED) {
+        if (!g_set.maximized) changed = 1;
+        g_set.maximized = 1;
+    } else {
+        int w, h;
+        SDL_GetWindowSize(win, &w, &h);
+        if (g_set.maximized || w != g_set.win_w || h != g_set.win_h) changed = 1;
+        g_set.maximized = 0;
+        g_set.win_w = w;
+        g_set.win_h = h;
+    }
+    return changed;
 }
 
 static leland_machine parse_machine(const char *s) {
@@ -494,6 +628,7 @@ int main(int argc, char **argv) {
         if (overlay_open(&ov, &ov_size)) {
             if (leland_read_gamebin(g_board, ov) == 0) {
                 g_have_game = 1;
+                g_embedded = 1;
                 snprintf(g_status, sizeof g_status, "%s  (embedded copy)", machine_name(id));
             }
             fclose(ov);
@@ -591,6 +726,10 @@ int main(int argc, char **argv) {
         }
     }
 
+    nv_load();
+    /* Real pixels on scaled Windows desktops, so the menu text, the FPS
+       overlay and integer scaling stay sharp instead of being stretched. */
+    SDL_SetHint(SDL_HINT_WINDOWS_DPI_AWARENESS, "permonitorv2");
     if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_AUDIO | SDL_INIT_GAMECONTROLLER) != 0) {
         fprintf(stderr, "SDL_Init: %s\n", SDL_GetError());
         return 1;
@@ -611,6 +750,10 @@ int main(int argc, char **argv) {
         double stat_busy_ms = 0, stat_busy_max = 0;
         double fps_emu = 0, fps_present = 0, fps_pct = 0;
         int log_secs = 0;
+        int nv_secs = 0;
+        /* Maximize a few frames after the window is up, so the window
+           manager has seen the saved size and Restore returns to it. */
+        int max_pending = g_set.maximized && !g_set.fullscreen ? 3 : 0;
         int typing = 0;
         int binding = 0;
         char typed[512];
@@ -621,11 +764,20 @@ int main(int argc, char **argv) {
         if (!crt_buf) return 1;
         SDL_SetHint(SDL_HINT_RENDER_SCALE_QUALITY, "0");
         {
-            int ww = LELAND_W * g_set.scale;
-            if (ww < 520) ww = 520;
-            win = SDL_CreateWindow("ArcadePort", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED,
-                                   ww, LELAND_H * g_set.scale + MENU_H,
-                                   SDL_WINDOW_SHOWN | (g_set.fullscreen ? SDL_WINDOW_FULLSCREEN_DESKTOP : 0));
+            int ww = g_set.win_w, wh = g_set.win_h;
+            Uint32 flags = SDL_WINDOW_SHOWN | SDL_WINDOW_RESIZABLE;
+            if (!ww || !wh) {
+                ww = LELAND_W * g_set.scale;
+                wh = LELAND_H * g_set.scale + MENU_H;
+            }
+            if (g_set.fullscreen) flags |= SDL_WINDOW_FULLSCREEN_DESKTOP;
+            win = SDL_CreateWindow(g_embedded && g_have_game ? machine_name(leland_machine_id(g_board)) : "ArcadePort",
+                                   SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, ww, wh, flags);
+            if (!win) {
+                fprintf(stderr, "SDL_CreateWindow: %s\n", SDL_GetError());
+                return 1;
+            }
+            SDL_SetWindowMinimumSize(win, MIN_WIN_W, MIN_WIN_H);
         }
         ren = SDL_CreateRenderer(win, -1, SDL_RENDERER_ACCELERATED | (g_set.vsync ? SDL_RENDERER_PRESENTVSYNC : 0));
         if (!ren) ren = SDL_CreateRenderer(win, -1, 0);
@@ -654,13 +806,18 @@ int main(int argc, char **argv) {
             SDL_Event ev;
             const Uint8 *keys;
             leland_controls ctl;
-            int win_w, win_h, scale, dw, dh, dx, dy;
+            int win_w, win_h, dw, dh, dx, dy;
             while (SDL_PollEvent(&ev)) {
                 if (ev.type == SDL_QUIT) quit = 1;
-                else if (ev.type == SDL_DROPFILE && ev.drop.file) {
+                else if (ev.type == SDL_DROPFILE && ev.drop.file && g_embedded) {
+                    snprintf(g_status, sizeof g_status, "This exe has its game built in");
+                    SDL_free(ev.drop.file);
+                } else if (ev.type == SDL_DROPFILE && ev.drop.file) {
                     char err[160];
+                    nv_save();
                     if (leland_load_zip(g_board, ev.drop.file, err, sizeof err) == 0) {
                         g_have_game = 1;
+                        nv_load();
                         paused = 0;
                         g_frame_no = 0;
                         snprintf(g_status, sizeof g_status, "dropped %s", machine_name(leland_machine_id(g_board)));
@@ -689,8 +846,10 @@ int main(int argc, char **argv) {
                     if (ev.key.keysym.sym == SDLK_RETURN) {
                         char err[160];
                         typing = 0;
+                        nv_save();
                         if (leland_load_zip(g_board, typed, err, sizeof err) == 0) {
                             g_have_game = 1;
+                            nv_load();
                             paused = 0;
                             g_frame_no = 0;
                             snprintf(g_status, sizeof g_status, "%s", machine_name(leland_machine_id(g_board)));
@@ -715,12 +874,17 @@ int main(int argc, char **argv) {
                 }
                 else if (ev.type == SDL_MOUSEBUTTONDOWN && ev.button.button == SDL_BUTTON_LEFT) {
                     int x = ev.button.x, y = ev.button.y;
-                    int box_x = menu > 0 ? 8 + (menu - 1) * 78 : 0;
+                    int cur_w, cur_h, box_x;
+                    SDL_GetWindowSize(win, &cur_w, &cur_h);
+                    box_x = menu > 0 ? menu_box_x(menu, cur_w) : 0;
                     if (y < MENU_H) {
-                        int slot = x / 78;
+                        int slot = x >= 8 ? (x - 8) / MENU_SLOT : -1;
                         menu = (slot >= 0 && slot < 5) ? slot + 1 : 0;
-                    } else if (menu && x >= box_x && x < box_x + 168 && y < MENU_H + 96) {
-                        int item = (y - MENU_H) / 16;
+                    } else if (menu && x >= box_x && x < box_x + MENU_BOX_W &&
+                               y < MENU_H + 4 + 16 * menu_count(menu)) {
+                        int item = (y - MENU_H - 4) / 16;
+                        if (y < MENU_H + 4) item = 0;
+                        if (menu == 1 && g_embedded) item++; /* no Load zip */
                         if (menu == 1) {
                             if (item == 0) {
                                 typing = 1;
@@ -728,7 +892,7 @@ int main(int argc, char **argv) {
                                 menu = 0;
                                 snprintf(g_status, sizeof g_status, "Type the zip path, then Enter");
                             }
-                            else if (item == 1 && g_have_game) { leland_reset(g_board); paused = 0; }
+                            else if (item == 1 && g_have_game) { nv_save(); leland_reset(g_board); paused = 0; }
                             else if (item == 2) paused = !paused;
                             else if (item == 3) quit = 1;
                         } else if (menu == 2) {
@@ -746,25 +910,31 @@ int main(int argc, char **argv) {
                             }
                         } else if (menu == 3) {
                             if (item == 0) {
+                                /* Snap the window to an exact multiple. */
                                 g_set.scale = g_set.scale % 4 + 1;
                                 if (!g_set.fullscreen) {
-                                    int ww = LELAND_W * g_set.scale;
-                                    if (ww < 520) ww = 520;
-                                    SDL_SetWindowSize(win, ww, LELAND_H * g_set.scale + MENU_H);
+                                    SDL_RestoreWindow(win);
+                                    SDL_SetWindowSize(win, LELAND_W * g_set.scale, LELAND_H * g_set.scale + MENU_H);
+                                    g_set.maximized = 0;
+                                    g_set.win_w = LELAND_W * g_set.scale;
+                                    g_set.win_h = LELAND_H * g_set.scale + MENU_H;
                                 }
                                 save_ini();
                             } else if (item == 1) {
+                                g_set.integer_scale = !g_set.integer_scale;
+                                save_ini();
+                            } else if (item == 2) {
                                 g_set.fullscreen = !g_set.fullscreen;
                                 SDL_SetWindowFullscreen(win, g_set.fullscreen ? SDL_WINDOW_FULLSCREEN_DESKTOP : 0);
                                 save_ini();
-                            } else if (item == 2) {
+                            } else if (item == 3) {
                                 g_set.crt = (g_set.crt + 25) % 125;
                                 save_ini();
-                            } else if (item == 3) {
+                            } else if (item == 4) {
                                 g_set.vsync = !g_set.vsync;
                                 save_ini();
                                 snprintf(g_status, sizeof g_status, "Vsync applies the next launch");
-                            } else if (item == 4) {
+                            } else if (item == 5) {
                                 g_set.show_fps = !g_set.show_fps;
                                 save_ini();
                             }
@@ -850,18 +1020,15 @@ int main(int argc, char **argv) {
             if (g_have_game) apply_crt(crt_buf, leland_pixels(g_board));
             else memset(crt_buf, 0, sizeof(uint32_t) * (size_t)LELAND_W * LELAND_H);
             SDL_UpdateTexture(tex, NULL, crt_buf, LELAND_W * 4);
-            SDL_GetWindowSize(win, &win_w, &win_h);
-            scale = g_set.scale;
-            if (g_set.fullscreen) {
-                int sh = (win_h - MENU_H) / LELAND_H;
-                int sw = win_w / LELAND_W;
-                scale = sh < sw ? sh : sw;
-                if (scale < 1) scale = 1;
+            SDL_GetRendererOutputSize(ren, &win_w, &win_h);
+            {
+                SDL_Rect vp;
+                layout(win_w, win_h, &vp);
+                dx = vp.x;
+                dy = vp.y;
+                dw = vp.w;
+                dh = vp.h;
             }
-            dw = LELAND_W * scale;
-            dh = LELAND_H * scale;
-            dx = (win_w - dw) / 2;
-            dy = MENU_H;
             SDL_SetRenderDrawColor(ren, 12, 14, 18, 255);
             SDL_RenderClear(ren);
             {
@@ -872,17 +1039,22 @@ int main(int argc, char **argv) {
                 for (i = 0; i < 5; i++) {
                     SDL_Color col = {220, 224, 230, 255};
                     if (menu == i + 1) col = (SDL_Color){255, 196, 64, 255};
-                    draw_text(ren, 8 + i * 78, 7, menus[i], col);
+                    draw_text(ren, 8 + i * MENU_SLOT, 7, menus[i], col);
                 }
                 SDL_RenderCopy(ren, tex, NULL, &dst);
                 if (menu) {
-                    SDL_Rect box = {8 + (menu - 1) * 78, MENU_H, 168, menu == 3 ? 88 : 72};
+                    SDL_Rect box = {menu_box_x(menu, win_w), MENU_H, MENU_BOX_W, 8 + 16 * menu_count(menu)};
                     const char *items[6];
                     char line[64];
                     int n = 0;
                     SDL_SetRenderDrawColor(ren, 36, 42, 54, 255);
                     SDL_RenderFillRect(ren, &box);
-                    if (menu == 1) {
+                    if (menu == 1 && g_embedded) {
+                        items[0] = "Reset";
+                        items[1] = paused ? "Resume" : "Pause";
+                        items[2] = "Quit";
+                        n = 3;
+                    } else if (menu == 1) {
                         items[0] = "Load zip";
                         items[1] = "Reset";
                         items[2] = paused ? "Resume" : "Pause";
@@ -895,13 +1067,14 @@ int main(int argc, char **argv) {
                         items[2] = "Next player";
                         n = 3;
                     } else if (menu == 3) {
-                        snprintf(line, sizeof line, "Scale %d", g_set.scale);
+                        snprintf(line, sizeof line, "Window size %dx", g_set.scale);
                         items[0] = line;
-                        items[1] = g_set.fullscreen ? "Window" : "Fullscreen";
-                        items[2] = "CRT";
-                        items[3] = g_set.vsync ? "Vsync on" : "Vsync off";
-                        items[4] = g_set.show_fps ? "FPS display on" : "FPS display off";
-                        n = 5;
+                        items[1] = g_set.integer_scale ? "Integer scale on" : "Integer scale off";
+                        items[2] = g_set.fullscreen ? "Window" : "Fullscreen";
+                        items[3] = "CRT";
+                        items[4] = g_set.vsync ? "Vsync on" : "Vsync off";
+                        items[5] = g_set.show_fps ? "FPS display on" : "FPS display off";
+                        n = 6;
                     } else if (menu == 4) {
                         snprintf(line, sizeof line, "Volume %d", g_set.volume);
                         items[0] = line;
@@ -914,8 +1087,9 @@ int main(int argc, char **argv) {
                     for (i = 0; i < n; i++)
                         draw_text(ren, box.x + 6, box.y + 6 + i * 16, items[i], (SDL_Color){240, 240, 240, 255});
                 }
-                draw_text(ren, 400, 7, typing && typed[0] ? typed : g_status,
-                          (SDL_Color){160, 176, 190, 255});
+                if (win_w > 8 + 5 * MENU_SLOT + 40)
+                    draw_text(ren, 8 + 5 * MENU_SLOT + 8, 7, typing && typed[0] ? typed : g_status,
+                              (SDL_Color){160, 176, 190, 255});
             }
             stat_presents++;
             {
@@ -941,16 +1115,23 @@ int main(int argc, char **argv) {
                     stat_frames = stat_presents = 0;
                     stat_busy_ms = stat_busy_max = 0;
                     stat_log_due = 1;
+                    if (remember_window(win)) save_ini();
+                    if (++nv_secs >= 30) {
+                        nv_secs = 0;
+                        nv_save();
+                    }
                 }
             }
             if (g_set.show_fps) {
                 char txt[48];
-                int len, px = 2;
+                int len, px = dw >= 2 * LELAND_W ? 2 : 1;
                 SDL_Rect bg;
                 snprintf(txt, sizeof txt, "%.1f FPS %d%%", fps_emu, (int)(fps_pct + 0.5));
                 len = (int)strlen(txt);
-                bg.x = win_w - len * 6 * px - 8;
-                bg.y = MENU_H + 4;
+                /* Top-right corner of the picture, whatever the window size. */
+                bg.x = dx + dw - len * 6 * px - 10;
+                bg.y = dy + 4;
+                if (bg.x < dx + 2) bg.x = dx + 2;
                 bg.w = len * 6 * px + 6;
                 bg.h = 7 * px + 4;
                 SDL_SetRenderDrawColor(ren, 0, 0, 0, 255);
@@ -972,12 +1153,15 @@ int main(int argc, char **argv) {
                 }
             }
             SDL_RenderPresent(ren);
+            if (max_pending && --max_pending == 0) SDL_MaximizeWindow(win);
             if (!g_set.vsync) {
                 /* Cap the loop near 4 ms without vsync, but sleep precisely. */
                 SDL_Delay(2);
             }
         }
+        remember_window(win);
         save_ini();
+        nv_save();
         if (audio) SDL_CloseAudioDevice(audio);
         for (i = 0; i < 3; i++)
             if (pad[i]) SDL_GameControllerClose(pad[i]);

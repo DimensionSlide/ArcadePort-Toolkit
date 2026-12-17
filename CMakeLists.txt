@@ -66,6 +66,7 @@ add_executable(test_leland tests/test_leland.c)
 target_link_libraries(test_leland PRIVATE arcadeport_leland)
 target_compile_options(test_leland PRIVATE -Wall -Wextra)
 
+option(ARCADEPORT_STATIC_SDL2 "Link SDL2 statically into arcadeport (mingw: needs libSDL2.a)" OFF)
 find_package(PkgConfig QUIET)
 if(PkgConfig_FOUND)
     pkg_check_modules(SDL2 IMPORTED_TARGET sdl2)
@@ -81,7 +82,14 @@ if(SDL2_FOUND)
     target_compile_options(arcadeport_window PRIVATE -Wall -Wextra)
 
     add_executable(arcadeport src/app/arcadeport.c)
-    target_link_libraries(arcadeport PRIVATE arcadeport_leland PkgConfig::SDL2)
+    if(ARCADEPORT_STATIC_SDL2)
+        # Fold SDL2 (and libgcc/winpthread) into the exe: no SDL2.dll to ship.
+        target_include_directories(arcadeport PRIVATE ${SDL2_STATIC_INCLUDE_DIRS})
+        target_compile_options(arcadeport PRIVATE ${SDL2_STATIC_CFLAGS_OTHER})
+        target_link_libraries(arcadeport PRIVATE arcadeport_leland ${SDL2_STATIC_LDFLAGS} -static -s)
+    else()
+        target_link_libraries(arcadeport PRIVATE arcadeport_leland PkgConfig::SDL2)
+    endif()
     target_compile_options(arcadeport PRIVATE -Wall -Wextra)
 endif()
 

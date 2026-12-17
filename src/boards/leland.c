@@ -928,6 +928,26 @@ void leland_load_eeprom(leland_t *b, const uint8_t *be, size_t n) {
     ee93_load_be(&b->eeprom, be, n);
 }
 
+size_t leland_nvram_size(void) { return 8 + 128 + BATTERY_BYTES; }
+
+void leland_nvram_save(const leland_t *b, uint8_t *out) {
+    int i;
+    memcpy(out, "APNV", 4);
+    out[4] = 1; out[5] = 0; out[6] = 0; out[7] = 0;
+    for (i = 0; i < 64; i++) {
+        out[8 + i * 2] = (uint8_t)(b->eeprom.mem[i] >> 8);
+        out[8 + i * 2 + 1] = (uint8_t)b->eeprom.mem[i];
+    }
+    memcpy(out + 8 + 128, b->battery, BATTERY_BYTES);
+}
+
+int leland_nvram_load(leland_t *b, const uint8_t *in, size_t n) {
+    if (n != leland_nvram_size() || memcmp(in, "APNV", 4) != 0 || in[4] != 1) return -1;
+    ee93_load_be(&b->eeprom, in + 8, 128);
+    memcpy(b->battery, in + 8 + 128, BATTERY_BYTES);
+    return 0;
+}
+
 void leland_log_clear(leland_t *b) {
     if (!b) return;
     b->log_len = 0;
@@ -986,9 +1006,10 @@ int leland_emit_master(const leland_t *b, FILE *out, size_t bytes) {
 int leland_write_gamebin(const leland_t *b, FILE *out) {
     static const char *names[] = {"master", "slave", "audiocpu", "bg_gfx", "bg_prom"};
     int i;
+    uint8_t ee[128];
     if (fwrite("APG1", 1, 4, out) != 4) return -1;
     put_u32(out, (uint32_t)b->profile.id);
-    put_u32(out, 5);
+    put_u32(out, 6);
     for (i = 0; i < 5; i++) {
         uint32_t cap = 0;
         uint8_t *src = region_ptr((leland_t *)b, names[i], &cap);
@@ -999,6 +1020,20 @@ int leland_write_gamebin(const leland_t *b, FILE *out) {
         put_u32(out, cap);
         if (fwrite(src, 1, cap, out) != cap) return -1;
     }
+    /* The EEPROM image the zip carried (or the built-in default), so a
+       standalone exe starts from the same settings as the zip did. */
+    {
+        char name[16];
+        memset(name, 0, sizeof name);
+        memcpy(name, "eeprom", 6);
+        for (i = 0; i < 64; i++) {
+            ee[i * 2] = (uint8_t)(b->eeprom.mem[i] >> 8);
+            ee[i * 2 + 1] = (uint8_t)b->eeprom.mem[i];
+        }
+        if (fwrite(name, 1, 16, out) != 16) return -1;
+        put_u32(out, sizeof ee);
+        if (fwrite(ee, 1, sizeof ee, out) != sizeof ee) return -1;
+    }
     return 0;
 }
 
@@ -1007,7 +1042,7 @@ int leland_read_gamebin(leland_t *b, FILE *in) {
     uint32_t id = 0, n = 0, i;
     if (fread(magic, 1, 4, in) != 4 || memcmp(magic, "APG1", 4) != 0) return -1;
     if (get_u32(in, &id) || get_u32(in, &n)) return -1;
-    if (id != (uint32_t)b->profile.id || n != 5) return -1;
+    if (id != (uint32_t)b->profile.id || (n != 5 && n != 6)) return -1;
     for (i = 0; i < n; i++) {
         char name[16];
         uint32_t size = 0, cap = 0;
@@ -1015,6 +1050,12 @@ int leland_read_gamebin(leland_t *b, FILE *in) {
         if (fread(name, 1, 16, in) != 16) return -1;
         name[15] = 0;
         if (get_u32(in, &size)) return -1;
+        if (strcmp(name, "eeprom") == 0) {
+            uint8_t ee[128];
+            if (size != sizeof ee || fread(ee, 1, size, in) != size) return -1;
+            ee93_load_be(&b->eeprom, ee, sizeof ee);
+            continue;
+        }
         dst = region_ptr(b, name, &cap);
         if (!dst || size != cap) return -1;
         if (fread(dst, 1, size, in) != size) return -1;

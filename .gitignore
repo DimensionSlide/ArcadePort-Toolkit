@@ -17,3 +17,5 @@ a.out
 *.obj
 *.user
 .DS_Store
+*.nv
+private-builds/

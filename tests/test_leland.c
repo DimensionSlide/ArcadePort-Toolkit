@@ -266,6 +266,29 @@ static void test_i186_external_int(void) {
     expect(cpu.ip == 0x0040 && cpu.cs == 0, "80186 INT0 vector 0x0c");
 }
 
+static void test_nvram_roundtrip(void) {
+    leland_t *a = leland_create(LELAND_OFFROAD);
+    leland_t *b = leland_create(LELAND_OFFROAD);
+    size_t n = leland_nvram_size();
+    uint8_t *buf = (uint8_t *)malloc(n), *buf2 = (uint8_t *)malloc(n);
+    uint8_t ee[128];
+    int i;
+    for (i = 0; i < 128; i++) ee[i] = (uint8_t)(i * 7 + 3);
+    leland_load_eeprom(a, ee, sizeof ee);
+    leland_nvram_save(a, buf);
+    expect(n == 8 + 128 + 0x4000 && memcmp(buf, "APNV", 4) == 0, "nvram block header and size");
+    expect(memcmp(buf + 8, ee, 128) == 0, "nvram block carries the eeprom image");
+    buf[8 + 128 + 5] = 0x5a;
+    expect(leland_nvram_load(b, buf, n) == 0, "nvram block loads");
+    leland_nvram_save(b, buf2);
+    expect(memcmp(buf, buf2, n) == 0, "nvram round trip");
+    expect(leland_nvram_load(b, buf, n - 1) == -1, "short nvram block rejected");
+    free(buf);
+    free(buf2);
+    leland_destroy(a);
+    leland_destroy(b);
+}
+
 int main(void) {
     test_palette_pixel();
     test_bank_and_rotate();
@@ -273,6 +296,7 @@ int main(void) {
     test_sound_latch();
     test_players_and_compare();
     test_gamebin_roundtrip();
+    test_nvram_roundtrip();
     test_eeprom_read();
     test_ay_tone();
     test_scanline_irqs();

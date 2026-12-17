@@ -92,6 +92,12 @@ typedef struct leland_cpu_state {
 void leland_read_cpu(const leland_t *board, leland_cpu_state *out);
 uint8_t leland_peek_main(const leland_t *board, uint16_t offset);
 void leland_load_eeprom(leland_t *board, const uint8_t *be, size_t n);
+/* Save data: the 93C46 EEPROM (settings, bookkeeping) and the battery-backed
+   RAM (high scores). leland_nvram_save fills leland_nvram_size() bytes;
+   leland_nvram_load returns -1 if the block is not one of ours. */
+size_t leland_nvram_size(void);
+void leland_nvram_save(const leland_t *board, uint8_t *out);
+int leland_nvram_load(leland_t *board, const uint8_t *in, size_t n);
 void leland_log_clear(leland_t *board);
 void leland_log(leland_t *board, const char *line);
 const char *leland_load_log(const leland_t *board);

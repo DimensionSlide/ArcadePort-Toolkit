@@ -28,17 +28,20 @@ programs, not part of the library.
 ## Super Off-Road shell
 
 ```sh
-./build/arcadeport
+./build/arcadeport [your.zip]
 ./build/arcadeport --demo
 ./build/arcadeport-pack offroad /path/to/your.zip packed/offroad ./build/arcadeport
 ```
 
-`arcadeport` is the SDL2 window: a menu bar for the zip, controls, video,
-audio and the service switch. Settings go to `arcadeport.ini` next to the
-exe. `arcadeport-pack` writes a private folder whose exe has the game image
-appended. That folder is gitignored when it is named `packed/`. It is not a
-bootable game yet. The steps for a Windows build and a MAME frame compare
-are in [docs/WINDOWS.md](docs/WINDOWS.md).
+`arcadeport` is the SDL2 window: a resizable, maximizable window with a menu
+bar for the game, controls, video (window size, integer scale, fullscreen,
+CRT, vsync, FPS display), audio and the service switch. Settings go to an
+ini named after the exe, next to it; EEPROM and high scores go to
+`<set>.nv` beside it. `arcadeport-pack` builds a standalone, portable copy from
+your own MAME zip: one exe with the game image embedded that boots straight
+into the game (Windows builds link SDL2 statically, so there is no DLL).
+That output is a private copy and is gitignored. Details, the Windows build
+and the packer are in [docs/WINDOWS.md](docs/WINDOWS.md).
 
 ## Compatibility analyzer
 

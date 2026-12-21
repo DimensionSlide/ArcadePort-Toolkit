@@ -28,7 +28,7 @@ static void print_ident(const char *zip, const ap_ident *id) {
     printf("zip:       %s\n", zip);
     if (id->game) {
         printf("game:      %s (%s)\n", id->game->title, id->game->set);
-        printf("board:     %s\n", AP_BOARD_FAMILY);
+        printf("board:     %s\n", ap_is_cps2(id->game->machine) ? "Capcom CPS-2" : AP_BOARD_FAMILY);
     }
     printf("rom check: %s\n", id->rom_check);
     printf("%s\n", id->message);
@@ -71,6 +71,15 @@ int main(int argc, char **argv) {
         if (npos != 1) { usage(); return 2; }
         ap_identify_file(pos[0], &id);
         print_ident(pos[0], &id);
+        {
+            const ap_game *v[16];
+            int nv = ap_variants_file(pos[0], v, 16), k;
+            if (nv > 1) {
+                printf("regions:  ");
+                for (k = 0; k < nv; k++) printf(" %s (%s)", v[k]->set, v[k]->title);
+                printf("\n  choose one by naming its set: arcadeport-pack <set> <zip> <outdir> <runtime>\n");
+            }
+        }
         return id.status == AP_ID_OK ? 0 : 1;
     }
     if (npos == 4) {

@@ -1,4 +1,12 @@
 #include "arcadeport/packcore.h"
+#include "arcadeport/boards/cps2.h"
+#include <zlib.h>
+
+#define NCPS2 6
+static const ap_game g_cps2_games[NCPS2];
+static int cps2_set_ok(int id, const uint8_t *zip, size_t zn);
+
+static int cps2_set_ok(int id, const uint8_t *zip, size_t zn);
 
 #include <stdarg.h>
 #include <stdlib.h>
@@ -23,21 +31,21 @@ static const ap_game g_games[] = {
 };
 #define NGAMES ((int)(sizeof g_games / sizeof g_games[0]))
 
-const ap_game *ap_games(int *count) {
-    if (count) *count = NGAMES;
-    return g_games;
-}
 
 const ap_game *ap_game_for(leland_machine machine) {
     int i;
     for (i = 0; i < NGAMES; i++)
         if (g_games[i].machine == machine) return &g_games[i];
+    for (i = 0; i < NCPS2; i++)
+        if ((int)g_cps2_games[i].machine == (int)machine) return &g_cps2_games[i];
     return NULL;
 }
 
 const ap_game *ap_game_by_set(const char *set) {
     int i;
     if (!set) return NULL;
+    for (i = 0; i < NCPS2; i++)
+        if (strcmp(g_cps2_games[i].set, set) == 0) return &g_cps2_games[i];
     for (i = 0; i < NGAMES; i++)
         if (strcmp(g_games[i].set, set) == 0) return &g_games[i];
     return NULL;
@@ -279,6 +287,30 @@ void ap_identify_mem(const uint8_t *zip, size_t size, const char *filename, ap_i
             best = i;
     }
     free(list);
+    if (complete_best < 0) {
+        /* CPS-2 sets (Aliens vs. Predator regions). Prefer the zip stem. */
+        const ap_game *pick = NULL;
+        int nv = 0;
+        for (i = 0; i < NCPS2; i++) {
+            if (!cps2_set_ok(16 + i, zip, size)) continue;
+            nv++;
+            if (!pick || strcmp(stem, g_cps2_games[i].set) == 0) pick = &g_cps2_games[i];
+        }
+        if (pick) {
+            out->status = AP_ID_OK;
+            out->game = pick;
+            for (i = 0; i < NCPS2; i++) {
+                if (&g_cps2_games[i] == pick || !cps2_set_ok(16 + i, zip, size)) continue;
+                if (out->also[0]) strncat(out->also, ", ", sizeof out->also - strlen(out->also) - 1);
+                strncat(out->also, g_cps2_games[i].set, sizeof out->also - strlen(out->also) - 1);
+            }
+            fmt(out->rom_check, sizeof out->rom_check, "OK - all CPS-2 ROMs and the decryption key present, CRCs match MAME");
+            fmt(out->message, sizeof out->message, "%s is ready to port (Capcom CPS-2).%s%s%s",
+                pick->title, out->also[0] ? "\nOther regions in this zip: " : "", out->also,
+                nv > 1 ? "\nPick the region/version to port." : "");
+            return;
+        }
+    }
     if (complete_best >= 0) {
         const ap_game *g = &g_games[complete_best];
         out->status = AP_ID_OK;
@@ -371,6 +403,69 @@ static int write_readme(const char *outdir, const ap_game *g, const char *file_n
     return 0;
 }
 
+static int pack_cps2(const ap_pack_opts *o, const ap_game *g, char *out_path, size_t out_n, char *msg, size_t msg_n) {
+    cps2_t *b;
+    uint8_t *zip;
+    size_t zn = 0;
+    char err[200], path[1100];
+    FILE *exe;
+    long at0, at1;
+    uint32_t size;
+    uint8_t tail[8];
+    zip = ap_read_file(o->zip_path, &zn);
+    if (!zip) { fmt(msg, msg_n, "Could not read %s.", o->zip_path); return -1; }
+    b = cps2_create((cps2_machine)(int)o->machine);
+    if (!b) { free(zip); fmt(msg, msg_n, "Out of memory."); return -1; }
+    if (cps2_load_zip_mem(b, zip, zn, err, sizeof err) != 0) {
+        free(zip); cps2_destroy(b);
+        fmt(msg, msg_n, "The zip could not be loaded: %s.", err);
+        return -1;
+    }
+    free(zip);
+    if (strstr(cps2_load_log(b), "MISMATCH") || strstr(cps2_load_log(b), "MISSING")) {
+        fmt(msg, msg_n, "ROM check failed (a ROM or the key is missing or differs from the MAME set); nothing was written.");
+        cps2_destroy(b);
+        return -1;
+    }
+    if (ap_mkdirs(o->outdir) != 0) {
+        fmt(msg, msg_n, "Could not create or write to the folder %s.", o->outdir);
+        cps2_destroy(b);
+        return -1;
+    }
+    fmt(path, sizeof path, "%s%c%s", o->outdir, AP_SEP, o->file_name);
+    exe = ap_fopen(path, "wb");
+    if (!exe) {
+        fmt(msg, msg_n, "Could not write %s (is it still running?).", path);
+        cps2_destroy(b);
+        return -1;
+    }
+    if (fwrite(o->runtime, 1, o->runtime_size, exe) != o->runtime_size) goto fail;
+    at0 = ftell(exe);
+    if (cps2_write_gamebin(b, exe) != 0) goto fail;
+    at1 = ftell(exe);
+    size = (uint32_t)(at1 - at0);
+    tail[0] = (uint8_t)size; tail[1] = (uint8_t)(size >> 8);
+    tail[2] = (uint8_t)(size >> 16); tail[3] = (uint8_t)(size >> 24);
+    memcpy(tail + 4, "APGX", 4);
+    if (fwrite(tail, 1, 8, exe) != 8) goto fail;
+    if (fclose(exe) != 0) { exe = NULL; goto fail; }
+#ifndef _WIN32
+    chmod(path, 0755);
+#endif
+    write_readme(o->outdir, g, o->file_name, o->needs_sdl_dll);
+    if (out_path) fmt(out_path, out_n, "%s", path);
+    fmt(msg, msg_n, "Built %s: %s (%lu bytes, game image %u bytes).",
+        g->title, path, (unsigned long)(o->runtime_size + size + 8), size);
+    cps2_destroy(b);
+    return 0;
+fail:
+    if (exe) fclose(exe);
+    remove(path);
+    fmt(msg, msg_n, "Writing %s failed (disk full or no permission?).", path);
+    cps2_destroy(b);
+    return -1;
+}
+
 int ap_pack(const ap_pack_opts *o, char *out_path, size_t out_n, char *msg, size_t msg_n) {
     const ap_game *g = ap_game_for(o->machine);
     leland_t *board;
@@ -382,6 +477,11 @@ int ap_pack(const ap_pack_opts *o, char *out_path, size_t out_n, char *msg, size
     uint32_t size;
     uint8_t tail[8];
     if (out_path && out_n) out_path[0] = 0;
+    if (g && ap_is_cps2(g->machine) && o->runtime && o->runtime_size && o->file_name && o->file_name[0] &&
+        !strchr(o->file_name, '/') && !strchr(o->file_name, '\\') && !ap_has_trailer(o->runtime, o->runtime_size)) {
+        if (out_path && out_n) out_path[0] = 0;
+        return pack_cps2(o, g, out_path, out_n, msg, msg_n);
+    }
     if (!g || !o->runtime || !o->runtime_size || !o->file_name || !o->file_name[0]) {
         fmt(msg, msg_n, "Nothing to build: missing game, runtime or file name.");
         return -1;
@@ -470,4 +570,156 @@ write_fail:
     fmt(msg, msg_n, "Writing %s failed (disk full or no permission?).", path);
     leland_destroy(board);
     return -1;
+}
+
+/* ---------------- CPS-2 (Aliens vs. Predator) and region choices ---------- */
+
+static const ap_game g_cps2_games[] = {
+    {(leland_machine)CPS2_AVSP, "avsp", "Alien vs. Predator (Europe)", "AvP_Europe"},
+    {(leland_machine)CPS2_AVSPU, "avspu", "Alien vs. Predator (USA)", "AvP_USA"},
+    {(leland_machine)CPS2_AVSPJ, "avspj", "Alien vs. Predator (Japan)", "AvP_Japan"},
+    {(leland_machine)CPS2_AVSPA, "avspa", "Alien vs. Predator (Asia)", "AvP_Asia"},
+    {(leland_machine)CPS2_AVSPH, "avsph", "Alien vs. Predator (Hispanic)", "AvP_Hispanic"},
+    {(leland_machine)CPS2_AVSPD, "avspd", "Alien vs. Predator (Phoenix bootleg)", "AvP_Phoenix"},
+};
+#define NCPS2 ((int)(sizeof g_cps2_games / sizeof g_cps2_games[0]))
+
+static const ap_game *all_games[NGAMES + NCPS2];
+
+int ap_is_cps2(leland_machine machine) { return cps2_is_machine((int)machine); }
+
+const ap_game *ap_games(int *count) {
+    int i;
+    for (i = 0; i < NGAMES; i++) all_games[i] = &g_games[i];
+    for (i = 0; i < NCPS2; i++) all_games[NGAMES + i] = &g_cps2_games[i];
+    if (count) *count = NGAMES + NCPS2;
+    return all_games[0];
+}
+
+/* True when set `id` loads from the zip with every ROM present and CRC ok. */
+static int cps2_set_ok(int id, const uint8_t *zip, size_t zn) {
+    cps2_t *b = cps2_create((cps2_machine)id);
+    char err[200];
+    int ok = 0;
+    if (!b) return 0;
+    if (cps2_load_zip_mem(b, zip, zn, err, sizeof err) == 0 && !strstr(cps2_load_log(b), "MISMATCH") &&
+        !strstr(cps2_load_log(b), "MISSING"))
+        ok = 1;
+    cps2_destroy(b);
+    return ok;
+}
+
+static int leland_set_ok(const ap_game *g, const uint8_t *zip, size_t zn) {
+    leland_t *b = leland_create(g->machine);
+    char err[200];
+    int ok = 0;
+    if (!b) return 0;
+    if (leland_load_zip_mem(b, zip, zn, err, sizeof err) == 0 && !strstr(leland_load_log(b), "MISMATCH"))
+        ok = 1;
+    leland_destroy(b);
+    return ok;
+}
+
+int ap_variants_mem(const uint8_t *zip, size_t zn, const ap_game **out, int max) {
+    int i, n = 0;
+    for (i = 0; i < NGAMES && n < max; i++)
+        if (leland_set_ok(&g_games[i], zip, zn)) out[n++] = &g_games[i];
+    for (i = 0; i < NCPS2 && n < max; i++)
+        if (cps2_set_ok(16 + i, zip, zn)) out[n++] = &g_cps2_games[i];
+    return n;
+}
+
+int ap_variants_file(const char *path, const ap_game **out, int max) {
+    size_t zn = 0;
+    uint8_t *zip = ap_read_file(path, &zn);
+    int n;
+    if (!zip) return 0;
+    n = ap_variants_mem(zip, zn, out, max);
+    free(zip);
+    return n;
+}
+
+void ap_set_from_filename(const char *filename, char *stem, size_t n) { stem_of(filename, stem, n); }
+
+/* ---------------- compact compatibility table ---------------------------- */
+
+struct ap_compat {
+    uint8_t *raw;
+    uint32_t count, pool_len;
+    const char *pool;
+    const uint8_t *recs;
+};
+#define AP_REC 34
+
+ap_compat *ap_compat_open(const uint8_t *zz, size_t n) {
+    ap_compat *c;
+    z_stream zs;
+    uLongf cap;
+    if (!zz || n < 8) return NULL;
+    c = (ap_compat *)calloc(1, sizeof *c);
+    if (!c) return NULL;
+    cap = 8u * 1024u * 1024u;
+    c->raw = (uint8_t *)malloc(cap);
+    memset(&zs, 0, sizeof zs);
+    if (!c->raw || inflateInit(&zs) != Z_OK) { ap_compat_close(c); return NULL; }
+    zs.next_in = (Bytef *)zz;
+    zs.avail_in = (uInt)n;
+    zs.next_out = c->raw;
+    zs.avail_out = (uInt)cap;
+    if (inflate(&zs, Z_FINISH) != Z_STREAM_END) { inflateEnd(&zs); ap_compat_close(c); return NULL; }
+    cap = zs.total_out;
+    inflateEnd(&zs);
+    if (cap < 12 || memcmp(c->raw, "APCT", 4) != 0) { ap_compat_close(c); return NULL; }
+    c->count = ru32(c->raw + 4);
+    c->pool_len = ru32(c->raw + 8);
+    if (12u + c->pool_len + (size_t)c->count * AP_REC > cap) { ap_compat_close(c); return NULL; }
+    c->pool = (const char *)c->raw + 12;
+    c->recs = c->raw + 12 + c->pool_len;
+    return c;
+}
+
+void ap_compat_close(ap_compat *c) {
+    if (!c) return;
+    free(c->raw);
+    free(c);
+}
+
+static const char *pool_at(const ap_compat *c, uint32_t off) {
+    return off < c->pool_len ? c->pool + off : "";
+}
+
+static long compat_find(const ap_compat *c, const char *name) {
+    long lo = 0, hi = (long)c->count - 1;
+    while (lo <= hi) {
+        long mid = (lo + hi) / 2;
+        int d = strcmp(pool_at(c, ru32(c->recs + mid * AP_REC)), name);
+        if (d == 0) return mid;
+        if (d < 0) lo = mid + 1; else hi = mid - 1;
+    }
+    return -1;
+}
+
+int ap_compat_lookup(const ap_compat *c, const char *set, int verdict[6], const char *reason[6],
+                     char *found_as, size_t found_n) {
+    long k;
+    int i;
+    const uint8_t *r;
+    unsigned v;
+    if (found_as && found_n) found_as[0] = 0;
+    if (!c || !set) return 0;
+    k = compat_find(c, set);
+    if (k < 0) return 0;
+    r = c->recs + k * AP_REC;
+    v = ru16(r + 8);
+    for (i = 0; i < 6; i++) {
+        verdict[i] = (int)((v >> (2 * i)) & 3);
+        reason[i] = pool_at(c, ru32(r + 10 + 4 * i));
+    }
+    if (found_as) fmt(found_as, found_n, "%s", pool_at(c, ru32(r)));
+    return 1;
+}
+
+const char *ap_compat_system(int i) {
+    static const char *names[6] = {"Windows", "PlayStation", "Sega Saturn", "Saturn + 4 MB", "Dreamcast", "Nintendo 64"};
+    return i >= 0 && i < 6 ? names[i] : "";
 }

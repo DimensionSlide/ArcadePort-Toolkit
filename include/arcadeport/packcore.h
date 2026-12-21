@@ -67,4 +67,24 @@ typedef struct ap_pack_opts {
    error. The zip must pass the CRC check. */
 int ap_pack(const ap_pack_opts *o, char *out_path, size_t out_n, char *msg, size_t msg_n);
 
+/* Region/version choices: every supported set whose ROMs are fully present
+   and CRC-clean in the zip (a merged avsp.zip lists its six regions).
+   Returns the count; out gets up to max pointers into the game table. */
+int ap_variants_file(const char *path_utf8, const ap_game **out, int max);
+int ap_is_cps2(leland_machine machine);
+
+/* Per-system compatibility table (tools/make_compat.py output, deflate). */
+typedef struct ap_compat ap_compat;
+ap_compat *ap_compat_open(const uint8_t *zz, size_t n);
+void ap_compat_close(ap_compat *c);
+/* Looks up set (following the clone parent if the set itself is absent).
+   verdict[6]: 0 yes, 1 maybe, 2 no, for Windows, PlayStation, Saturn,
+   Saturn + 4 MB, Dreamcast, N64. reason[6] point into the table.
+   Returns 1 if found. */
+int ap_compat_lookup(const ap_compat *c, const char *set, int verdict[6], const char *reason[6],
+                     char *found_as, size_t found_n);
+const char *ap_compat_system(int i);
+/* Set names a zip may stand for: its file stem. */
+void ap_set_from_filename(const char *filename, char *stem, size_t n);
+
 #endif

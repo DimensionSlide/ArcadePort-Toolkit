@@ -3,7 +3,8 @@
 Read this file first, then [HANDOFF.md](HANDOFF.md) (current state, open
 issues, next steps), then [docs/PROGRESS.md](docs/PROGRESS.md) (dated log,
 newest first). Everything below was checked against the repository at
-commit `ce33f47` (Phase 7) unless a later section says otherwise.
+commit `ce33f47` (Phase 7) unless a later section says otherwise. Since
+Phase 7b the Builder no longer embeds other files (see section 7).
 
 ## 1. What this project is
 
@@ -33,7 +34,9 @@ that works today is different and must be described honestly:
   GUI (common controls v6, Segoe UI, DPI aware, Unicode). Drop a zip or
   Browse, see the game / board / ROM check, pick a Region/Version from a
   dropdown, pick the output folder and file name, press Port, then Open
-  output folder or Play. Section "5. Compatibility by system" shows the
+  output folder or Play. Since Phase 7b it embeds nothing: Port reads
+  `arcadeport.exe` and the compatibility view reads `compat.zz`, both from
+  the Builder's own folder. Section "5. Compatibility by system" shows the
   analyzer's Yes/Maybe/No per target. CLI form:
   `ArcadePortBuilder.exe <zip> [--out <folder>] --port`.
 - Later targets (PlayStation, Saturn, Dreamcast, N64) are shown as
@@ -185,8 +188,14 @@ cd /workspace/arcadeport-toolkit
 export PKG_CONFIG_PATH=/workspace/porting-toolkit/win-sdl/SDL2-2.30.10/x86_64-w64-mingw32/lib/pkgconfig
 cmake -S . -B /tmp/bw -DCMAKE_TOOLCHAIN_FILE=cmake/mingw-w64.cmake \
       -DCMAKE_BUILD_TYPE=Release -DARCADEPORT_STATIC_SDL2=ON
-cmake --build /tmp/bw -j4
+cmake --build /tmp/bw -j4 --target arcadeport arcadeport-pack ArcadePortBuilder
 ```
+
+Build the named targets: a plain `cmake --build` (all) also builds the old
+phase 1 stub `arcadeport_window`, which fails on MinGW and on Linux when
+`PKG_CONFIG_PATH` points at the MinGW SDL2 (`-mwindows` / `-lmingw32`).
+Unset `PKG_CONFIG_PATH` before configuring a Linux build in the same shell.
+Phase 7b trees: `/tmp/bw7b` (Windows), `/tmp/bl7b` (Linux).
 
 Outputs: `/tmp/bw/arcadeport.exe`, `arcadeport-pack.exe`,
 `ArcadePortBuilder.exe`. If the SDL2 mingw folder is gone, download
@@ -251,3 +260,21 @@ Stage `ArcadePort/` with the ROM-free files only, zip it into
 `/workspace/porting-toolkit/releases/`, check with `unzip -l`, record
 SHA-256, and attach it to a GitHub Release with `gh release create` on
 `DimensionSlide/ArcadePort-Toolkit`. Never put a ported game exe in it.
+
+## 7. Phase 7b layout (current)
+
+- `src/gui/builder.rc.in`: only the manifest (`1 24`) and `VS_VERSION_INFO`
+  (0.7.1.0). The old `100 10 "@AP_RUNTIME_EXE@"` and `201 RCDATA compat.zz`
+  are gone.
+- `src/runtime/arcadeport.rc.in`: `VS_VERSION_INFO` for `arcadeport.exe`,
+  configured to `<build>/arcadeport.rc` and added to `arcadeport` on WIN32.
+  Standalone ports are copies of `arcadeport.exe` with the game appended,
+  so they carry the same VERSIONINFO.
+- `src/gui/builder_win32.c`: `runtime_bytes()` reads `<g_dir>arcadeport.exe`;
+  `open_compat()` reads `<g_dir>compat.zz` into `g_compat_file` (kept alive
+  because the table points into the inflated data). `g_dir` is the exe
+  folder with a trailing backslash.
+- CMake copies `src/gui/compat.zz` to the Windows build folder after
+  building `ArcadePortBuilder`; project version is 0.7.1.
+- Release layout: `ArcadePort/{ArcadePortBuilder.exe, arcadeport.exe,
+  compat.zz, README.txt}`. GitHub Release `v0.7.1-phase7b`.

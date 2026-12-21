@@ -3,6 +3,70 @@
 Newest first. Each entry is a date, what was done, what works, what does not
 work yet, and what is next.
 
+## 2026-12-20 — Phase 7b: antivirus-clean Builder, external runtime and compatibility table
+
+### Done
+
+- Cause of the Kaspersky `VHO:Trojan-PSW.Win64.Coins.gen` false positive on
+  the Phase 7 `ArcadePortBuilder.exe`: the Builder embedded the whole
+  `arcadeport.exe` (RT_RCDATA 100, 2,514,944 bytes) and the compressed
+  `compat.zz` (RT_RCDATA 201, 382,443 bytes), and had no VERSIONINFO.
+- `src/gui/builder.rc.in`: resources 100 and 201 removed; manifest kept.
+- `src/gui/builder_win32.c`: Port reads `arcadeport.exe` from the Builder's
+  own folder (`GetModuleFileNameW`); if it is missing the log says to keep
+  `arcadeport.exe` beside `ArcadePortBuilder.exe`. The compatibility view
+  reads `compat.zz` from the same folder; if it is missing the box shows a
+  note instead of failing.
+- VERSIONINFO 0.7.1.0 (CompanyName DimensionSlide, ProductName ArcadePort
+  Toolkit) added to `ArcadePortBuilder.exe` and, via the new
+  `src/runtime/arcadeport.rc.in`, to `arcadeport.exe`. CMake copies
+  `compat.zz` next to the exes in the Windows build folder.
+- Phase 7 entry moved above Phase 6 (newest first). `AGENTS.md` and
+  `HANDOFF.md` added for agent handoff.
+- ROM-free package `arcadeport-windows-phase7b.zip` published as GitHub
+  Release `v0.7.1-phase7b`.
+
+### What works
+
+- `ArcadePortBuilder.exe`: 3,765,760 -> 869,376 bytes. PE resources: only
+  RT_MANIFEST and RT_VERSION (no RT_RCDATA). `arcadeport.exe` has RT_VERSION.
+- ctest on Linux: 10/10.
+- Wine 10, clean folder with the three files: Builder starts, identifies
+  avsp.zip, compatibility view filled from `compat.zz`; `--port` builds
+  AvP_Europe.exe and SuperOffRoad.exe, both with the APGX trailer and both
+  booting headless with correct pictures. Without `arcadeport.exe` Port logs
+  the missing-runtime message; without `compat.zz` the note appears.
+
+### What does not work yet
+
+- Not yet confirmed on real Windows 10 with Kaspersky (unsigned MinGW exes
+  can still occasionally be flagged by heuristics).
+- CPS-2 AvP still awaits the owner's Windows 10 check.
+
+### Next
+
+- Owner test of the Phase 7b package on Windows 10.
+- See HANDOFF.md for the remaining CPS-2 follow-ups.
+
+## 2026-12-20 — Phase 7: Capcom CPS-2 (Alien vs. Predator), region picker, compatibility view
+
+- CPS-2 core (`src/boards/cps2.c`, `cps2crypt.c`, `qsound_hle.c`, Musashi 68000): all six merged
+  AvP regions (avsp, avspu, avspj, avspa, avsph, avspd) load with MAME CRC checks and the user's key.
+- Video checked against MAME 0.276 snapshots: palette page mask, pixel plane order and the
+  CPS-2 sprite/layer priority model now follow MAME; 109 of 120 attract/game snapshots match exactly,
+  the rest differ only in small blinking/animation details within a few frames.
+- QSound HLE stereo audio with the DSP tables from the user's own qsound.zip (dl-1425.bin);
+  channel levels and waveforms line up with MAME's 48 kHz capture.
+- `arcadeport.exe` runs CPS-2: embedded APGX standalone images or a dropped zip, 4:3 smooth resize,
+  stereo audio, FPS overlay, timing log, .ini/.nv, beat-'em-up keys.
+- `arcadeport-pack` and ArcadePort Builder list every supported region/version in a merged zip
+  (avsp: six regions; offroadt: Track-Pak / Track-Pak 2P). The Builder has a Region/Version dropdown.
+- Builder "Compatibility by system" view: Windows, PlayStation, Saturn, Saturn + 4 MB, Dreamcast,
+  Nintendo 64, Yes/Maybe/No with a short reason and whether one-click porting is implemented.
+  Backed by `src/gui/compat.zz` from `tools/make_compat.py` (analyzer output, no ROM data).
+- Fixed: standalone CPS-2 images stored already-unshuffled graphics and were unshuffled twice;
+  Windows tmpfile() is replaced by a temp file in the exe folder.
+
 ## 2026-12-16 — Phase 6: smooth 4:3 resize and the ArcadePort Builder GUI
 
 ### Done
@@ -604,22 +668,3 @@ work yet, and what is next.
 - Phase 2: bind the Off Road memory map, and add the 80186 translator (or a
   temporary interpreter behind the same bus) so a RAM trace can run from the
   owner's own zip.
-
-## 2026-12-20 - Phase 7: Capcom CPS-2 (Alien vs. Predator), region picker, compatibility view
-
-- CPS-2 core (`src/boards/cps2.c`, `cps2crypt.c`, `qsound_hle.c`, Musashi 68000): all six merged
-  AvP regions (avsp, avspu, avspj, avspa, avsph, avspd) load with MAME CRC checks and the user's key.
-- Video checked against MAME 0.276 snapshots: palette page mask, pixel plane order and the
-  CPS-2 sprite/layer priority model now follow MAME; 109 of 120 attract/game snapshots match exactly,
-  the rest differ only in small blinking/animation details within a few frames.
-- QSound HLE stereo audio with the DSP tables from the user's own qsound.zip (dl-1425.bin);
-  channel levels and waveforms line up with MAME's 48 kHz capture.
-- `arcadeport.exe` runs CPS-2: embedded APGX standalone images or a dropped zip, 4:3 smooth resize,
-  stereo audio, FPS overlay, timing log, .ini/.nv, beat-'em-up keys.
-- `arcadeport-pack` and ArcadePort Builder list every supported region/version in a merged zip
-  (avsp: six regions; offroadt: Track-Pak / Track-Pak 2P). The Builder has a Region/Version dropdown.
-- Builder "Compatibility by system" view: Windows, PlayStation, Saturn, Saturn + 4 MB, Dreamcast,
-  Nintendo 64, Yes/Maybe/No with a short reason and whether one-click porting is implemented.
-  Backed by `src/gui/compat.zz` from `tools/make_compat.py` (analyzer output, no ROM data).
-- Fixed: standalone CPS-2 images stored already-unshuffled graphics and were unshuffled twice;
-  Windows tmpfile() is replaced by a temp file in the exe folder.

@@ -1,7 +1,9 @@
 /* ArcadePort Builder: a small native Windows GUI around packcore.c.
    Drop your own MAME zip on the window (or Browse), check what it is, pick
    the target and press Port to get a standalone exe. The builder itself
-   contains no ROM data: only the clean runtime (resource 100) and code. */
+   contains no ROM data and embeds no other exe: Port reads the clean,
+   ROM-free arcadeport.exe that sits beside ArcadePortBuilder.exe, and the
+   compatibility view reads compat.zz from the same folder. */
 #ifndef UNICODE
 #define UNICODE
 #endif
@@ -32,7 +34,6 @@ enum {
     ID_REGION_L, ID_REGION, ID_G5, ID_COMPAT
 };
 
-#define RUNTIME_RES 100
 #define CLIENT_W 640
 #define CLIENT_H 884
 
@@ -109,12 +110,19 @@ static void update_buttons(void) {
 }
 
 
+static uint8_t *g_compat_file; /* compat.zz bytes, kept for the table's lifetime */
+static int g_compat_missing;
+
+/* Phase 7b: compat.zz is a plain file beside ArcadePortBuilder.exe. */
 static void open_compat(void) {
-    HRSRC r = FindResourceW(NULL, MAKEINTRESOURCEW(201), MAKEINTRESOURCEW(10));
-    if (r) {
-        HGLOBAL g = LoadResource(NULL, r);
-        if (g) g_compat = ap_compat_open((const uint8_t *)LockResource(g), SizeofResource(NULL, r));
-    }
+    wchar_t p[1200];
+    char u8[2400];
+    size_t n = 0;
+    swprintf(p, 1200, L"%lscompat.zz", g_dir);
+    to_utf8(p, u8, sizeof u8);
+    g_compat_file = ap_read_file(u8, &n);
+    if (g_compat_file) g_compat = ap_compat_open(g_compat_file, n);
+    if (!g_compat) g_compat_missing = 1;
 }
 
 static void show_compat(const char *zip_u8) {
@@ -125,7 +133,12 @@ static void show_compat(const char *zip_u8) {
     const ap_game *g = g_sel ? g_sel : (g_id.game ? g_id.game : NULL);
     size_t k;
     ap_set_from_filename(zip_u8, stem, sizeof stem);
-    if (!g_compat) { set_text_utf8(ID_COMPAT, "The compatibility table is not available in this build."); return; }
+    if (!g_compat) {
+        set_text_utf8(ID_COMPAT, g_compat_missing
+            ? "compat.zz was not found (or could not be read) beside ArcadePortBuilder.exe, so the compatibility table is not available. Keep compat.zz in the same folder as ArcadePortBuilder.exe."
+            : "The compatibility table is not available in this build.");
+        return;
+    }
     if (!ap_compat_lookup(g_compat, stem, verdict, reason, found, sizeof found) &&
         !(g && ap_compat_lookup(g_compat, g->set, verdict, reason, found, sizeof found))) {
         snprintf(text, sizeof text, "\"%s\" is not in the MAME list used for the compatibility table.", stem);
@@ -212,25 +225,15 @@ static void load_zip(const wchar_t *path) {
     update_buttons();
 }
 
+/* Phase 7b: the clean runtime is arcadeport.exe beside ArcadePortBuilder.exe
+   (nothing is embedded in the Builder any more). */
 static const uint8_t *runtime_bytes(size_t *n, uint8_t **owned) {
-    HRSRC r = FindResourceW(NULL, MAKEINTRESOURCEW(RUNTIME_RES), MAKEINTRESOURCEW(10) /* RT_RCDATA */);
-    *owned = NULL;
-    if (r) {
-        HGLOBAL g = LoadResource(NULL, r);
-        if (g) {
-            *n = SizeofResource(NULL, r);
-            return (const uint8_t *)LockResource(g);
-        }
-    }
-    {
-        /* Fallback: runtime\arcadeport.exe beside the builder. */
-        wchar_t p[1200];
-        char u8[2400];
-        swprintf(p, 1200, L"%lsruntime\\arcadeport.exe", g_dir);
-        to_utf8(p, u8, sizeof u8);
-        *owned = ap_read_file(u8, n);
-        return *owned;
-    }
+    wchar_t p[1200];
+    char u8[2400];
+    swprintf(p, 1200, L"%lsarcadeport.exe", g_dir);
+    to_utf8(p, u8, sizeof u8);
+    *owned = ap_read_file(u8, n);
+    return *owned;
 }
 
 static int file_exists(const wchar_t *p) {
@@ -275,7 +278,7 @@ static void do_port(void) {
     }
     rt = runtime_bytes(&rn, &owned);
     if (!rt || !rn) {
-        log_utf8("The clean runtime is missing from this builder (and runtime\\arcadeport.exe was not found).");
+        log_utf8("arcadeport.exe was not found beside ArcadePortBuilder.exe. Keep arcadeport.exe (the clean runtime) in the same folder as ArcadePortBuilder.exe, then press Port again.");
         return;
     }
     swprintf(dll_src, 1200, L"%lsSDL2.dll", g_dir);

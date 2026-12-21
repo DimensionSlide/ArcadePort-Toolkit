@@ -79,8 +79,12 @@ their output stays comparable with MAME.
 ## ArcadePort Builder (Windows GUI)
 
 `ArcadePortBuilder.exe` is built next to `arcadeport.exe` by the mingw build (target
-`ArcadePortBuilder`). It is one file: the clean, ROM-free runtime is embedded in
-it as resource 100, and it uses the same `packcore.c` as the command line packer.
+`ArcadePortBuilder`). Since Phase 7b it embeds nothing: Port reads the clean,
+ROM-free `arcadeport.exe`, and the compatibility view reads `compat.zz`, both
+from the folder that holds `ArcadePortBuilder.exe`, so keep the three files
+together. It uses the same `packcore.c` as the command line packer. Both exes
+carry Windows VERSIONINFO (CompanyName DimensionSlide, ProductName ArcadePort
+Toolkit).
 
 1. Drag your MAME zip onto the window (or Browse..., or drop the zip on the
    builder's icon in Explorer).

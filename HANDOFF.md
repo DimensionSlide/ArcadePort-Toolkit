@@ -1,6 +1,6 @@
 # HANDOFF.md — where ArcadePort stands and what to do next
 
-Baseline: **Phase 7, commit `ce33f47`** on `main` of the private repo
+Baseline: **Phase 7, commit `ce33f47`**; current state: **Phase 7b** (see the end) on `main` of the private repo
 `DimensionSlide/ArcadePort-Toolkit`. Read [AGENTS.md](AGENTS.md) first for
 rules, layout and build commands. This file is updated when the state
 changes; the section "Phase 7b status" at the end says whether the
@@ -145,6 +145,36 @@ cover in-game frames.
 6. Only after CPS-2 is confirmed: next board/game, or the first console
    target, as the owner decides.
 
-## Phase 7b status
+## Phase 7b status (done, 2026-12-20)
 
-Not started at the time this file was first written (Phase 7 baseline).
+The Kaspersky fix from 4.1 is **completed**:
+
+- `ArcadePortBuilder.exe` no longer embeds `arcadeport.exe` or `compat.zz`.
+  It reads both from its own folder; missing files produce clear messages
+  ("arcadeport.exe was not found beside ArcadePortBuilder.exe ..." and a
+  note in the compatibility box).
+- VERSIONINFO 0.7.1.0 (CompanyName `DimensionSlide`, ProductName
+  `ArcadePort Toolkit`) on both exes.
+- Size of `ArcadePortBuilder.exe`: 3,765,760 -> 869,376 bytes. PE resources
+  now: RT_MANIFEST + RT_VERSION only (Phase 7 had RT_RCDATA 100 =
+  2,514,944 bytes and RT_RCDATA 201 = 382,443 bytes). `arcadeport.exe`:
+  2,514,944 -> 2,515,968 bytes (RT_VERSION added).
+- Linux ctest 10/10. Wine 10 clean-folder test: Builder starts, loads
+  `compat.zz`, `--port` builds AvP_Europe.exe (avsp.zip) and
+  SuperOffRoad.exe (offroad.zip); both have the `APGX` trailer, start from
+  the embedded image and draw correct frames.
+- Package: `/workspace/porting-toolkit/releases/arcadeport-windows-phase7b.zip`
+  with `ArcadePort/ArcadePortBuilder.exe`, `ArcadePort/arcadeport.exe`,
+  `ArcadePort/compat.zz`, `ArcadePort/README.txt` (ROM-free), published as
+  GitHub Release `v0.7.1-phase7b`.
+- `docs/PROGRESS.md`: Phase 7 entry moved above Phase 6, Phase 7b entry at
+  the top (fixes 4.2). `docs/WINDOWS.md` Builder section updated.
+
+Still open after 7b:
+
+1. Owner test on Windows 10 with Kaspersky: Builder starts without an
+   alert; CPS-2 AvP regions play correctly.
+2. Extend the scripted CPS-2 run past character select (4.5).
+3. Analyzer 68000 "planned" / Maybe (4.3), after the owner's OK.
+4. Wine dropdown vs CLI check on real Windows (4.4).
+5. Version strings: Builder manifest still says 0.6.0.0.

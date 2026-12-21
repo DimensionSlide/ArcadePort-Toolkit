@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.16)
-project(ArcadePort VERSION 0.1.0 LANGUAGES C)
+project(ArcadePort VERSION 0.7.1 LANGUAGES C)
 
 set(CMAKE_C_STANDARD 99)
 set(CMAKE_C_STANDARD_REQUIRED ON)
@@ -113,18 +113,29 @@ add_executable(arcadeport_window src/backend/sdl2/main.c)
     target_compile_options(arcadeport PRIVATE -Wall -Wextra)
 
     if(WIN32)
-        # ArcadePort Builder: the drag-and-drop porting GUI. The clean
-        # runtime above is embedded as resource 100 (no ROM data).
+        # Windows VERSIONINFO (CompanyName DimensionSlide, version 0.7.1.0)
+        # on the runtime. Standalone ports are a copy of this exe with the
+        # game image appended, so they carry the same metadata.
         enable_language(RC)
-        set(AP_RUNTIME_EXE "${CMAKE_BINARY_DIR}/arcadeport.exe")
+        configure_file(src/runtime/arcadeport.rc.in "${CMAKE_BINARY_DIR}/arcadeport.rc" @ONLY)
+        target_sources(arcadeport PRIVATE "${CMAKE_BINARY_DIR}/arcadeport.rc")
+
+        # ArcadePort Builder: the drag-and-drop porting GUI. Since Phase 7b
+        # it embeds neither the runtime nor the compatibility table (an
+        # unsigned exe carrying another exe tripped antivirus heuristics).
+        # It reads arcadeport.exe and compat.zz from its own folder.
         set(AP_BUILDER_MANIFEST "${CMAKE_SOURCE_DIR}/src/gui/builder.manifest")
         configure_file(src/gui/builder.rc.in "${CMAKE_BINARY_DIR}/builder.rc" @ONLY)
         add_executable(ArcadePortBuilder WIN32 src/gui/builder_win32.c "${CMAKE_BINARY_DIR}/builder.rc")
         target_link_libraries(ArcadePortBuilder PRIVATE arcadeport_packcore comctl32 comdlg32 shell32 ole32 -municode -static -s)
         target_compile_options(ArcadePortBuilder PRIVATE -Wall -Wextra -municode)
-        add_dependencies(ArcadePortBuilder arcadeport)
         set_source_files_properties("${CMAKE_BINARY_DIR}/builder.rc" PROPERTIES
-            OBJECT_DEPENDS "${CMAKE_BINARY_DIR}/arcadeport.exe;${CMAKE_SOURCE_DIR}/src/gui/builder.manifest")
+            OBJECT_DEPENDS "${CMAKE_SOURCE_DIR}/src/gui/builder.manifest")
+        # Put compat.zz next to the two exes in the build folder.
+        add_custom_command(TARGET ArcadePortBuilder POST_BUILD
+            COMMAND ${CMAKE_COMMAND} -E copy_if_different
+                "${CMAKE_SOURCE_DIR}/src/gui/compat.zz" "$<TARGET_FILE_DIR:ArcadePortBuilder>/compat.zz"
+            COMMENT "Copying compat.zz beside ArcadePortBuilder.exe")
     endif()
 endif()
 

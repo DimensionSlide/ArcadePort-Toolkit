@@ -3,6 +3,43 @@
 Newest first. Each entry is a date, what was done, what works, what does not
 work yet, and what is next.
 
+## 2026-12-21 — Phase 7c: CPS-2 sprite order & mask fixes, Win32 menu bar, drag-and-drop avsp.zip
+
+### Done
+
+- CPS-2 video (`src/boards/cps2.c`): switched sprite draw order from reverse to
+  forward (`0 .. last`, matching MAME CPS-2 so later sprites overwrite earlier
+  ones; title screen `vs.` pixel diff against MAME dropped to 0), and replaced
+  the invalid `& (GFXRAM_WORDS - 1)` mask (`0x18000` is not a power of two) with
+  `% GFXRAM_WORDS`.
+- CPS-2 Win32 runtime (`src/app/cps2_run.c`): added the full Win32 top
+  configuration menu bar, `WM_SIZING` 4:3 resize lock, integer scaling / CRT
+  scanlines toggles, and controller setup to match Leland ported `.exe`s.
+- Drag-and-drop (`src/app/arcadeport.c`): added UTF-16 `CommandLineToArgvW`
+  handling for zips dropped onto `arcadeport.exe` and CPS-2 detection on
+  `SDL_DROPFILE` when dropping `avsp.zip` onto an open window.
+- Built clean MinGW-w64 `arcadeport.exe` and `ArcadePortBuilder.exe` with static
+  zlib (`objdump -p` verified: built-in Windows system DLLs only, zero
+  `zlib1.dll` / `SDL2.dll` / MinGW DLLs).
+
+### What works
+
+- All 10 Linux unit tests pass; Windows Phase 7c binaries built cleanly with
+  only built-in Windows DLL imports.
+- CPS-2 title screen `vs.` matches MAME with 0 differing pixels after forward
+  sprite order fix.
+
+### What does not work yet
+
+- Needs owner's retest on real Windows 10 for Stage 1 AvP gameplay (layering,
+  body parts, 30 Hz shadows), Win32 menu bar on ported AvP `.exe`, and
+  drag-and-drop `avsp.zip`.
+
+### Next
+
+- Verify Phase 7c on Windows 10; if any CPS-2 Stage 1 visual glitches remain,
+  capture the exact frame and compare against MAME.
+
 ## 2026-12-21 — Phase 7b fix: static zlib (no zlib1.dll)
 
 ### Done

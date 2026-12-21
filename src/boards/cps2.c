@@ -753,7 +753,7 @@ static void layer_line(cps2_t *b, int layer, int sy, int flip) {
             int otheroffs = b->cps_a[0x20 / 2];
             uint32_t other = cps_base_words(b, 0x08 / 2, 0x0800);
             int row = (py + scry) & 0x3ff;
-            scrx += b->gfxram[(other + (uint32_t)((row + otheroffs) & 0x3ff)) & (GFXRAM_WORDS - 1)];
+            scrx += b->gfxram[(other + (uint32_t)((row + otheroffs) & 0x3ff)) % GFXRAM_WORDS /* 0x18000 is not a power of two, so -1 is not a valid mask */];
         }
         wx = (px + scrx) & 0x3ff;
         wy = (py + scry) & 0x3ff;
@@ -762,8 +762,8 @@ static void layer_line(cps2_t *b, int layer, int sy, int flip) {
         if (layer == 0) idx = (ty & 0x1f) + ((tx & 0x3f) << 5) + ((ty & 0x20) << 6);
         else if (layer == 1) idx = (ty & 0x0f) + ((tx & 0x3f) << 4) + ((ty & 0x30) << 6);
         else idx = (ty & 0x07) + ((tx & 0x3f) << 3) + ((ty & 0x38) << 6);
-        code = b->gfxram[(mapbase + (uint32_t)idx * 2) & (GFXRAM_WORDS - 1)];
-        attr = b->gfxram[(mapbase + (uint32_t)idx * 2 + 1) & (GFXRAM_WORDS - 1)];
+        code = b->gfxram[(mapbase + (uint32_t)idx * 2) % GFXRAM_WORDS /* 0x18000 is not a power of two, so -1 is not a valid mask */];
+        attr = b->gfxram[(mapbase + (uint32_t)idx * 2 + 1) % GFXRAM_WORDS /* 0x18000 is not a power of two, so -1 is not a valid mask */];
         if (layer == 2) code &= 0x3fff;
         c = bank_map(layer == 0 ? 0 : (layer == 1 ? 1 : 3), code);
         if (c < 0) continue;
@@ -827,7 +827,7 @@ static void draw_sprite16(cps2_t *b, int code, int colour, int flipx, int flipy,
 
 static void sprites_line(cps2_t *b, int sy, int flip) {
     const uint16_t *base = b->objbuf;
-    int last = -4, offset = 0;
+    int last = -4, offset = 0, q;
     int xoffs = 64 - b->output[0x08 / 2];
     int yoffs = 16 - b->output[0x0a / 2];
     memset(b->spr_on, 0, sizeof b->spr_on);
@@ -837,12 +837,12 @@ static void sprites_line(cps2_t *b, int sy, int flip) {
     }
     if (offset >= OBJ_WORDS) last = OBJ_WORDS - 4;
     b->spr_pri[512] = (uint8_t)sy;
-    for (; last >= 0; last -= 4) {
-        int x = base[last + 0];
-        int y = base[last + 1];
+    for (q = 0; q <= last; q += 4) { /* forward order: later sprites overwrite earlier ones, like MAME */
+        int x = base[q + 0];
+        int y = base[q + 1];
         int priority = (x >> 13) & 0x07;
-        int code = base[last + 2] + ((y & 0x6000) << 3);
-        int colour = base[last + 3];
+        int code = base[q + 2] + ((y & 0x6000) << 3);
+        int colour = base[q + 3];
         int col = colour & 0x1f;
         if (colour & 0x80) {
             x += b->output[0x08 / 2];

@@ -22,6 +22,7 @@ extern int cps2_app_run(int argc, char **argv, const uint8_t *overlay, size_t ov
 #ifdef _WIN32
 #include <direct.h>
 #include <windows.h>
+#include <shellapi.h>
 #else
 #include <unistd.h>
 #endif
@@ -690,6 +691,40 @@ int main(int argc, char **argv) {
         else if (strcmp(argv[i], "--machine") == 0 && i + 1 < argc) machine_arg = argv[++i];
         else if (argv[i][0] != '-') zip = argv[i];
     }
+#ifdef _WIN32
+    /* Phase 7c: a zip dropped on arcadeport.exe arrives as argv[1]. Re-read the
+       command line as UTF-16 and convert to UTF-8 / ANSI so paths with
+       non-ASCII folder names (and several AvP regions in one merged zip)
+       open correctly whatever the active code page is. */
+    if (zip) {
+        int wargc = 0, k;
+        wchar_t **wargv = CommandLineToArgvW(GetCommandLineW(), &wargc);
+        static char u8zip[1200];
+        if (wargv) {
+            for (k = 1; k < wargc; k++) {
+                if (wargv[k][0] == L'-') {
+                    if (wcscmp(wargv[k], L"--frames") == 0 || wcscmp(wargv[k], L"--dump-frames") == 0 ||
+                        wcscmp(wargv[k], L"--script") == 0 || wcscmp(wargv[k], L"--dump-wav") == 0 ||
+                        wcscmp(wargv[k], L"--dump") == 0 || wcscmp(wargv[k], L"--machine") == 0) k++;
+                    continue;
+                }
+                if (WideCharToMultiByte(CP_UTF8, 0, wargv[k], -1, u8zip, sizeof u8zip, NULL, NULL) > 0) {
+                    FILE *zf = fopen(u8zip, "rb");
+                    if (zf) { fclose(zf); zip = u8zip; }
+                    else {
+                        static char azip[1200];
+                        if (WideCharToMultiByte(CP_ACP, 0, wargv[k], -1, azip, sizeof azip, NULL, NULL) > 0) {
+                            zf = fopen(azip, "rb");
+                            if (zf) { fclose(zf); zip = azip; }
+                        }
+                    }
+                }
+                break;
+            }
+            LocalFree(wargv);
+        }
+    }
+#endif
     if (demo) return run_demo(dump);
     exe_path();
     load_ini();
@@ -968,6 +1003,7 @@ int main(int argc, char **argv) {
                     SDL_free(ev.drop.file);
                 } else if (ev.type == SDL_DROPFILE && ev.drop.file) {
                     char err[160];
+                    int cps2_drop = 0;
                     nv_save();
                     if (leland_load_zip(g_board, ev.drop.file, err, sizeof err) == 0) {
                         g_have_game = 1;
@@ -977,6 +1013,29 @@ int main(int argc, char **argv) {
                         snprintf(g_status, sizeof g_status, "dropped %s", machine_name(leland_machine_id(g_board)));
                         note_load(g_status);
                     } else {
+                        cps2_t *probe = cps2_create(CPS2_AVSP);
+                        char perr[160];
+                        if (probe && cps2_load_zip(probe, ev.drop.file, perr, sizeof perr) == 0) cps2_drop = 1;
+                        if (probe) cps2_destroy(probe);
+                    }
+                    if (cps2_drop) {
+                        /* Phase 7c: a CPS-2 zip (e.g. merged avsp.zip) dropped on the window. */
+                        char *dargv[2];
+                        char dir[1100], base[300];
+                        int rc;
+                        dargv[0] = argv[0]; dargv[1] = ev.drop.file;
+                        snprintf(dir, sizeof dir, "%.*s", (int)g_dir_len, g_ini);
+                        snprintf(base, sizeof base, "%s", g_ini + g_dir_len);
+                        { char *dot = strrchr(base, '.'); if (dot) *dot = 0; }
+                        nv_save();
+                        leland_destroy(g_board);
+                        SDL_DestroyTexture(tex); SDL_DestroyRenderer(ren); SDL_DestroyWindow(win);
+                        SDL_Quit();
+                        rc = cps2_app_run(2, dargv, NULL, 0, 0, ev.drop.file, NULL, 0, NULL, NULL, NULL, dir, base);
+                        SDL_free(ev.drop.file);
+                        return rc;
+                    } else {
+
                         snprintf(g_status, sizeof g_status, "%s", err);
                         note_load(g_status);
                     }

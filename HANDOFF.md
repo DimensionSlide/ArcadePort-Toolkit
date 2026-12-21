@@ -189,3 +189,11 @@ only Windows system DLLs (checked with `x86_64-w64-mingw32-objdump -p`;
 see the DLL check rule in AGENTS.md). Wine smoke test with `WINEPATH=""`
 passed. The zip on Release `v0.7.1-phase7b` was replaced with the fixed
 build. Next: owner retest on Windows 10.
+
+## Phase 7c status (2026-12-21)
+
+- **CPS-2 video (`src/boards/cps2.c`):** Fixed forward sprite draw order (`0 .. last`, 0-pixel diff vs MAME on AvP title screen `vs.`) and fixed non-power-of-two `GFXRAM_WORDS` (`0x18000`) masking with `% GFXRAM_WORDS`. Note: intro horizontal banding seen in screenshots came from CRT scanlines on non-integer scaling, which can now be toggled in the restored Win32 menu bar; AvP ground shadows on real CPS-2 hardware are 30 Hz flickered dark ovals.
+- **Win32 config menu bar (`src/app/cps2_run.c`):** Ported CPS-2 `.exe`s now have the full Win32 top configuration menu bar (`WM_SIZING` 4:3 lock, integer scale, CRT scanlines, controller setup).
+- **Drag-and-drop (`src/app/arcadeport.c`):** Fixed `CommandLineToArgvW` UTF-16 path handling and `SDL_DROPFILE` CPS-2 probing so dragging `avsp.zip` onto `arcadeport.exe` or its window launches cleanly.
+- **Release:** `arcadeport-windows-phase7c.zip` published on GitHub Release `v0.7.2-phase7c` (ROM-free, static zlib, zero non-Windows DLL imports verified via `objdump -p`).
+- **Next:** Owner Windows 10 retest of AvP Stage 1 graphics, menu bar, and drag-and-drop `avsp.zip`.

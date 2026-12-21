@@ -53,6 +53,7 @@ void ee93_pins(ee93_t *e, int cs, int clk, int di) {
     e->di = di ? 1 : 0;
     e->clk = clk ? 1 : 0;
     if (!rise) return;
+    if (e->state == EE_IDLE && !e->di) return; /* leading zeros before the start bit are ignored */
     if (e->state == EE_IDLE || e->state == EE_CMD) {
         e->state = EE_CMD;
         e->shift = (uint16_t)((e->shift << 1) | (uint16_t)e->di);

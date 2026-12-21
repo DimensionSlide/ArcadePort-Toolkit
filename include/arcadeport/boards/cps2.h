@@ -1,0 +1,83 @@
+#ifndef ARCADEPORT_BOARDS_CPS2_H
+#define ARCADEPORT_BOARDS_CPS2_H
+
+#include <stddef.h>
+#include <stdint.h>
+#include <stdio.h>
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+/* Capcom CPS-2 (68000 + Z80/QSound). Hardware behaviour follows the
+   BSD-3-Clause MAME CPS-2 driver as a reference; see third_party/. */
+
+enum {
+    CPS2_W = 384,
+    CPS2_H = 224,
+    CPS2_PLAYERS = 3
+};
+#define CPS2_FPS 59.637405
+
+typedef enum cps2_machine {
+    CPS2_AVSP = 16,   /* Europe */
+    CPS2_AVSPU = 17,  /* USA */
+    CPS2_AVSPJ = 18,  /* Japan */
+    CPS2_AVSPA = 19,  /* Asia */
+    CPS2_AVSPH = 20,  /* Hispanic */
+    CPS2_AVSPD = 21   /* Europe Phoenix Edition (bootleg, dead board) */
+} cps2_machine;
+
+int cps2_is_machine(int id);
+
+typedef struct cps2 cps2_t;
+
+/* Held inputs, 1 = pressed. [0..2] = players 1..3. */
+typedef struct cps2_controls {
+    int up[3], down[3], left[3], right[3];
+    int b1[3], b2[3], b3[3];
+    int start[3], coin[3];
+    int service;
+} cps2_controls;
+
+cps2_t *cps2_create(cps2_machine m);
+void cps2_destroy(cps2_t *b);
+void cps2_reset(cps2_t *b);
+cps2_machine cps2_machine_id(const cps2_t *b);
+const char *cps2_set_name(cps2_machine m);
+const char *cps2_title(cps2_machine m);
+
+/* Load one region/variant from a MAME zip in memory (merged zips keep
+   clones in subfolders). Checks sizes and CRCs. 0 on success. */
+int cps2_load_zip_mem(cps2_t *b, const uint8_t *zip, size_t zip_size, char *err, size_t errlen);
+int cps2_load_zip(cps2_t *b, const char *path, char *err, size_t errlen);
+/* Optional QSound DSP table ROM (dl-1425.bin, 8 KiB used), from the user's
+   own qsound.zip. Without it the HLE uses built-in approximate tables. */
+int cps2_load_qsound_zip_mem(cps2_t *b, const uint8_t *zip, size_t n);
+
+/* Standalone game image (APG1, machine id, regions + key). */
+int cps2_write_gamebin(const cps2_t *b, FILE *out);
+int cps2_read_gamebin(cps2_t *b, FILE *in);
+
+const char *cps2_load_log(const cps2_t *b);
+
+void cps2_set_controls(cps2_t *b, const cps2_controls *c);
+/* Run one frame; draws 384x224 ARGB and queues stereo audio. */
+void cps2_frame(cps2_t *b);
+const uint32_t *cps2_pixels(const cps2_t *b);
+
+/* Stereo 44.1 kHz samples from the last frame(s): interleaved L,R. */
+int cps2_audio_avail(const cps2_t *b);  /* stereo frames queued */
+int cps2_audio_take(cps2_t *b, int16_t *lr, int frames);
+
+/* 93C46 EEPROM (128 bytes). */
+size_t cps2_nvram_size(void);
+void cps2_nvram_save(const cps2_t *b, uint8_t *out);
+int cps2_nvram_load(cps2_t *b, const uint8_t *in, size_t n);
+
+uint32_t cps2_pc(const cps2_t *b);
+
+#ifdef __cplusplus
+}
+#endif
+#endif

@@ -178,3 +178,14 @@ Still open after 7b:
 3. Analyzer 68000 "planned" / Maybe (4.3), after the owner's OK.
 4. Wine dropdown vs CLI check on real Windows (4.4).
 5. Version strings: Builder manifest still says 0.6.0.0.
+
+## Phase 7b follow-up: static zlib (2026-12-21)
+
+The owner confirmed on Windows 10 that Kaspersky no longer flags
+`ArcadePortBuilder.exe`. But `arcadeport.exe` failed with "zlib1.dll was not
+found": the MinGW build linked zlib through `libz.dll.a`. Fixed in
+`CMakeLists.txt` (`ZLIB_USE_STATIC_LIBS ON` for MinGW). Both exes now import
+only Windows system DLLs (checked with `x86_64-w64-mingw32-objdump -p`;
+see the DLL check rule in AGENTS.md). Wine smoke test with `WINEPATH=""`
+passed. The zip on Release `v0.7.1-phase7b` was replaced with the fixed
+build. Next: owner retest on Windows 10.

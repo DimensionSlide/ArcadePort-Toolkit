@@ -198,7 +198,33 @@ Unset `PKG_CONFIG_PATH` before configuring a Linux build in the same shell.
 Phase 7b trees: `/tmp/bw7b` (Windows), `/tmp/bl7b` (Linux).
 
 Outputs: `/tmp/bw/arcadeport.exe`, `arcadeport-pack.exe`,
-`ArcadePortBuilder.exe`. If the SDL2 mingw folder is gone, download
+`ArcadePortBuilder.exe`.
+
+**DLL check (required before packaging any Windows release).** Since
+2026-12-21 the MinGW build sets `ZLIB_USE_STATIC_LIBS ON`, so zlib comes
+from `libz.a`. Before that, `find_package(ZLIB)` picked `libz.dll.a` and
+both exes imported `zlib1.dll`, which Windows does not ship (the owner saw
+"zlib1.dll was not found"). Check every shipped exe:
+
+```sh
+for f in ArcadePortBuilder.exe arcadeport.exe; do
+  echo "== $f"; x86_64-w64-mingw32-objdump -p "$f" | grep 'DLL Name:'
+done
+```
+
+Only built-in Windows system DLLs may appear (KERNEL32, USER32, GDI32,
+ADVAPI32, SHELL32, ole32, OLEAUT32, COMCTL32, comdlg32, IMM32, WINMM,
+VERSION, SETUPAPI, msvcrt). Any `zlib1.dll`, `SDL2.dll`, `libgcc_s_*.dll`,
+`libwinpthread-1.dll` or `libstdc++-6.dll` means the build is wrong: do not
+release it. Existing build trees configured before the fix keep
+`libz.dll.a` in their cache; reconfigure in a fresh directory or pass
+`-DZLIB_LIBRARY=/usr/x86_64-w64-mingw32/lib/libz.a`.
+
+Phase 7b (zlib fix) Windows tree: `/tmp/bw7c`.
+Also smoke-test in Wine with `WINEPATH=""` so no MinGW DLL folder is on the
+search path. Note: Wine loads its own builtin `zlib1.dll` internally even
+for programs that do not import it, so trust the `objdump` list, not
+Wine's `+loaddll` trace. If the SDL2 mingw folder is gone, download
 `SDL2-devel-2.30.x-mingw` (zlib.org/libsdl.org release) and point
 `PKG_CONFIG_PATH` at its `x86_64-w64-mingw32/lib/pkgconfig`.
 

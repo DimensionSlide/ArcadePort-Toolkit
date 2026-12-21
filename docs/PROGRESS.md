@@ -3,6 +3,38 @@
 Newest first. Each entry is a date, what was done, what works, what does not
 work yet, and what is next.
 
+## 2026-12-21 — Phase 7b fix: static zlib (no zlib1.dll)
+
+### Done
+
+- Owner test of `arcadeport-windows-phase7b.zip` on Windows 10: Kaspersky no
+  longer flagged `ArcadePortBuilder.exe`, but `arcadeport.exe` stopped with
+  "The code execution cannot proceed because zlib1.dll was not found."
+- Cause: `find_package(ZLIB)` chose the MinGW import library `libz.dll.a`,
+  so `arcadeport.exe` and `ArcadePortBuilder.exe` both imported `zlib1.dll`.
+- Fix: `CMakeLists.txt` sets `ZLIB_USE_STATIC_LIBS ON` for MinGW, linking
+  `libz.a` into both exes.
+
+### What works
+
+- `objdump -p`: `arcadeport.exe` imports ADVAPI32, GDI32, IMM32, KERNEL32,
+  msvcrt, ole32, OLEAUT32, SETUPAPI, SHELL32, USER32, VERSION, WINMM.
+  `ArcadePortBuilder.exe` imports COMCTL32, comdlg32, GDI32, KERNEL32,
+  msvcrt, ole32, SHELL32, USER32. No zlib1/SDL2/libgcc/winpthread/libstdc++.
+- Linux ctest 10/10.
+- Wine with `WINEPATH=""`: Builder starts and identifies avsp.zip, ports it;
+  `arcadeport.exe` opens its window; the ported AvP_Europe.exe runs 300
+  frames from its embedded image.
+- Release `v0.7.1-phase7b` zip replaced with the fixed build.
+
+### What does not work yet
+
+- The fixed zip still needs the owner's check on Windows 10.
+
+### Next
+
+- Owner retest of the updated Phase 7b package on Windows 10.
+
 ## 2026-12-20 — Phase 7b: antivirus-clean Builder, external runtime and compatibility table
 
 ### Done

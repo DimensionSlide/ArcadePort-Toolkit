@@ -49,6 +49,11 @@ target_compile_options(test_i186 PRIVATE -Wall -Wextra)
 add_executable(test_i186_emit tests/test_i186_emit.c)
 target_link_libraries(test_i186_emit PRIVATE arcadeport_i186)
 
+# Windows (MinGW): link the static zlib (libz.a). Otherwise find_package picks
+# libz.dll.a and the exes need zlib1.dll, which Windows does not ship.
+if(MINGW)
+    set(ZLIB_USE_STATIC_LIBS ON)
+endif()
 find_package(ZLIB REQUIRED)
 
 add_library(arcadeport_leland

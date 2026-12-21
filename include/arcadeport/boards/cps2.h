@@ -15,7 +15,7 @@ extern "C" {
 enum {
     CPS2_W = 384,
     CPS2_H = 224,
-    CPS2_PLAYERS = 3
+    CPS2_PLAYERS = 4
 };
 #define CPS2_FPS 59.637405
 
@@ -25,18 +25,24 @@ typedef enum cps2_machine {
     CPS2_AVSPJ = 18,  /* Japan */
     CPS2_AVSPA = 19,  /* Asia */
     CPS2_AVSPH = 20,  /* Hispanic */
-    CPS2_AVSPD = 21   /* Europe Phoenix Edition (bootleg, dead board) */
+    CPS2_AVSPD = 21,  /* Europe Phoenix Edition (bootleg, dead board) */
+    /* Phase 8: Dungeons & Dragons, 4 players / 4 buttons.
+       ddsom sets 22..35, ddtod sets 36..48 (order of the set table). */
+    CPS2_DDSOM = 22,
+    CPS2_DDTOD = 36,
+    CPS2_LAST = 48
 } cps2_machine;
 
 int cps2_is_machine(int id);
 
 typedef struct cps2 cps2_t;
 
-/* Held inputs, 1 = pressed. [0..2] = players 1..3. */
+/* Held inputs, 1 = pressed. [0..3] = players 1..4 (P4 and b4 only used by
+   4-player / 4-button games such as ddtod and ddsom). */
 typedef struct cps2_controls {
-    int up[3], down[3], left[3], right[3];
-    int b1[3], b2[3], b3[3];
-    int start[3], coin[3];
+    int up[4], down[4], left[4], right[4];
+    int b1[4], b2[4], b3[4], b4[4];
+    int start[4], coin[4];
     int service;
 } cps2_controls;
 
@@ -76,6 +82,9 @@ void cps2_nvram_save(const cps2_t *b, uint8_t *out);
 int cps2_nvram_load(cps2_t *b, const uint8_t *in, size_t n);
 
 uint32_t cps2_pc(const cps2_t *b);
+uint16_t cps2_ram16(const cps2_t *b, uint32_t addr);
+/* 1 for ddtod / ddsom sets (4 players, 4 buttons, spell-pause patch applies). */
+int cps2_is_dd(cps2_machine m);
 
 #ifdef __cplusplus
 }

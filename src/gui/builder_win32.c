@@ -47,7 +47,7 @@ static int g_have_id;
 static wchar_t g_zip[1024];
 static wchar_t g_last_exe[1200];
 static wchar_t g_dir[1024];
-static const ap_game *g_var[16];
+static const ap_game *g_var[40];
 static int g_nvar;
 static const ap_game *g_sel;
 static ap_compat *g_compat; /* folder of this exe, with trailing backslash */
@@ -176,7 +176,7 @@ static void fill_regions(const char *zip_u8) {
     g_nvar = 0;
     g_sel = g_id.game;
     SendMessageW(cb, CB_RESETCONTENT, 0, 0);
-    if (g_id.status == AP_ID_OK) g_nvar = ap_variants_file(zip_u8, g_var, 16);
+    if (g_id.status == AP_ID_OK) g_nvar = ap_variants_file(zip_u8, g_var, 40);
     for (i = 0; i < g_nvar; i++) {
         wchar_t w[300];
         swprintf(w, 300, L"%hs  (%hs)", g_var[i]->title, g_var[i]->set);

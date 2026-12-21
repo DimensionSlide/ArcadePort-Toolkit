@@ -2,7 +2,7 @@
 #include "arcadeport/boards/cps2.h"
 #include <zlib.h>
 
-#define NCPS2 6
+#define NCPS2 33
 static const ap_game g_cps2_games[NCPS2];
 static int cps2_set_ok(int id, const uint8_t *zip, size_t zn);
 
@@ -581,8 +581,35 @@ static const ap_game g_cps2_games[] = {
     {(leland_machine)CPS2_AVSPA, "avspa", "Alien vs. Predator (Asia)", "AvP_Asia"},
     {(leland_machine)CPS2_AVSPH, "avsph", "Alien vs. Predator (Hispanic)", "AvP_Hispanic"},
     {(leland_machine)CPS2_AVSPD, "avspd", "Alien vs. Predator (Phoenix bootleg)", "AvP_Phoenix"},
+    {(leland_machine)22, "ddsom", "Dungeons & Dragons: Shadow over Mystara (Europe 960619)", "DnD_ShadowoverMystara_Europe960619"},
+    {(leland_machine)23, "ddsoma", "Dungeons & Dragons: Shadow over Mystara (Asia 960619)", "DnD_ShadowoverMystara_Asia960619"},
+    {(leland_machine)24, "ddsomar1", "Dungeons & Dragons: Shadow over Mystara (Asia 960208)", "DnD_ShadowoverMystara_Asia960208"},
+    {(leland_machine)25, "ddsomb", "Dungeons & Dragons: Shadow over Mystara (Brazil 960223)", "DnD_ShadowoverMystara_Brazil960223"},
+    {(leland_machine)26, "ddsomh", "Dungeons & Dragons: Shadow over Mystara (Hispanic 960223)", "DnD_ShadowoverMystara_Hispanic960223"},
+    {(leland_machine)27, "ddsomj", "Dungeons & Dragons: Shadow over Mystara (Japan 960619)", "DnD_ShadowoverMystara_Japan960619"},
+    {(leland_machine)28, "ddsomjr1", "Dungeons & Dragons: Shadow over Mystara (Japan 960223)", "DnD_ShadowoverMystara_Japan960223"},
+    {(leland_machine)29, "ddsomjr2", "Dungeons & Dragons: Shadow over Mystara (Japan 960206)", "DnD_ShadowoverMystara_Japan960206"},
+    {(leland_machine)30, "ddsomr1", "Dungeons & Dragons: Shadow over Mystara (Europe 960223)", "DnD_ShadowoverMystara_Europe960223"},
+    {(leland_machine)31, "ddsomr2", "Dungeons & Dragons: Shadow over Mystara (Europe 960209)", "DnD_ShadowoverMystara_Europe960209"},
+    {(leland_machine)32, "ddsomr3", "Dungeons & Dragons: Shadow over Mystara (Europe 960208)", "DnD_ShadowoverMystara_Europe960208"},
+    {(leland_machine)33, "ddsomu", "Dungeons & Dragons: Shadow over Mystara (USA 960619)", "DnD_ShadowoverMystara_USA960619"},
+    {(leland_machine)34, "ddsomud", "Dungeons & Dragons: Shadow over Mystara (USA 960619 Phoenix Edition) (bootleg)", "DnD_ShadowoverMystara_USA960619PhoenixEdition_bootleg"},
+    {(leland_machine)35, "ddsomur1", "Dungeons & Dragons: Shadow over Mystara (USA 960209)", "DnD_ShadowoverMystara_USA960209"},
+    {(leland_machine)36, "ddtod", "Dungeons & Dragons: Tower of Doom (Europe 940412)", "DnD_TowerofDoom_Europe940412"},
+    {(leland_machine)37, "ddtoda", "Dungeons & Dragons: Tower of Doom (Asia 940412)", "DnD_TowerofDoom_Asia940412"},
+    {(leland_machine)38, "ddtodar1", "Dungeons & Dragons: Tower of Doom (Asia 940113)", "DnD_TowerofDoom_Asia940113"},
+    {(leland_machine)39, "ddtodd", "Dungeons & Dragons: Tower of Doom (Europe 940412 Phoenix Edition) (bootleg)", "DnD_TowerofDoom_Europe940412PhoenixEdition_bootleg"},
+    {(leland_machine)40, "ddtodh", "Dungeons & Dragons: Tower of Doom (Hispanic 940412)", "DnD_TowerofDoom_Hispanic940412"},
+    {(leland_machine)41, "ddtodhr1", "Dungeons & Dragons: Tower of Doom (Hispanic 940125)", "DnD_TowerofDoom_Hispanic940125"},
+    {(leland_machine)42, "ddtodhr2", "Dungeons & Dragons: Tower of Doom (Hispanic 940113)", "DnD_TowerofDoom_Hispanic940113"},
+    {(leland_machine)43, "ddtodj", "Dungeons & Dragons: Tower of Doom (Japan 940412)", "DnD_TowerofDoom_Japan940412"},
+    {(leland_machine)44, "ddtodjr1", "Dungeons & Dragons: Tower of Doom (Japan 940125)", "DnD_TowerofDoom_Japan940125"},
+    {(leland_machine)45, "ddtodjr2", "Dungeons & Dragons: Tower of Doom (Japan 940113)", "DnD_TowerofDoom_Japan940113"},
+    {(leland_machine)46, "ddtodr1", "Dungeons & Dragons: Tower of Doom (Europe 940113)", "DnD_TowerofDoom_Europe940113"},
+    {(leland_machine)47, "ddtodu", "Dungeons & Dragons: Tower of Doom (USA 940125)", "DnD_TowerofDoom_USA940125"},
+    {(leland_machine)48, "ddtodur1", "Dungeons & Dragons: Tower of Doom (USA 940113)", "DnD_TowerofDoom_USA940113"},
 };
-#define NCPS2 ((int)(sizeof g_cps2_games / sizeof g_cps2_games[0]))
+/* NCPS2 is defined at the top of this file. */
 
 static const ap_game *all_games[NGAMES + NCPS2];
 

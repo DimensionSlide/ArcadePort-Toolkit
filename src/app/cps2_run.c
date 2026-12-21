@@ -27,7 +27,7 @@ int cps2_app_run(int argc, char **argv, const uint8_t *overlay, size_t overlay_s
 int cps2_app_is_set(const char *name) {
     int i;
     if (!name) return 0;
-    for (i = 16; i <= 21; i++)
+    for (i = 16; i <= CPS2_LAST; i++)
         if (strcmp(name, cps2_set_name((cps2_machine)i)) == 0) return i;
     return 0;
 }
@@ -37,15 +37,33 @@ static int set_from_name(const char *name) { return cps2_app_is_set(name); }
 /* Try every regional set; prefer the one named by the zip stem, else USA-less
    default: the first that loads cleanly (Europe), unless prefer is set. */
 static cps2_t *load_zip_any(const char *zip, int prefer, char *err, size_t errlen) {
-    int order[6] = {16, 17, 18, 19, 20, 21};
-    int i;
+    int order[CPS2_LAST - 16 + 1];
+    int i, nord = 0;
+    char stem[64] = "";
+    /* Prefer the set named by the zip file (ddtod.zip -> ddtod), so a merged
+       zip boots its parent set rather than whichever clone loads first. */
+    if (zip) {
+        const char *b1 = strrchr(zip, '/'), *b2 = strrchr(zip, '\\'), *bn = zip;
+        size_t k;
+        if (b1 && b1 + 1 > bn) bn = b1 + 1;
+        if (b2 && b2 + 1 > bn) bn = b2 + 1;
+        for (k = 0; bn[k] && bn[k] != '.' && k + 1 < sizeof stem; k++) {
+            char ch = bn[k];
+            stem[k] = (ch >= 'A' && ch <= 'Z') ? (char)(ch + 32) : ch;
+        }
+        stem[k] = 0;
+    }
+    for (i = 16; i <= CPS2_LAST; i++)
+        if (stem[0] && strcmp(stem, cps2_set_name((cps2_machine)i)) == 0) order[nord++] = i;
+    for (i = 16; i <= CPS2_LAST; i++)
+        if (!(nord && order[0] == i)) order[nord++] = i;
     if (prefer) {
         cps2_t *b = cps2_create((cps2_machine)prefer);
         if (b && cps2_load_zip(b, zip, err, errlen) == 0) return b;
         if (b) cps2_destroy(b);
         return NULL;
     }
-    for (i = 0; i < 6; i++) {
+    for (i = 0; i < nord; i++) {
         cps2_t *b = cps2_create((cps2_machine)order[i]);
         if (!b) continue;
         if (cps2_load_zip(b, zip, err, errlen) == 0 && !strstr(cps2_load_log(b), "MISMATCH")) return b;
@@ -110,13 +128,14 @@ static void script_controls(const char *script, int frame, cps2_controls *c) {
         colon = ++p;
         while (*p && *p != ',') p++;
         k = p[-1] - '1';
-        if (k >= 0 && k < 3 && frame >= from && frame <= to) {
+        if (k >= 0 && k < 4 && frame >= from && frame <= to) {
             size_t n = (size_t)(p - colon);
             if (!strncmp(colon, "coin", 4)) c->coin[k] = 1;
             else if (!strncmp(colon, "start", 5)) c->start[k] = 1;
             else if (!strncmp(colon, "b1", 2) || !strncmp(colon, "gas", 3)) c->b1[k] = 1;
             else if (!strncmp(colon, "b2", 2) || !strncmp(colon, "nitro", 5)) c->b2[k] = 1;
             else if (!strncmp(colon, "b3", 2)) c->b3[k] = 1;
+            else if (!strncmp(colon, "b4", 2)) c->b4[k] = 1;
             else if (!strncmp(colon, "up", 2)) c->up[k] = 1;
             else if (!strncmp(colon, "down", 4)) c->down[k] = 1;
             else if (!strncmp(colon, "left", 4)) c->left[k] = 1;
@@ -190,6 +209,8 @@ static int c_fs_hide;  /* fullscreen hides the drawn top menu bar */
 
 /* Alien vs. Predator: 3 players; Up Down Left Right Attack Jump Special Coin Start.
    (Ready for 4 players / 4 buttons: raise num_players and enable AP_B4.) */
+static int g_dd;  /* Phase 8: D&D (4 players, 4 buttons) */
+
 static void csetup_controls(void) {
     static const int dk[3][9] = {
         {SDL_SCANCODE_UP, SDL_SCANCODE_DOWN, SDL_SCANCODE_LEFT, SDL_SCANCODE_RIGHT, SDL_SCANCODE_Z, SDL_SCANCODE_X, SDL_SCANCODE_C, SDL_SCANCODE_5, SDL_SCANCODE_1},
@@ -214,6 +235,25 @@ static void csetup_controls(void) {
     for (p = 0; p < 3; p++)
         for (a = 0; a < 9; a++) { g_cctl.def_key[p][acts[a]] = dk[p][a]; g_cctl.def_pad[p][acts[a]] = dp[a]; }
     ap_controls_reset(&g_cctl, -1);
+    if (g_dd) {
+        /* Dungeons & Dragons: 4 players, buttons Attack, Jump, Magic / Item, Select. */
+        static const int dk4[4][10] = {
+            {SDL_SCANCODE_UP, SDL_SCANCODE_DOWN, SDL_SCANCODE_LEFT, SDL_SCANCODE_RIGHT, SDL_SCANCODE_Z, SDL_SCANCODE_X, SDL_SCANCODE_C, SDL_SCANCODE_V, SDL_SCANCODE_5, SDL_SCANCODE_1},
+            {SDL_SCANCODE_R, SDL_SCANCODE_F, SDL_SCANCODE_D, SDL_SCANCODE_G, SDL_SCANCODE_A, SDL_SCANCODE_S, SDL_SCANCODE_Q, SDL_SCANCODE_W, SDL_SCANCODE_6, SDL_SCANCODE_2},
+            {SDL_SCANCODE_I, SDL_SCANCODE_K, SDL_SCANCODE_J, SDL_SCANCODE_L, SDL_SCANCODE_U, SDL_SCANCODE_O, SDL_SCANCODE_P, SDL_SCANCODE_LEFTBRACKET, SDL_SCANCODE_7, SDL_SCANCODE_3},
+            {SDL_SCANCODE_KP_8, SDL_SCANCODE_KP_5, SDL_SCANCODE_KP_4, SDL_SCANCODE_KP_6, SDL_SCANCODE_KP_7, SDL_SCANCODE_KP_9, SDL_SCANCODE_KP_DIVIDE, SDL_SCANCODE_KP_MULTIPLY, SDL_SCANCODE_8, SDL_SCANCODE_4}};
+        static const int dp4[10] = {AP_PAD_BTN(SDL_CONTROLLER_BUTTON_DPAD_UP), AP_PAD_BTN(SDL_CONTROLLER_BUTTON_DPAD_DOWN),
+            AP_PAD_BTN(SDL_CONTROLLER_BUTTON_DPAD_LEFT), AP_PAD_BTN(SDL_CONTROLLER_BUTTON_DPAD_RIGHT),
+            AP_PAD_BTN(SDL_CONTROLLER_BUTTON_X), AP_PAD_BTN(SDL_CONTROLLER_BUTTON_A), AP_PAD_BTN(SDL_CONTROLLER_BUTTON_B),
+            AP_PAD_BTN(SDL_CONTROLLER_BUTTON_Y), AP_PAD_BTN(SDL_CONTROLLER_BUTTON_BACK), AP_PAD_BTN(SDL_CONTROLLER_BUTTON_START)};
+        static const int acts4[10] = {AP_UP, AP_DOWN, AP_LEFT, AP_RIGHT, AP_B1, AP_B2, AP_B3, AP_B4, AP_COIN, AP_START};
+        g_cctl.num_players = 4;
+        ap_controls_action(&g_cctl, AP_B3, "Magic / Item", "magic");
+        ap_controls_action(&g_cctl, AP_B4, "Select", "select");
+        for (p = 0; p < 4; p++)
+            for (a = 0; a < 10; a++) { g_cctl.def_key[p][acts4[a]] = dk4[p][a]; g_cctl.def_pad[p][acts4[a]] = dp4[a]; }
+        ap_controls_reset(&g_cctl, -1);
+    }
 }
 
 /* ---- Phase 7c: same top menu bar as the Leland runtime, for CPS-2 ---- */
@@ -533,7 +573,8 @@ int cps2_app_run(int argc, char **argv, const uint8_t *overlay, size_t overlay_s
         SDL_Texture *tex;
         SDL_AudioDeviceID audio;
         SDL_AudioSpec want, have;
-        SDL_GameController *pads[3] = {0, 0, 0};
+        SDL_GameController *pads[4] = {0, 0, 0, 0};
+        int npl;
         uint32_t *fb = (uint32_t *)malloc(sizeof(uint32_t) * CPS2_W * CPS2_H);
         int quit = 0, paused = 0, npad = 0, i;
         double acc = 0;
@@ -548,6 +589,7 @@ int cps2_app_run(int argc, char **argv, const uint8_t *overlay, size_t overlay_s
         mstatus[0] = 0;
         ini_read(inipath, &ini);
         cset_read(inipath, &cs);
+        g_dd = cps2_is_dd(cps2_machine_id(b));
         csetup_controls();
         {
             /* Older inis: P1 keyboard follows the old cps2_key_* values until rebound. */
@@ -586,7 +628,8 @@ int cps2_app_run(int argc, char **argv, const uint8_t *overlay, size_t overlay_s
         g_cb_board = b; g_cb_ini = &ini;
         audio = SDL_OpenAudioDevice(NULL, 0, &want, &have, 0);
         if (audio) SDL_PauseAudioDevice(audio, 0);
-        for (i = 0; i < SDL_NumJoysticks() && npad < 3; i++)
+        npl = g_dd ? 4 : 3;
+        for (i = 0; i < SDL_NumJoysticks() && npad < npl; i++)
             if (SDL_IsGameController(i)) pads[npad++] = SDL_GameControllerOpen(i);
         snprintf(line, sizeof line, "CPS-2 %s started: %d Hz stereo audio, %s", cps2_set_name(cps2_machine_id(b)), have.freq,
                  SDL_GetCurrentAudioDriver() ? SDL_GetCurrentAudioDriver() : "no audio");
@@ -701,10 +744,24 @@ int cps2_app_run(int argc, char **argv, const uint8_t *overlay, size_t overlay_s
             c.b3[0] = keys[cs.key[6]] || keys[SDL_SCANCODE_SPACE];
             c.coin[0] = keys[SDL_SCANCODE_5]; c.start[0] = keys[cs.key[7]];
             c.coin[1] = keys[SDL_SCANCODE_6]; c.start[1] = keys[SDL_SCANCODE_2];
+            if (g_dd) {
+                c.b4[0] = keys[SDL_SCANCODE_V];
+                c.b4[1] = keys[SDL_SCANCODE_W];
+                c.coin[2] = keys[SDL_SCANCODE_7]; c.start[2] = keys[SDL_SCANCODE_3];
+                c.up[2] = keys[SDL_SCANCODE_I]; c.down[2] = keys[SDL_SCANCODE_K];
+                c.left[2] = keys[SDL_SCANCODE_J]; c.right[2] = keys[SDL_SCANCODE_L];
+                c.b1[2] = keys[SDL_SCANCODE_U]; c.b2[2] = keys[SDL_SCANCODE_O]; c.b3[2] = keys[SDL_SCANCODE_P];
+                c.b4[2] = keys[SDL_SCANCODE_LEFTBRACKET];
+                c.coin[3] = keys[SDL_SCANCODE_8]; c.start[3] = keys[SDL_SCANCODE_4];
+                c.up[3] = keys[SDL_SCANCODE_KP_8]; c.down[3] = keys[SDL_SCANCODE_KP_5];
+                c.left[3] = keys[SDL_SCANCODE_KP_4]; c.right[3] = keys[SDL_SCANCODE_KP_6];
+                c.b1[3] = keys[SDL_SCANCODE_KP_7]; c.b2[3] = keys[SDL_SCANCODE_KP_9];
+                c.b3[3] = keys[SDL_SCANCODE_KP_DIVIDE]; c.b4[3] = keys[SDL_SCANCODE_KP_MULTIPLY];
+            }
             c.up[1] = keys[SDL_SCANCODE_R]; c.down[1] = keys[SDL_SCANCODE_F];
             c.left[1] = keys[SDL_SCANCODE_D]; c.right[1] = keys[SDL_SCANCODE_G];
             c.b1[1] = keys[SDL_SCANCODE_A]; c.b2[1] = keys[SDL_SCANCODE_S]; c.b3[1] = keys[SDL_SCANCODE_Q];
-            for (i = 0; i < npad && i < 3; i++) {
+            for (i = 0; i < npad && i < npl; i++) {
                 SDL_GameController *p = pads[i];
                 int ax = SDL_GameControllerGetAxis(p, SDL_CONTROLLER_AXIS_LEFTX);
                 int ay = SDL_GameControllerGetAxis(p, SDL_CONTROLLER_AXIS_LEFTY);
@@ -716,12 +773,13 @@ int cps2_app_run(int argc, char **argv, const uint8_t *overlay, size_t overlay_s
                 c.b1[i] |= SDL_GameControllerGetButton(p, SDL_CONTROLLER_BUTTON_X);
                 c.b2[i] |= SDL_GameControllerGetButton(p, SDL_CONTROLLER_BUTTON_A);
                 c.b3[i] |= SDL_GameControllerGetButton(p, SDL_CONTROLLER_BUTTON_B);
+                if (g_dd) c.b4[i] |= SDL_GameControllerGetButton(p, SDL_CONTROLLER_BUTTON_Y);
                 c.start[i] |= SDL_GameControllerGetButton(p, SDL_CONTROLLER_BUTTON_START);
                 c.coin[i] |= SDL_GameControllerGetButton(p, SDL_CONTROLLER_BUTTON_BACK);
             }
             } else {
                 /* Phase 7d Controls dialog bindings (keyboard + gamepad per player). */
-                for (i = 0; i < 3; i++) {
+                for (i = 0; i < npl; i++) {
                     SDL_GameController *p = i < npad ? pads[i] : NULL;
                     c.up[i] = ap_key_down(&g_cctl, keys, i, AP_UP) || ap_pad_down(&g_cctl, p, i, AP_UP);
                     c.down[i] = ap_key_down(&g_cctl, keys, i, AP_DOWN) || ap_pad_down(&g_cctl, p, i, AP_DOWN);
@@ -730,6 +788,7 @@ int cps2_app_run(int argc, char **argv, const uint8_t *overlay, size_t overlay_s
                     c.b1[i] = ap_key_down(&g_cctl, keys, i, AP_B1) || ap_pad_down(&g_cctl, p, i, AP_B1);
                     c.b2[i] = ap_key_down(&g_cctl, keys, i, AP_B2) || ap_pad_down(&g_cctl, p, i, AP_B2);
                     c.b3[i] = ap_key_down(&g_cctl, keys, i, AP_B3) || ap_pad_down(&g_cctl, p, i, AP_B3);
+                    if (g_dd) c.b4[i] = ap_key_down(&g_cctl, keys, i, AP_B4) || ap_pad_down(&g_cctl, p, i, AP_B4);
                     c.coin[i] = ap_key_down(&g_cctl, keys, i, AP_COIN) || ap_pad_down(&g_cctl, p, i, AP_COIN);
                     c.start[i] = ap_key_down(&g_cctl, keys, i, AP_START) || ap_pad_down(&g_cctl, p, i, AP_START);
                     if (p) {

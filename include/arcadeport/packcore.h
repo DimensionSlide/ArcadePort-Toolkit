@@ -33,7 +33,7 @@ typedef struct ap_ident {
     const ap_game *game;  /* set for AP_ID_OK and AP_ID_BAD_ROMS */
     int roms_needed, roms_found, roms_bad_size, roms_bad_crc;
     int zip_entries;
-    char also[128];       /* other supported sets fully present in the zip */
+    char also[256];       /* other supported sets fully present in the zip */
     char rom_check[160];  /* one line: "All 23 ROMs present, CRCs match" */
     char message[640];    /* friendly explanation, lines separated by \n */
 } ap_ident;

@@ -137,7 +137,7 @@ int main(void) {
     }
     n = 0;
     ap_games(&n);
-    expect(n == 9 && ap_game_by_set("offroadt") && !ap_game_by_set("dino"), "game table");
+    expect(n == 36 && ap_game_by_set("offroadt") && !ap_game_by_set("dino"), "game table");
     if (failures) {
         fprintf(stderr, "%d failure(s)\n", failures);
         return 1;

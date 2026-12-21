@@ -72,8 +72,8 @@ int main(int argc, char **argv) {
         ap_identify_file(pos[0], &id);
         print_ident(pos[0], &id);
         {
-            const ap_game *v[16];
-            int nv = ap_variants_file(pos[0], v, 16), k;
+            const ap_game *v[40];
+            int nv = ap_variants_file(pos[0], v, 40), k;
             if (nv > 1) {
                 printf("regions:  ");
                 for (k = 0; k < nv; k++) printf(" %s (%s)", v[k]->set, v[k]->title);

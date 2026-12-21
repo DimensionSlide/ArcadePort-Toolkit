@@ -219,3 +219,14 @@ build. Next: owner retest on Windows 10.
   menu bar and are not called.
 - Release: v0.7.3-phase7d. Next: owner test of the dialog on Windows 10;
   then D&D (ddtod/ddsom): 4 players, 4 buttons (enable AP_B4), set tables.
+
+## Phase 8 status (2026-12-21)
+
+- Added CPS-2 D&D: `ddtod` (ids 36..48) and `ddsom` (ids 22..35), 27 sets.
+  Tables in `src/boards/cps2.c` (`dd_roms`, `dd_sets`), matched by CRC.
+- Per-game `gfx_size` / `zrom_size` (ddsom 0x1800000 / 0x50000).
+- 4P/4B input bits per MAME `cps2_4p4b`; Controls model uses 4 players and
+  AP_B4 only for D&D (`g_dd` in `cps2_run.c`).
+- `cps2_ram16()` reads work RAM (used by local verification tools only).
+- No Spell-Pause: not implemented (see PROGRESS).
+- Release `v0.8.0-phase8`, `arcadeport-windows-phase8.zip` (ROM-free).

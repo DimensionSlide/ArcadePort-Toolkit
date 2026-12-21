@@ -3,6 +3,57 @@
 Newest first. Each entry is a date, what was done, what works, what does not
 work yet, and what is next.
 
+## 2026-12-21 - Phase 8: Dungeons & Dragons: Tower of Doom and Shadow over Mystara (CPS-2, 4 players / 4 buttons)
+
+### Done
+
+- **CPS-2 core** (`src/boards/cps2.c`): added all 13 *Tower of Doom* sets
+  (`ddtod` ... `ddtodur1`, including the Phoenix bootleg `ddtodd`) and all 14
+  *Shadow over Mystara* sets (`ddsom` ... `ddsomur1`, including `ddsomud`).
+  D&D ROMs are matched by CRC, because merged zips keep shared ROMs in another
+  clone's folder, sometimes under another file name. `ddsom` has 24 MB of
+  graphics and a second sound ROM (`dd2.02`), so the graphics and Z80 region
+  sizes are now per game; AvP sizes are unchanged. The embedded game image
+  stores those sizes, and older AvP standalone exes still load.
+- **4 players / 4 buttons**: CPS-2 input ports follow MAME `cps2_4p4b`:
+  button 4 of P1/P2 in IN0 bits 7/15, P3/P4 in IN1 (P4 in the high byte),
+  Start 4 / Coin 4 in IN2 bits 11/15. The Controls window shows P1-P4 with
+  Attack, Jump, Magic / Item, Select, Coin, Start for D&D; AvP stays 3 players
+  / 3 buttons and Leland is unchanged.
+- A zip opened directly (drag-and-drop) now prefers the set named by the file
+  name, so `ddtod.zip` boots `ddtod` rather than the first clone in the table.
+- Builder and CLI region lists hold up to 40 variants; the "other regions"
+  text buffer grew to 256 bytes.
+- VERSIONINFO 0.8.0.0.
+
+### What works
+
+- All 27 D&D sets load from the owner's merged zips with matching CRCs.
+- `ddtod` and `ddsom`: CPS-2 decryption, boot, attract screens match the
+  MAME 0.276 attract sequence visually; QSound DSP tables load from
+  `qsound.zip`. `ddsom` attract audio plays; `ddtod` attract is silent in
+  MAME 0.276 as well for the first minute.
+- Scripted coin/start reaches character select (ddtod) and Stage 1 gameplay
+  (ddsom). Player 4 coin + start on ddtod brings up P4's "SELECT" prompt.
+- Standalone exes packed by the Linux packer and by the Windows Builder under
+  Wine boot from the embedded image, including USA and Phoenix bootleg sets.
+- Linux ctest 10/10. Windows exes import only built-in Windows DLLs.
+
+### What does not work yet
+
+- The optional **No Spell-Pause** toggle is **not implemented**. The spell
+  freeze flag / routine was not located in the time spent (RAM traces during
+  a Magic / Item ring opening did not isolate a cast-freeze flag), so no
+  runtime patch was added rather than shipping an unverified one.
+- Identifying a D&D zip fully decodes graphics for every set, which is slow
+  in unoptimized builds and takes a while under Wine for `ddsom`.
+- Not yet tested by the owner on Windows 10.
+
+### Next
+
+- Owner test of both D&D games, P3/P4 controls and the Controls window.
+- Locate the spell-freeze routine and add the opt-in No Spell-Pause toggle.
+
 ## 2026-12-21 — Phase 7d: Controls dialog, half-screen default window, Alt+Enter fullscreen
 
 The owner verified Phase 7c *Alien vs. Predator* on Windows 10: **working

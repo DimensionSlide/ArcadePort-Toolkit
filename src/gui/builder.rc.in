@@ -2,3 +2,4 @@
    ROM-free arcadeport.exe runtime that Port copies and appends the game to. */
 1 24 "@AP_BUILDER_MANIFEST@"
 100 10 "@AP_RUNTIME_EXE@"
+201 RCDATA "@CMAKE_SOURCE_DIR@/src/gui/compat.zz"

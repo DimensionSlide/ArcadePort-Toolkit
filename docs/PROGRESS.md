@@ -604,3 +604,22 @@ work yet, and what is next.
 - Phase 2: bind the Off Road memory map, and add the 80186 translator (or a
   temporary interpreter behind the same bus) so a RAM trace can run from the
   owner's own zip.
+
+## 2026-12-20 - Phase 7: Capcom CPS-2 (Alien vs. Predator), region picker, compatibility view
+
+- CPS-2 core (`src/boards/cps2.c`, `cps2crypt.c`, `qsound_hle.c`, Musashi 68000): all six merged
+  AvP regions (avsp, avspu, avspj, avspa, avsph, avspd) load with MAME CRC checks and the user's key.
+- Video checked against MAME 0.276 snapshots: palette page mask, pixel plane order and the
+  CPS-2 sprite/layer priority model now follow MAME; 109 of 120 attract/game snapshots match exactly,
+  the rest differ only in small blinking/animation details within a few frames.
+- QSound HLE stereo audio with the DSP tables from the user's own qsound.zip (dl-1425.bin);
+  channel levels and waveforms line up with MAME's 48 kHz capture.
+- `arcadeport.exe` runs CPS-2: embedded APGX standalone images or a dropped zip, 4:3 smooth resize,
+  stereo audio, FPS overlay, timing log, .ini/.nv, beat-'em-up keys.
+- `arcadeport-pack` and ArcadePort Builder list every supported region/version in a merged zip
+  (avsp: six regions; offroadt: Track-Pak / Track-Pak 2P). The Builder has a Region/Version dropdown.
+- Builder "Compatibility by system" view: Windows, PlayStation, Saturn, Saturn + 4 MB, Dreamcast,
+  Nintendo 64, Yes/Maybe/No with a short reason and whether one-click porting is implemented.
+  Backed by `src/gui/compat.zz` from `tools/make_compat.py` (analyzer output, no ROM data).
+- Fixed: standalone CPS-2 images stored already-unshuffled graphics and were unshuffled twice;
+  Windows tmpfile() is replaced by a temp file in the exe folder.

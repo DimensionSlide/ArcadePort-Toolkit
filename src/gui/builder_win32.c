@@ -28,12 +28,13 @@ enum {
     ID_T_WIN, ID_T_PS1, ID_T_SAT, ID_T_DC, ID_T_N64,
     ID_OUTDIR_L, ID_OUTDIR, ID_OUTBROWSE, ID_OUTNAME_L, ID_OUTNAME,
     ID_PORT, ID_OPEN, ID_PLAY, ID_LOG,
-    ID_G1, ID_G2, ID_G3, ID_G4
+    ID_G1, ID_G2, ID_G3, ID_G4,
+    ID_REGION_L, ID_REGION, ID_G5, ID_COMPAT
 };
 
 #define RUNTIME_RES 100
 #define CLIENT_W 640
-#define CLIENT_H 712
+#define CLIENT_H 884
 
 static HINSTANCE g_inst;
 static HWND g_main;
@@ -44,7 +45,11 @@ static ap_ident g_id;
 static int g_have_id;
 static wchar_t g_zip[1024];
 static wchar_t g_last_exe[1200];
-static wchar_t g_dir[1024]; /* folder of this exe, with trailing backslash */
+static wchar_t g_dir[1024];
+static const ap_game *g_var[16];
+static int g_nvar;
+static const ap_game *g_sel;
+static ap_compat *g_compat; /* folder of this exe, with trailing backslash */
 
 static int S(int v) { return MulDiv(v, g_dpi, 96); }
 
@@ -103,6 +108,78 @@ static void update_buttons(void) {
     EnableWindow(ctl(ID_PLAY), g_last_exe[0] != 0);
 }
 
+
+static void open_compat(void) {
+    HRSRC r = FindResourceW(NULL, MAKEINTRESOURCEW(201), MAKEINTRESOURCEW(10));
+    if (r) {
+        HGLOBAL g = LoadResource(NULL, r);
+        if (g) g_compat = ap_compat_open((const uint8_t *)LockResource(g), SizeofResource(NULL, r));
+    }
+}
+
+static void show_compat(const char *zip_u8) {
+    char stem[96], found[96], text[4096];
+    int verdict[6], i;
+    const char *reason[6];
+    static const char *vn[3] = {"Yes", "Maybe", "No"};
+    const ap_game *g = g_sel ? g_sel : (g_id.game ? g_id.game : NULL);
+    size_t k;
+    ap_set_from_filename(zip_u8, stem, sizeof stem);
+    if (!g_compat) { set_text_utf8(ID_COMPAT, "The compatibility table is not available in this build."); return; }
+    if (!ap_compat_lookup(g_compat, stem, verdict, reason, found, sizeof found) &&
+        !(g && ap_compat_lookup(g_compat, g->set, verdict, reason, found, sizeof found))) {
+        snprintf(text, sizeof text, "\"%s\" is not in the MAME list used for the compatibility table.", stem);
+        set_text_utf8(ID_COMPAT, text);
+        return;
+    }
+    k = (size_t)snprintf(text, sizeof text, "MAME set \"%s\": estimated portability (analyzer scores, not a guarantee)\n", found);
+    for (i = 0; i < 6; i++) {
+        const char *impl;
+        if (i == 0) impl = (g && g_id.status == AP_ID_OK) ? "one-click port: implemented" : "one-click port: not yet";
+        else impl = "one-click port: not yet";
+        k += (size_t)snprintf(text + k, sizeof text - k, "%-14s %-5s  %s%s%s\n", ap_compat_system(i), vn[verdict[i] % 3],
+                              impl, reason[i][0] ? " - " : "", reason[i]);
+    }
+    set_text_utf8(ID_COMPAT, text);
+}
+
+static void select_region(int idx) {
+    wchar_t name[300];
+    char u8[2048], line[300];
+    if (idx < 0 || idx >= g_nvar) return;
+    g_sel = g_var[idx];
+    set_text_utf8(ID_GAME, g_sel->title);
+    snprintf(line, sizeof line, "%s (MAME set \"%s\")", ap_is_cps2(g_sel->machine) ? "Capcom CPS-2" : AP_BOARD_FAMILY, g_sel->set);
+    set_text_utf8(ID_BOARD, line);
+    swprintf(name, 300, L"%hs.exe", g_sel->exe_name);
+    SetWindowTextW(ctl(ID_OUTNAME), name);
+    to_utf8(g_zip, u8, sizeof u8);
+    show_compat(u8);
+}
+
+static void fill_regions(const char *zip_u8) {
+    HWND cb = ctl(ID_REGION);
+    int i, pick = 0;
+    g_nvar = 0;
+    g_sel = g_id.game;
+    SendMessageW(cb, CB_RESETCONTENT, 0, 0);
+    if (g_id.status == AP_ID_OK) g_nvar = ap_variants_file(zip_u8, g_var, 16);
+    for (i = 0; i < g_nvar; i++) {
+        wchar_t w[300];
+        swprintf(w, 300, L"%hs  (%hs)", g_var[i]->title, g_var[i]->set);
+        SendMessageW(cb, CB_ADDSTRING, 0, (LPARAM)w);
+        if (g_id.game && g_var[i]->machine == g_id.game->machine) pick = i;
+    }
+    EnableWindow(cb, g_nvar > 1);
+    if (g_nvar > 0) {
+        SendMessageW(cb, CB_SETCURSEL, (WPARAM)pick, 0);
+        select_region(pick);
+    } else if (g_nvar == 0) {
+        SendMessageW(cb, CB_ADDSTRING, 0, (LPARAM)(g_id.game ? L"(only one version)" : L"-"));
+        SendMessageW(cb, CB_SETCURSEL, 0, 0);
+    }
+}
+
 static void load_zip(const wchar_t *path) {
     char u8[2048], line[900];
     wcsncpy(g_zip, path, 1023);
@@ -126,6 +203,8 @@ static void load_zip(const wchar_t *path) {
     set_text_utf8(ID_ROMS, g_id.rom_check);
     set_text_utf8(ID_MSG, g_id.message);
     InvalidateRect(ctl(ID_ROMS), NULL, TRUE);
+    fill_regions(u8);
+    show_compat(u8);
     snprintf(line, sizeof line, "Zip: %s", u8);
     log_utf8(line);
     log_utf8(g_id.rom_check);
@@ -206,7 +285,7 @@ static void do_port(void) {
     to_utf8(name, u8name, sizeof u8name);
     memset(&o, 0, sizeof o);
     o.zip_path = u8zip;
-    o.machine = g_id.game->machine;
+    o.machine = g_sel ? g_sel->machine : g_id.game->machine;
     o.outdir = u8dir;
     o.file_name = u8name;
     o.runtime = rt;
@@ -298,38 +377,45 @@ static void create_controls(void) {
     mk(L"EDIT", L"", ES_AUTOHSCROLL | ES_READONLY, WS_EX_CLIENTEDGE, 24, 126, 486, 26, ID_ZIP, NULL);
     mk(L"BUTTON", L"Browse...", BS_PUSHBUTTON | WS_TABSTOP, 0, 520, 125, 96, 28, ID_BROWSE, NULL);
 
-    mk(L"BUTTON", L"2. Detected game", grp, 0, 12, 178, 616, 186, ID_G2, g_bold_font);
+    mk(L"BUTTON", L"2. Detected game", grp, 0, 12, 178, 616, 190, ID_G2, g_bold_font);
     mk(L"STATIC", L"Game:", SS_LEFT, 0, 24, 202, 90, 20, ID_GAME_L, NULL);
     mk(L"STATIC", L"-", SS_LEFT | SS_ENDELLIPSIS, 0, 118, 202, 498, 20, ID_GAME, g_bold_font);
     mk(L"STATIC", L"Board:", SS_LEFT, 0, 24, 226, 90, 20, ID_BOARD_L, NULL);
     mk(L"STATIC", L"-", SS_LEFT | SS_ENDELLIPSIS, 0, 118, 226, 498, 20, ID_BOARD, NULL);
     mk(L"STATIC", L"ROM check:", SS_LEFT, 0, 24, 250, 90, 20, ID_ROMS_L, NULL);
     mk(L"STATIC", L"-", SS_LEFT | SS_ENDELLIPSIS, 0, 118, 250, 498, 20, ID_ROMS, NULL);
-    mk(L"STATIC", L"No zip loaded yet.", SS_LEFT, 0, 24, 276, 592, 82, ID_MSG, NULL);
+    mk(L"STATIC", L"Region/Version:", SS_LEFT, 0, 24, 276, 94, 20, ID_REGION_L, NULL);
+    mk(L"COMBOBOX", L"", CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP, 0, 118, 272, 498, 240, ID_REGION, NULL);
+    EnableWindow(ctl(ID_REGION), FALSE);
+    mk(L"STATIC", L"No zip loaded yet.", SS_LEFT, 0, 24, 302, 592, 58, ID_MSG, NULL);
 
-    mk(L"BUTTON", L"3. Target", grp, 0, 12, 372, 616, 78, ID_G3, g_bold_font);
-    mk(L"BUTTON", L"Windows (.exe standalone)", BS_AUTORADIOBUTTON | WS_GROUP | WS_TABSTOP, 0, 24, 394, 206, 22, ID_T_WIN, NULL);
-    mk(L"BUTTON", L"PlayStation (coming soon)", BS_AUTORADIOBUTTON | WS_DISABLED, 0, 238, 394, 186, 22, ID_T_PS1, NULL);
-    mk(L"BUTTON", L"Sega Saturn (coming soon)", BS_AUTORADIOBUTTON | WS_DISABLED, 0, 428, 394, 192, 22, ID_T_SAT, NULL);
-    mk(L"BUTTON", L"Dreamcast (coming soon)", BS_AUTORADIOBUTTON | WS_DISABLED, 0, 238, 420, 186, 22, ID_T_DC, NULL);
-    mk(L"BUTTON", L"Nintendo 64 (coming soon)", BS_AUTORADIOBUTTON | WS_DISABLED, 0, 428, 420, 192, 22, ID_T_N64, NULL);
+    mk(L"BUTTON", L"3. Target", grp, 0, 12, 376, 616, 78, ID_G3, g_bold_font);
+    mk(L"BUTTON", L"Windows (.exe standalone)", BS_AUTORADIOBUTTON | WS_GROUP | WS_TABSTOP, 0, 24, 398, 206, 22, ID_T_WIN, NULL);
+    mk(L"BUTTON", L"PlayStation (coming soon)", BS_AUTORADIOBUTTON | WS_DISABLED, 0, 238, 398, 186, 22, ID_T_PS1, NULL);
+    mk(L"BUTTON", L"Sega Saturn (coming soon)", BS_AUTORADIOBUTTON | WS_DISABLED, 0, 428, 398, 192, 22, ID_T_SAT, NULL);
+    mk(L"BUTTON", L"Dreamcast (coming soon)", BS_AUTORADIOBUTTON | WS_DISABLED, 0, 238, 424, 186, 22, ID_T_DC, NULL);
+    mk(L"BUTTON", L"Nintendo 64 (coming soon)", BS_AUTORADIOBUTTON | WS_DISABLED, 0, 428, 424, 192, 22, ID_T_N64, NULL);
     CheckDlgButton(g_main, ID_T_WIN, BST_CHECKED);
 
-    mk(L"BUTTON", L"4. Output", grp, 0, 12, 458, 616, 92, ID_G4, g_bold_font);
-    mk(L"STATIC", L"Folder:", SS_LEFT, 0, 24, 484, 74, 20, ID_OUTDIR_L, NULL);
+    mk(L"BUTTON", L"4. Output", grp, 0, 12, 462, 616, 92, ID_G4, g_bold_font);
+    mk(L"STATIC", L"Folder:", SS_LEFT, 0, 24, 488, 74, 20, ID_OUTDIR_L, NULL);
     swprintf(outdir, 1200, L"%lsported", g_dir);
-    mk(L"EDIT", outdir, ES_AUTOHSCROLL | WS_TABSTOP, WS_EX_CLIENTEDGE, 100, 480, 410, 26, ID_OUTDIR, NULL);
-    mk(L"BUTTON", L"Browse...", BS_PUSHBUTTON | WS_TABSTOP, 0, 520, 479, 96, 28, ID_OUTBROWSE, NULL);
-    mk(L"STATIC", L"File name:", SS_LEFT, 0, 24, 516, 74, 20, ID_OUTNAME_L, NULL);
-    mk(L"EDIT", L"", ES_AUTOHSCROLL | WS_TABSTOP, WS_EX_CLIENTEDGE, 100, 512, 410, 26, ID_OUTNAME, NULL);
+    mk(L"EDIT", outdir, ES_AUTOHSCROLL | WS_TABSTOP, WS_EX_CLIENTEDGE, 100, 484, 410, 26, ID_OUTDIR, NULL);
+    mk(L"BUTTON", L"Browse...", BS_PUSHBUTTON | WS_TABSTOP, 0, 520, 483, 96, 28, ID_OUTBROWSE, NULL);
+    mk(L"STATIC", L"File name:", SS_LEFT, 0, 24, 520, 74, 20, ID_OUTNAME_L, NULL);
+    mk(L"EDIT", L"", ES_AUTOHSCROLL | WS_TABSTOP, WS_EX_CLIENTEDGE, 100, 516, 410, 26, ID_OUTNAME, NULL);
 
-    mk(L"BUTTON", L"Port", BS_DEFPUSHBUTTON | WS_TABSTOP, 0, 12, 560, 200, 36, ID_PORT, g_bold_font);
-    mk(L"BUTTON", L"Open output folder", BS_PUSHBUTTON | WS_TABSTOP, 0, 222, 560, 200, 36, ID_OPEN, NULL);
-    mk(L"BUTTON", L"Play", BS_PUSHBUTTON | WS_TABSTOP, 0, 432, 560, 196, 36, ID_PLAY, NULL);
+    mk(L"BUTTON", L"Port", BS_DEFPUSHBUTTON | WS_TABSTOP, 0, 12, 564, 200, 36, ID_PORT, g_bold_font);
+    mk(L"BUTTON", L"Open output folder", BS_PUSHBUTTON | WS_TABSTOP, 0, 222, 564, 200, 36, ID_OPEN, NULL);
+    mk(L"BUTTON", L"Play", BS_PUSHBUTTON | WS_TABSTOP, 0, 432, 564, 196, 36, ID_PLAY, NULL);
+
+    mk(L"BUTTON", L"5. Compatibility by system (from the MAME analyzer)", grp, 0, 12, 608, 616, 166, ID_G5, g_bold_font);
+    mk(L"EDIT", L"Drop a MAME zip to see how it scores for each system.", ES_MULTILINE | ES_READONLY | ES_AUTOVSCROLL | WS_VSCROLL,
+       WS_EX_CLIENTEDGE, 24, 630, 592, 136, ID_COMPAT, NULL);
 
     mk(L"EDIT", L"", ES_MULTILINE | ES_READONLY | ES_AUTOVSCROLL | WS_VSCROLL, WS_EX_CLIENTEDGE,
-       12, 606, 616, 96, ID_LOG, NULL);
-    log_utf8("ArcadePort Builder - supported now: Super Off-Road, Super Off-Road Track-Pak (Leland board).");
+       12, 780, 616, 94, ID_LOG, NULL);
+    log_utf8("ArcadePort Builder - supported now: Super Off-Road, Super Off-Road Track-Pak (Leland board); Alien vs. Predator (Capcom CPS-2, six regions).");
     update_buttons();
 }
 
@@ -338,6 +424,7 @@ static LRESULT CALLBACK wndproc(HWND h, UINT m, WPARAM wp, LPARAM lp) {
     case WM_CREATE:
         g_main = h;
         create_controls();
+        open_compat();
         DragAcceptFiles(h, TRUE);
         return 0;
     case WM_DROPFILES: {
@@ -369,6 +456,7 @@ static LRESULT CALLBACK wndproc(HWND h, UINT m, WPARAM wp, LPARAM lp) {
         case ID_PORT: do_port(); break;
         case ID_OPEN: open_folder(); break;
         case ID_PLAY: play(); break;
+        case ID_REGION: if (HIWORD(wp) == CBN_SELCHANGE) select_region((int)SendMessageW(ctl(ID_REGION), CB_GETCURSEL, 0, 0)); break;
         }
         return 0;
     case WM_DESTROY:

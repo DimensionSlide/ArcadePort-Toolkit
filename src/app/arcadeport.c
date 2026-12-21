@@ -6,6 +6,13 @@
 #endif
 
 #include "arcadeport/boards/leland.h"
+#include "arcadeport/boards/cps2.h"
+
+extern int cps2_app_is_set(const char *name);
+extern int cps2_app_run(int argc, char **argv, const uint8_t *overlay, size_t overlay_size,
+                 int overlay_id, const char *zip, const char *machine_arg,
+                 int nframes, const char *framedir, const char *script, const char *wavpath,
+                 const char *exe_dir, const char *ini_base);
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -686,6 +693,46 @@ int main(int argc, char **argv) {
     if (demo) return run_demo(dump);
     exe_path();
     load_ini();
+    {
+        /* CPS-2 dispatch: an embedded APG1 image with a CPS-2 machine id,
+           --machine avsp..., or a zip that loads as a CPS-2 set. */
+        int cps2_id = 0;
+        FILE *ov2 = NULL;
+        uint32_t ov2_size = 0;
+        uint8_t *ovbuf = NULL;
+        if (cps2_app_is_set(machine_arg)) cps2_id = cps2_app_is_set(machine_arg);
+        if (!machine_arg && overlay_open(&ov2, &ov2_size)) {
+            char magic[4];
+            uint8_t bb[4];
+            if (fread(magic, 1, 4, ov2) == 4 && memcmp(magic, "APG1", 4) == 0 && fread(bb, 1, 4, ov2) == 4) {
+                int mid = (int)((uint32_t)bb[0] | ((uint32_t)bb[1] << 8) | ((uint32_t)bb[2] << 16) | ((uint32_t)bb[3] << 24));
+                if (cps2_is_machine(mid)) {
+                    cps2_id = mid;
+                    ovbuf = (uint8_t *)malloc(ov2_size);
+                    fseek(ov2, -((long)ov2_size + 8), SEEK_END);
+                    if (ovbuf && fread(ovbuf, 1, ov2_size, ov2) != ov2_size) { free(ovbuf); ovbuf = NULL; cps2_id = 0; }
+                }
+            }
+            fclose(ov2);
+        }
+        if (!cps2_id && !machine_arg && zip) {
+            cps2_t *probe = cps2_create(CPS2_AVSP);
+            char perr[160];
+            if (probe && cps2_load_zip(probe, zip, perr, sizeof perr) == 0) cps2_id = -1;
+            if (probe) cps2_destroy(probe);
+        }
+        if (cps2_id) {
+            char dir[1100], base[300];
+            int rc;
+            snprintf(dir, sizeof dir, "%.*s", (int)g_dir_len, g_ini);
+            snprintf(base, sizeof base, "%s", g_ini + g_dir_len);
+            { char *dot = strrchr(base, '.'); if (dot) *dot = 0; }
+            rc = cps2_app_run(argc, argv, ovbuf, ovbuf ? ov2_size : 0, ovbuf ? cps2_id : 0, zip,
+                              machine_arg, nframes, framedir, script, wavpath, dir, base);
+            free(ovbuf);
+            return rc;
+        }
+    }
     {
         /* Start a fresh log for this run instead of appending to old runs. */
         FILE *lf = g_log[0] ? fopen(g_log, "w") : NULL;

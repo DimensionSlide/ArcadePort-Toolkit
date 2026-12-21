@@ -72,7 +72,7 @@ if(PkgConfig_FOUND)
     pkg_check_modules(SDL2 IMPORTED_TARGET sdl2)
 endif()
 add_library(arcadeport_packcore src/app/packcore.c)
-target_link_libraries(arcadeport_packcore PUBLIC arcadeport_leland)
+target_link_libraries(arcadeport_packcore PUBLIC arcadeport_leland arcadeport_cps2)
 target_compile_options(arcadeport_packcore PRIVATE -Wall -Wextra)
 
 add_executable(test_packcore tests/test_packcore.c)
@@ -84,19 +84,31 @@ target_link_libraries(arcadeport-pack PRIVATE arcadeport_packcore)
 target_compile_options(arcadeport-pack PRIVATE -Wall -Wextra)
 
 if(SDL2_FOUND)
-    add_executable(arcadeport_window src/backend/sdl2/main.c)
+    
+add_library(arcadeport_cps2
+    src/boards/cps2.c
+    src/boards/cps2crypt.c
+    src/boards/qsound_hle.c
+    third_party/musashi/m68kcpu.c
+    third_party/musashi/m68kops.c
+    third_party/musashi/softfloat/softfloat.c
+)
+target_include_directories(arcadeport_cps2 PUBLIC ${CMAKE_SOURCE_DIR}/include PRIVATE ${CMAKE_SOURCE_DIR}/src/boards ${CMAKE_SOURCE_DIR}/third_party/musashi ${CMAKE_SOURCE_DIR}/third_party/musashi/softfloat)
+target_link_libraries(arcadeport_cps2 PUBLIC arcadeport_leland arcadeport_z80 ZLIB::ZLIB m)
+
+add_executable(arcadeport_window src/backend/sdl2/main.c)
     target_link_libraries(arcadeport_window PRIVATE PkgConfig::SDL2)
     target_include_directories(arcadeport_window PRIVATE ${CMAKE_SOURCE_DIR}/include)
     target_compile_options(arcadeport_window PRIVATE -Wall -Wextra)
 
-    add_executable(arcadeport src/app/arcadeport.c)
+    add_executable(arcadeport src/app/arcadeport.c src/app/cps2_run.c)
     if(ARCADEPORT_STATIC_SDL2)
         # Fold SDL2 (and libgcc/winpthread) into the exe: no SDL2.dll to ship.
         target_include_directories(arcadeport PRIVATE ${SDL2_STATIC_INCLUDE_DIRS})
         target_compile_options(arcadeport PRIVATE ${SDL2_STATIC_CFLAGS_OTHER})
-        target_link_libraries(arcadeport PRIVATE arcadeport_leland ${SDL2_STATIC_LDFLAGS} -static -s)
+        target_link_libraries(arcadeport PRIVATE arcadeport_cps2 arcadeport_leland ${SDL2_STATIC_LDFLAGS} -static -s)
     else()
-        target_link_libraries(arcadeport PRIVATE arcadeport_leland PkgConfig::SDL2)
+        target_link_libraries(arcadeport PRIVATE arcadeport_cps2 arcadeport_leland PkgConfig::SDL2)
     endif()
     target_compile_options(arcadeport PRIVATE -Wall -Wextra)
 

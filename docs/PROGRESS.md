@@ -3,6 +3,48 @@
 Newest first. Each entry is a date, what was done, what works, what does not
 work yet, and what is next.
 
+## 2026-12-21 — Phase 7d: Controls dialog, half-screen default window, Alt+Enter fullscreen
+
+The owner verified Phase 7c *Alien vs. Predator* on Windows 10: **working
+flawlessly in gameplay**.
+
+### Done
+
+- **Shared Controls dialog** (src/app/controls_ui.c/.h, compiled into
+  arcadeport and therefore into every standalone port): native Win32
+  dialog with player tabs P1-P3 (model supports P4 for D&D), real action
+  names (AvP: Up, Down, Left, Right, Attack, Jump, Special, Coin, Start;
+  Super Off-Road: Steer Left, Steer Right, Gas, Nitro, Coin, Start),
+  Keyboard and Gamepad columns. Click a cell to rebind (Esc cancels,
+  Backspace clears); **Wizard: Keyboard** / **Wizard: Gamepad** step through
+  every action of the active player; **Reset Player** / **Reset All**.
+  Gamepad capture polls SDL_GameControllerUpdate() from a 16 ms Win32
+  timer and binds on a fresh press (buttons, D-pad, sticks, triggers).
+  Opened from **Controls > Controls...** in the drawn top menu bar of both
+  the Leland and CPS-2 runtimes (Windows builds).
+- Bindings saved as bind_key_p<N>_<action> / bind_pad_p<N>_<action> in
+  the portable .ini beside the exe and applied as soon as the dialog
+  closes. Until the dialog has been used once (no bind_* lines), the old
+  Phase 7c input code paths run unchanged.
+- **Default window size**: first launch (no saved win_w/win_h) uses a
+  client width of half the usable screen width with a 4:3 game area
+  (clamped to 75% of the usable height), centered: 960x720 game area on
+  1920x1080. Saved sizes are still respected. CPS-2 now also saves
+  win_w/win_h on exit.
+- **Fullscreen (Windows)**: Alt+Enter toggles SDL_WINDOW_FULLSCREEN_DESKTOP
+  in both runtimes; the drawn top menu bar is hidden while fullscreen so the
+  4:3 picture fills the screen with letterboxing, and comes back on leaving.
+  Video menu item reads "Fullscreen (Alt+Enter)".
+- VERSIONINFO 0.7.3.0 on both exes.
+
+### Verified
+
+- Linux: 10/10 tests pass.
+- MinGW build: objdump -p shows only built-in Windows DLLs on both exes.
+- Wine + Xvfb (1920x1080): AvP and Super Off-Road both open at 960x742
+  (960x720 game area + 22 px menu bar). The Controls dialog itself was not
+  clicked through under Wine; owner test on Windows 10 pending.
+
 ## 2026-12-21 — Phase 7c: CPS-2 sprite order & mask fixes, Win32 menu bar, drag-and-drop avsp.zip
 
 ### Done

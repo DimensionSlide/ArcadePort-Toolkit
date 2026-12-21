@@ -7,6 +7,7 @@
 
 #include "arcadeport/boards/leland.h"
 #include "arcadeport/boards/cps2.h"
+#include "controls_ui.h"
 
 extern int cps2_app_is_set(const char *name);
 extern int cps2_app_run(int argc, char **argv, const uint8_t *overlay, size_t overlay_size,
@@ -58,12 +59,15 @@ static char g_status[160];
 static char g_exe[1024];
 static char g_ini[1100];
 static char g_log[1100];
+static ap_controls g_ctl;
+static int g_fs_hide;   /* fullscreen: hide the drawn top menu bar */
 static size_t g_dir_len;    /* length of the exe directory prefix in g_ini */
 static int g_embedded;      /* the game image came from this exe */
 static int g_frame_no;
 static volatile int g_audio_under;
 static int stat_log_due;
 
+static void setup_controls(void);
 static void defaults(void) {
     memset(&g_set, 0, sizeof g_set);
     g_set.scale = 2;
@@ -77,6 +81,36 @@ static void defaults(void) {
     g_set.key_right = SDL_SCANCODE_RIGHT;
     g_set.key_gas = SDL_SCANCODE_Z;
     g_set.key_nitro = SDL_SCANCODE_X;
+    setup_controls();
+}
+
+/* Super Off-Road: per-player keyboard + gamepad bindings. */
+static void setup_controls(void) {
+    static const int dk[3][6] = {
+        {SDL_SCANCODE_LEFT, SDL_SCANCODE_RIGHT, SDL_SCANCODE_Z, SDL_SCANCODE_X, SDL_SCANCODE_5, SDL_SCANCODE_1},
+        {SDL_SCANCODE_J, SDL_SCANCODE_L, SDL_SCANCODE_I, SDL_SCANCODE_K, SDL_SCANCODE_6, SDL_SCANCODE_2},
+        {SDL_SCANCODE_F, SDL_SCANCODE_H, SDL_SCANCODE_T, SDL_SCANCODE_G, SDL_SCANCODE_7, SDL_SCANCODE_3}};
+    static const int dp[6] = {AP_PAD_AXIS(SDL_CONTROLLER_AXIS_LEFTX, 0), AP_PAD_AXIS(SDL_CONTROLLER_AXIS_LEFTX, 1),
+        AP_PAD_AXIS(SDL_CONTROLLER_AXIS_TRIGGERRIGHT, 1), AP_PAD_BTN(SDL_CONTROLLER_BUTTON_A),
+        AP_PAD_BTN(SDL_CONTROLLER_BUTTON_BACK), AP_PAD_BTN(SDL_CONTROLLER_BUTTON_START)};
+    static const int dpd[4] = {AP_PAD_BTN(SDL_CONTROLLER_BUTTON_DPAD_LEFT), AP_PAD_BTN(SDL_CONTROLLER_BUTTON_DPAD_RIGHT), -1, -1};
+    int p, a;
+    ap_controls_init(&g_ctl, 3);
+    ap_controls_action(&g_ctl, AP_LEFT, "Steer Left", "left");
+    ap_controls_action(&g_ctl, AP_RIGHT, "Steer Right", "right");
+    ap_controls_action(&g_ctl, AP_B1, "Gas", "gas");
+    ap_controls_action(&g_ctl, AP_B2, "Nitro", "nitro");
+    ap_controls_action(&g_ctl, AP_COIN, "Coin", "coin");
+    ap_controls_action(&g_ctl, AP_START, "Start", "start");
+    for (p = 0; p < 3; p++) {
+        const int acts[6] = {AP_LEFT, AP_RIGHT, AP_B1, AP_B2, AP_COIN, AP_START};
+        for (a = 0; a < 6; a++) {
+            g_ctl.def_key[p][acts[a]] = dk[p][a];
+            g_ctl.def_pad[p][acts[a]] = dp[a];
+        }
+        (void)dpd;
+    }
+    ap_controls_reset(&g_ctl, -1);
 }
 
 static void exe_path(void) {
@@ -189,6 +223,12 @@ static void load_ini(void) {
         else if (sscanf(line, "integer_scale=%d", &v) == 1) g_set.integer_scale = v;
     }
     fclose(f);
+    /* Older inis: P1 keyboard follows the old key_* values until rebind. */
+    g_ctl.def_key[0][AP_LEFT] = g_set.key_left;
+    g_ctl.def_key[0][AP_RIGHT] = g_set.key_right;
+    g_ctl.def_key[0][AP_B1] = g_set.key_gas;
+    g_ctl.def_key[0][AP_B2] = g_set.key_nitro;
+    ap_controls_load(&g_ctl, g_ini);
     if (g_set.scale < 1) g_set.scale = 1;
     if (g_set.scale > 6) g_set.scale = 6;
     if (g_set.crt < 0) g_set.crt = 0;
@@ -211,6 +251,7 @@ static void save_ini(void) {
             g_set.win_w, g_set.win_h, g_set.maximized, g_set.integer_scale);
     fprintf(f, "key_left=%d\nkey_right=%d\nkey_gas=%d\nkey_nitro=%d\n",
             g_set.key_left, g_set.key_right, g_set.key_gas, g_set.key_nitro);
+    ap_controls_write(f, &g_ctl);
     fclose(f);
 }
 
@@ -439,7 +480,7 @@ static void nv_save(void) {
 }
 
 static int menu_count(int menu) {
-    static const int counts[5] = {4, 3, 6, 2, 1};
+    static const int counts[5] = {4, 4, 6, 2, 1};
     if (menu < 1 || menu > 5) return 0;
     if (menu == 1 && g_embedded) return 3;
     return counts[menu - 1];
@@ -453,8 +494,14 @@ static int menu_box_x(int menu, int win_w) {
 
 /* Fit the 4:3 picture into the area under the menu bar and center it.
    Integer mode uses the largest whole multiple that fits. */
+static void leland_fullscreen(SDL_Window *win, int on) {
+    g_fs_hide = on;
+    SDL_SetWindowFullscreen(win, on ? SDL_WINDOW_FULLSCREEN_DESKTOP : 0);
+}
+
+#define MENU_TOP (g_fs_hide ? 0 : MENU_H)
 static void layout(int win_w, int win_h, SDL_Rect *dst) {
-    int aw = win_w, ah = win_h - MENU_H;
+    int aw = win_w, ah = win_h - MENU_TOP;
     if (aw < 1) aw = 1;
     if (ah < 1) ah = 1;
     if (g_set.integer_scale) {
@@ -474,7 +521,7 @@ static void layout(int win_w, int win_h, SDL_Rect *dst) {
         dst->h = aw * LELAND_H / LELAND_W;
     }
     dst->x = (win_w - dst->w) / 2;
-    dst->y = MENU_H + (ah - dst->h) / 2;
+    dst->y = MENU_TOP + (ah - dst->h) / 2;
 }
 
 /* Client size whose game area (below the menu bar) is exactly 4:3.
@@ -939,11 +986,11 @@ int main(int argc, char **argv) {
             int ww = g_set.win_w, wh = g_set.win_h;
             Uint32 flags = SDL_WINDOW_SHOWN | SDL_WINDOW_RESIZABLE;
             if (!ww || !wh) {
-                ww = LELAND_W * g_set.scale;
-                wh = LELAND_H * g_set.scale + MENU_H;
+                /* First launch: half the screen width, 4:3 game area. */
+                ap_default_window_size(MENU_H, &ww, &wh);
             }
             snap43(1, &ww, &wh); /* older inis may hold a non-4:3 size */
-            if (g_set.fullscreen) flags |= SDL_WINDOW_FULLSCREEN_DESKTOP;
+            if (g_set.fullscreen) { flags |= SDL_WINDOW_FULLSCREEN_DESKTOP; g_fs_hide = 1; }
             win = SDL_CreateWindow(g_embedded && g_have_game ? machine_name(leland_machine_id(g_board)) : "ArcadePort",
                                    SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, ww, wh, flags);
             if (!win) {
@@ -1081,6 +1128,12 @@ int main(int argc, char **argv) {
                         typed[n + 1] = 0;
                     }
                 } else if (ev.type == SDL_KEYDOWN && ev.key.keysym.sym == SDLK_ESCAPE) menu = 0;
+                else if (ev.type == SDL_KEYDOWN && ev.key.keysym.sym == SDLK_RETURN && !ev.key.repeat &&
+                         (SDL_GetModState() & KMOD_ALT) && !binding && !typing) {
+                    g_set.fullscreen = !g_set.fullscreen;
+                    leland_fullscreen(win, g_set.fullscreen);
+                    save_ini();
+                }
                 else if (ev.type == SDL_KEYDOWN && ev.key.keysym.sym == SDLK_F11 && !ev.key.repeat) {
                     g_set.show_fps = !g_set.show_fps;
                     save_ini();
@@ -1120,6 +1173,19 @@ int main(int argc, char **argv) {
                             } else if (item == 2) {
                                 g_set.player = (g_set.player + 1) % leland_machine_players(g_board);
                                 save_ini();
+                            } else if (item == 3) {
+                                menu = 0;
+#ifdef _WIN32
+                                if (ap_controls_dialog(win, &g_ctl)) {
+                                    g_ctl.loaded = 1;
+                                    if (g_ctl.key[0][AP_LEFT]) g_set.key_left = g_ctl.key[0][AP_LEFT];
+                                    if (g_ctl.key[0][AP_RIGHT]) g_set.key_right = g_ctl.key[0][AP_RIGHT];
+                                    if (g_ctl.key[0][AP_B1]) g_set.key_gas = g_ctl.key[0][AP_B1];
+                                    if (g_ctl.key[0][AP_B2]) g_set.key_nitro = g_ctl.key[0][AP_B2];
+                                    save_ini();
+                                    snprintf(g_status, sizeof g_status, "Controls saved");
+                                }
+#endif
                             }
                         } else if (menu == 3) {
                             if (item == 0) {
@@ -1138,7 +1204,7 @@ int main(int argc, char **argv) {
                                 save_ini();
                             } else if (item == 2) {
                                 g_set.fullscreen = !g_set.fullscreen;
-                                SDL_SetWindowFullscreen(win, g_set.fullscreen ? SDL_WINDOW_FULLSCREEN_DESKTOP : 0);
+                                leland_fullscreen(win, g_set.fullscreen);
                                 save_ini();
                             } else if (item == 3) {
                                 g_set.crt = (g_set.crt + 25) % 125;
@@ -1199,6 +1265,30 @@ int main(int argc, char **argv) {
                 if (keys[SDL_SCANCODE_1]) ctl.start[0] = 1;
                 if (keys[SDL_SCANCODE_2]) ctl.start[1] = 1;
             }
+            /* Phase 7d bindings: keyboard per player, plus digital pad bindings.
+               The classic analog steering / trigger behaviour stays as well. */
+            {
+                int np = leland_machine_players(g_board);
+                for (i = 0; i < np && i < 3; i++) {
+                    int step = g_set.sensitivity / 8;
+                    if (step < 1) step = 1;
+                    if (i != g_set.player) {
+                        if (ap_key_down(&g_ctl, keys, i, AP_LEFT)) ctl.wheel_delta[i] -= step;
+                        if (ap_key_down(&g_ctl, keys, i, AP_RIGHT)) ctl.wheel_delta[i] += step;
+                        if (ap_key_down(&g_ctl, keys, i, AP_B1)) ctl.pedal[i] = 255;
+                        if (ap_key_down(&g_ctl, keys, i, AP_B2)) ctl.nitro[i] = 1;
+                    } else if (g_ctl.loaded) {
+                        /* Rebound P1: use the dialog bindings instead of the legacy keys. */
+                        ctl.wheel_delta[i] = 0; ctl.pedal[i] = 0; ctl.nitro[i] = 0;
+                        if (ap_key_down(&g_ctl, keys, i, AP_LEFT)) ctl.wheel_delta[i] -= step;
+                        if (ap_key_down(&g_ctl, keys, i, AP_RIGHT)) ctl.wheel_delta[i] += step;
+                        if (ap_key_down(&g_ctl, keys, i, AP_B1)) ctl.pedal[i] = 255;
+                        if (ap_key_down(&g_ctl, keys, i, AP_B2)) ctl.nitro[i] = 1;
+                    }
+                    if (ap_key_down(&g_ctl, keys, i, AP_COIN)) ctl.coin[i] = 1;
+                    if (ap_key_down(&g_ctl, keys, i, AP_START)) ctl.start[i] = 1;
+                }
+            }
             for (i = 0; i < 3; i++) {
                 int p = i;
                 Sint16 axis, trig;
@@ -1208,6 +1298,16 @@ int main(int argc, char **argv) {
                 trig = SDL_GameControllerGetAxis(pad[i], SDL_CONTROLLER_AXIS_TRIGGERRIGHT);
                 if (trig > 800) ctl.pedal[p] = (int)trig * 255 / 32767;
                 if (SDL_GameControllerGetButton(pad[i], SDL_CONTROLLER_BUTTON_A)) ctl.nitro[p] = 1;
+                {
+                    int step = g_set.sensitivity / 8;
+                    if (step < 1) step = 1;
+                    if (g_ctl.pad[p][AP_LEFT] != AP_PAD_AXIS(SDL_CONTROLLER_AXIS_LEFTX, 0) && ap_pad_down(&g_ctl, pad[i], p, AP_LEFT)) ctl.wheel_delta[p] -= step;
+                    if (g_ctl.pad[p][AP_RIGHT] != AP_PAD_AXIS(SDL_CONTROLLER_AXIS_LEFTX, 1) && ap_pad_down(&g_ctl, pad[i], p, AP_RIGHT)) ctl.wheel_delta[p] += step;
+                    if (g_ctl.pad[p][AP_B1] != AP_PAD_AXIS(SDL_CONTROLLER_AXIS_TRIGGERRIGHT, 1) && ap_pad_down(&g_ctl, pad[i], p, AP_B1)) ctl.pedal[p] = 255;
+                    if (g_ctl.pad[p][AP_B2] != AP_PAD_BTN(SDL_CONTROLLER_BUTTON_A) && ap_pad_down(&g_ctl, pad[i], p, AP_B2)) ctl.nitro[p] = 1;
+                    if (ap_pad_down(&g_ctl, pad[i], p, AP_COIN)) ctl.coin[p] = 1;
+                    if (ap_pad_down(&g_ctl, pad[i], p, AP_START)) ctl.start[p] = 1;
+                }
             }
             if (g_have_game) {
                 leland_set_controls(g_board, &ctl);
@@ -1266,6 +1366,7 @@ int main(int argc, char **argv) {
             {
                 SDL_Rect bar = {0, 0, win_w, MENU_H};
                 SDL_Rect dst = {dx, dy, dw, dh};
+                if (!g_fs_hide) {
                 SDL_SetRenderDrawColor(ren, 28, 32, 40, 255);
                 SDL_RenderFillRect(ren, &bar);
                 for (i = 0; i < 5; i++) {
@@ -1273,8 +1374,9 @@ int main(int argc, char **argv) {
                     if (menu == i + 1) col = (SDL_Color){255, 196, 64, 255};
                     draw_text(ren, 8 + i * MENU_SLOT, 7, menus[i], col);
                 }
+                }
                 SDL_RenderCopy(ren, tex, NULL, &dst);
-                if (menu) {
+                if (menu && !g_fs_hide) {
                     SDL_Rect box = {menu_box_x(menu, win_w), MENU_H, MENU_BOX_W, 8 + 16 * menu_count(menu)};
                     const char *items[6];
                     char line[64];
@@ -1297,12 +1399,21 @@ int main(int argc, char **argv) {
                         items[0] = line;
                         items[1] = "Bind keys";
                         items[2] = "Next player";
+#ifdef _WIN32
+                        items[3] = "Controls...";
+                        n = 4;
+#else
                         n = 3;
+#endif
                     } else if (menu == 3) {
                         snprintf(line, sizeof line, "Window size %dx", g_set.scale);
                         items[0] = line;
                         items[1] = g_set.integer_scale ? "Integer scale on" : "Integer scale off";
+#ifdef _WIN32
+                        items[2] = g_set.fullscreen ? "Window (Alt+Enter)" : "Fullscreen (Alt+Enter)";
+#else
                         items[2] = g_set.fullscreen ? "Window" : "Fullscreen";
+#endif
                         items[3] = "CRT";
                         items[4] = g_set.vsync ? "Vsync on" : "Vsync off";
                         items[5] = g_set.show_fps ? "FPS display on" : "FPS display off";
@@ -1319,7 +1430,7 @@ int main(int argc, char **argv) {
                     for (i = 0; i < n; i++)
                         draw_text(ren, box.x + 6, box.y + 6 + i * 16, items[i], (SDL_Color){240, 240, 240, 255});
                 }
-                if (win_w > 8 + 5 * MENU_SLOT + 40)
+                if (!g_fs_hide && win_w > 8 + 5 * MENU_SLOT + 40)
                     draw_text(ren, 8 + 5 * MENU_SLOT + 8, 7, typing && typed[0] ? typed : g_status,
                               (SDL_Color){160, 176, 190, 255});
             }

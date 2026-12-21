@@ -197,3 +197,25 @@ build. Next: owner retest on Windows 10.
 - **Drag-and-drop (`src/app/arcadeport.c`):** Fixed `CommandLineToArgvW` UTF-16 path handling and `SDL_DROPFILE` CPS-2 probing so dragging `avsp.zip` onto `arcadeport.exe` or its window launches cleanly.
 - **Release:** `arcadeport-windows-phase7c.zip` published on GitHub Release `v0.7.2-phase7c` (ROM-free, static zlib, zero non-Windows DLL imports verified via `objdump -p`).
 - **Next:** Owner Windows 10 retest of AvP Stage 1 graphics, menu bar, and drag-and-drop `avsp.zip`.
+
+## Phase 7d status (2026-12-21)
+
+- Owner verified Phase 7c AvP: flawless gameplay on Windows 10.
+- New src/app/controls_ui.c/.h: shared binding model (ap_controls, up to
+  4 players x 10 actions, keyboard scancode + gamepad code per binding)
+  and the Win32 Controls dialog (ap_controls_dialog). Used by arcadeport.c
+  (Leland) and cps2_run.c (CPS-2) via Controls > Controls...
+  Ini keys: bind_key_p<N>_<action>, bind_pad_p<N>_<action>;
+  ap_controls.loaded is 0 until such lines exist, and both runtimes keep
+  their old input code while it is 0.
+- Gamepad codes: 0 none, 1+button SDL button, 100+2*axis (+1 positive).
+- ap_default_window_size(menu_h, &w, &h): first-launch size = half the
+  usable screen width, 4:3. CPS-2 stores win_w/win_h on exit.
+- Fullscreen: Alt+Enter / Video menu; g_fs_hide (Leland) and c_fs_hide
+  (CPS-2) drop the drawn menu bar height to 0 while fullscreen. The top menu
+  bar is drawn by SDL inside the client area, not a native Win32 menu, so
+  there is no SetMenu involved.
+- Unused helpers ap_native_* in controls_ui.c are leftovers for a native
+  menu bar and are not called.
+- Release: v0.7.3-phase7d. Next: owner test of the dialog on Windows 10;
+  then D&D (ddtod/ddsom): 4 players, 4 buttons (enable AP_B4), set tables.

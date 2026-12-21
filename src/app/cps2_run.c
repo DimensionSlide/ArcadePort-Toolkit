@@ -6,6 +6,7 @@
 #include <SDL.h>
 
 #include "arcadeport/boards/cps2.h"
+#include "controls_ui.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -183,6 +184,38 @@ static const uint8_t *glyph(char c) {
 }
 
 
+static ap_controls g_cctl;
+static int c_fs_hide;  /* fullscreen hides the drawn top menu bar */
+#define CTOP (c_fs_hide ? 0 : CMENU_H)
+
+/* Alien vs. Predator: 3 players; Up Down Left Right Attack Jump Special Coin Start.
+   (Ready for 4 players / 4 buttons: raise num_players and enable AP_B4.) */
+static void csetup_controls(void) {
+    static const int dk[3][9] = {
+        {SDL_SCANCODE_UP, SDL_SCANCODE_DOWN, SDL_SCANCODE_LEFT, SDL_SCANCODE_RIGHT, SDL_SCANCODE_Z, SDL_SCANCODE_X, SDL_SCANCODE_C, SDL_SCANCODE_5, SDL_SCANCODE_1},
+        {SDL_SCANCODE_R, SDL_SCANCODE_F, SDL_SCANCODE_D, SDL_SCANCODE_G, SDL_SCANCODE_A, SDL_SCANCODE_S, SDL_SCANCODE_Q, SDL_SCANCODE_6, SDL_SCANCODE_2},
+        {SDL_SCANCODE_I, SDL_SCANCODE_K, SDL_SCANCODE_J, SDL_SCANCODE_L, SDL_SCANCODE_U, SDL_SCANCODE_O, SDL_SCANCODE_P, SDL_SCANCODE_7, SDL_SCANCODE_3}};
+    static const int dp[9] = {AP_PAD_BTN(SDL_CONTROLLER_BUTTON_DPAD_UP), AP_PAD_BTN(SDL_CONTROLLER_BUTTON_DPAD_DOWN),
+        AP_PAD_BTN(SDL_CONTROLLER_BUTTON_DPAD_LEFT), AP_PAD_BTN(SDL_CONTROLLER_BUTTON_DPAD_RIGHT),
+        AP_PAD_BTN(SDL_CONTROLLER_BUTTON_X), AP_PAD_BTN(SDL_CONTROLLER_BUTTON_A), AP_PAD_BTN(SDL_CONTROLLER_BUTTON_B),
+        AP_PAD_BTN(SDL_CONTROLLER_BUTTON_BACK), AP_PAD_BTN(SDL_CONTROLLER_BUTTON_START)};
+    static const int acts[9] = {AP_UP, AP_DOWN, AP_LEFT, AP_RIGHT, AP_B1, AP_B2, AP_B3, AP_COIN, AP_START};
+    int p, a;
+    ap_controls_init(&g_cctl, 3);
+    ap_controls_action(&g_cctl, AP_UP, "Up", "up");
+    ap_controls_action(&g_cctl, AP_DOWN, "Down", "down");
+    ap_controls_action(&g_cctl, AP_LEFT, "Left", "left");
+    ap_controls_action(&g_cctl, AP_RIGHT, "Right", "right");
+    ap_controls_action(&g_cctl, AP_B1, "Attack", "attack");
+    ap_controls_action(&g_cctl, AP_B2, "Jump", "jump");
+    ap_controls_action(&g_cctl, AP_B3, "Special", "special");
+    ap_controls_action(&g_cctl, AP_COIN, "Coin", "coin");
+    ap_controls_action(&g_cctl, AP_START, "Start", "start");
+    for (p = 0; p < 3; p++)
+        for (a = 0; a < 9; a++) { g_cctl.def_key[p][acts[a]] = dk[p][a]; g_cctl.def_pad[p][acts[a]] = dp[a]; }
+    ap_controls_reset(&g_cctl, -1);
+}
+
 /* ---- Phase 7c: same top menu bar as the Leland runtime, for CPS-2 ---- */
 #include <SDL_syswm.h>
 #define CMENU_H 22
@@ -272,7 +305,7 @@ static int cmenu_box_x(int menu, int win_w) {
 
 /* Fit the 4:3 picture into the area under the menu bar and center it. */
 static void cmenu_layout(int win_w, int win_h, int integer_scale, SDL_Rect *dst) {
-    int aw = win_w, ah = win_h - CMENU_H;
+    int aw = win_w, ah = win_h - CTOP;
     if (aw < 1) aw = 1;
     if (ah < 1) ah = 1;
     if (integer_scale) {
@@ -288,7 +321,7 @@ static void cmenu_layout(int win_w, int win_h, int integer_scale, SDL_Rect *dst)
         dst->w = aw; dst->h = aw * 3 / 4;
     }
     dst->x = (win_w - dst->w) / 2;
-    dst->y = CMENU_H + (ah - dst->h) / 2;
+    dst->y = CTOP + (ah - dst->h) / 2;
 }
 
 #ifdef _WIN32
@@ -363,6 +396,7 @@ static int SDLCALL clive_resize(void *ud, SDL_Event *ev) {
 
 typedef struct cset_s {
     int scale, fullscreen, vsync, integer_scale;
+    int win_w, win_h;
     int key[8]; /* up down left right b1 b2 b3 start */
 } cset_s;
 static const int ckey_def[8] = {SDL_SCANCODE_UP, SDL_SCANCODE_DOWN, SDL_SCANCODE_LEFT, SDL_SCANCODE_RIGHT,
@@ -374,7 +408,7 @@ static void cset_read(const char *path, cset_s *s) {
     FILE *f = fopen(path, "r");
     char line[200];
     int i;
-    s->scale = 2; s->fullscreen = 0; s->vsync = 1; s->integer_scale = 0;
+    s->scale = 2; s->fullscreen = 0; s->vsync = 1; s->integer_scale = 0; s->win_w = 0; s->win_h = 0;
     for (i = 0; i < 8; i++) s->key[i] = ckey_def[i];
     if (!f) return;
     while (fgets(line, sizeof line, f)) {
@@ -383,6 +417,8 @@ static void cset_read(const char *path, cset_s *s) {
         else if (sscanf(line, "fullscreen=%d", &v) == 1) s->fullscreen = v;
         else if (sscanf(line, "vsync=%d", &v) == 1) s->vsync = v;
         else if (sscanf(line, "integer_scale=%d", &v) == 1) s->integer_scale = v;
+        else if (sscanf(line, "win_w=%d", &v) == 1) s->win_w = v;
+        else if (sscanf(line, "win_h=%d", &v) == 1) s->win_h = v;
         for (i = 0; i < 8; i++) {
             char k[40];
             snprintf(k, sizeof k, "%s=%%d", ckey_name[i]);
@@ -401,6 +437,8 @@ static void cset_write(const char *path, const cset_s *s, const ini_s *ini) {
     fprintf(f, "volume=%d\nmute=%d\nshow_fps=%d\ncrt=%d\n", ini->volume, ini->mute, ini->show_fps, ini->crt);
     fprintf(f, "scale=%d\nfullscreen=%d\nvsync=%d\ninteger_scale=%d\n", s->scale, s->fullscreen, s->vsync, s->integer_scale);
     for (i = 0; i < 8; i++) fprintf(f, "%s=%d\n", ckey_name[i], s->key[i]);
+    fprintf(f, "win_w=%d\nwin_h=%d\n", s->win_w, s->win_h);
+    ap_controls_write(f, &g_cctl);
     fclose(f);
 }
 
@@ -510,12 +548,24 @@ int cps2_app_run(int argc, char **argv, const uint8_t *overlay, size_t overlay_s
         mstatus[0] = 0;
         ini_read(inipath, &ini);
         cset_read(inipath, &cs);
+        csetup_controls();
+        {
+            /* Older inis: P1 keyboard follows the old cps2_key_* values until rebound. */
+            static const int la[8] = {AP_UP, AP_DOWN, AP_LEFT, AP_RIGHT, AP_B1, AP_B2, AP_B3, AP_START};
+            int k;
+            for (k = 0; k < 8; k++) g_cctl.def_key[0][la[k]] = cs.key[k];
+            ap_controls_load(&g_cctl, inipath);
+        }
         snprintf(title, sizeof title, "%s - ArcadePort", cps2_title(cps2_machine_id(b)));
         {
             Uint32 wflags = SDL_WINDOW_SHOWN | SDL_WINDOW_RESIZABLE;
-            if (cs.fullscreen) wflags |= SDL_WINDOW_FULLSCREEN_DESKTOP;
-            win = SDL_CreateWindow(title, SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED,
-                                   CMENU_NW * cs.scale, CMENU_NH * cs.scale + CMENU_H, wflags);
+            int ww0 = cs.win_w, wh0 = cs.win_h;
+            if (cs.fullscreen) { wflags |= SDL_WINDOW_FULLSCREEN_DESKTOP; c_fs_hide = 1; }
+            if (ww0 < CMENU_NW || wh0 < CMENU_NH + CMENU_H || ww0 > 16384 || wh0 > 16384) {
+                /* First launch: half the screen width, 4:3 game area. */
+                ap_default_window_size(CMENU_H, &ww0, &wh0);
+            }
+            win = SDL_CreateWindow(title, SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, ww0, wh0, wflags);
         }
         if (!win || !fb) return 1;
         SDL_SetWindowMinimumSize(win, CMENU_NW, CMENU_NH + CMENU_H);
@@ -565,7 +615,11 @@ int cps2_app_run(int argc, char **argv, const uint8_t *overlay, size_t overlay_s
                 }
                 if (ev.type == SDL_MOUSEBUTTONDOWN && ev.button.button == SDL_BUTTON_LEFT) {
                     int x = ev.button.x, y = ev.button.y, cur_w, cur_h, box_x;
+#ifdef _WIN32
+                    static const int counts[5] = {3, 3, 6, 2, 1};
+#else
                     static const int counts[5] = {3, 2, 6, 2, 1};
+#endif
                     SDL_GetWindowSize(win, &cur_w, &cur_h);
                     box_x = menu > 0 ? cmenu_box_x(menu, cur_w) : 0;
                     if (y < CMENU_H) {
@@ -587,6 +641,14 @@ int cps2_app_run(int argc, char **argv, const uint8_t *overlay, size_t overlay_s
                                 for (k = 0; k < 8; k++) cs.key[k] = ckey_def[k];
                                 cset_write(inipath, &cs, &ini);
                                 snprintf(mstatus, sizeof mstatus, "Default keys restored");
+#ifdef _WIN32
+                            } else if (item == 2) {
+                                if (ap_controls_dialog(win, &g_cctl)) {
+                                    g_cctl.loaded = 1;
+                                    cset_write(inipath, &cs, &ini);
+                                    snprintf(mstatus, sizeof mstatus, "Controls saved");
+                                }
+#endif
                             }
                         } else if (menu == 3) {
                             if (item == 0) {
@@ -599,6 +661,7 @@ int cps2_app_run(int argc, char **argv, const uint8_t *overlay, size_t overlay_s
                             } else if (item == 1) { cs.integer_scale = !cs.integer_scale; cset_write(inipath, &cs, &ini); }
                             else if (item == 2) {
                                 cs.fullscreen = !cs.fullscreen;
+                                c_fs_hide = cs.fullscreen;
                                 SDL_SetWindowFullscreen(win, cs.fullscreen ? SDL_WINDOW_FULLSCREEN_DESKTOP : 0);
                                 cset_write(inipath, &cs, &ini);
                             } else if (item == 3) { ini.crt = (ini.crt + 25) % 125; cset_write(inipath, &cs, &ini); }
@@ -621,12 +684,16 @@ int cps2_app_run(int argc, char **argv, const uint8_t *overlay, size_t overlay_s
                     if (ev.key.keysym.scancode == SDL_SCANCODE_M) ini.mute = !ini.mute;
                     if (ev.key.keysym.scancode == SDL_SCANCODE_RETURN && (SDL_GetModState() & KMOD_ALT)) {
                         Uint32 fl = SDL_GetWindowFlags(win);
-                        SDL_SetWindowFullscreen(win, (fl & SDL_WINDOW_FULLSCREEN_DESKTOP) ? 0 : SDL_WINDOW_FULLSCREEN_DESKTOP);
+                        cs.fullscreen = (fl & SDL_WINDOW_FULLSCREEN_DESKTOP) ? 0 : 1;
+                        c_fs_hide = cs.fullscreen;
+                        SDL_SetWindowFullscreen(win, cs.fullscreen ? SDL_WINDOW_FULLSCREEN_DESKTOP : 0);
+                        cset_write(inipath, &cs, &ini);
                     }
                 }
             }
             keys = SDL_GetKeyboardState(NULL);
             memset(&c, 0, sizeof c);
+            if (!g_cctl.loaded) {
             c.up[0] = keys[cs.key[0]]; c.down[0] = keys[cs.key[1]];
             c.left[0] = keys[cs.key[2]]; c.right[0] = keys[cs.key[3]];
             c.b1[0] = keys[cs.key[4]] || keys[SDL_SCANCODE_LCTRL];
@@ -651,6 +718,27 @@ int cps2_app_run(int argc, char **argv, const uint8_t *overlay, size_t overlay_s
                 c.b3[i] |= SDL_GameControllerGetButton(p, SDL_CONTROLLER_BUTTON_B);
                 c.start[i] |= SDL_GameControllerGetButton(p, SDL_CONTROLLER_BUTTON_START);
                 c.coin[i] |= SDL_GameControllerGetButton(p, SDL_CONTROLLER_BUTTON_BACK);
+            }
+            } else {
+                /* Phase 7d Controls dialog bindings (keyboard + gamepad per player). */
+                for (i = 0; i < 3; i++) {
+                    SDL_GameController *p = i < npad ? pads[i] : NULL;
+                    c.up[i] = ap_key_down(&g_cctl, keys, i, AP_UP) || ap_pad_down(&g_cctl, p, i, AP_UP);
+                    c.down[i] = ap_key_down(&g_cctl, keys, i, AP_DOWN) || ap_pad_down(&g_cctl, p, i, AP_DOWN);
+                    c.left[i] = ap_key_down(&g_cctl, keys, i, AP_LEFT) || ap_pad_down(&g_cctl, p, i, AP_LEFT);
+                    c.right[i] = ap_key_down(&g_cctl, keys, i, AP_RIGHT) || ap_pad_down(&g_cctl, p, i, AP_RIGHT);
+                    c.b1[i] = ap_key_down(&g_cctl, keys, i, AP_B1) || ap_pad_down(&g_cctl, p, i, AP_B1);
+                    c.b2[i] = ap_key_down(&g_cctl, keys, i, AP_B2) || ap_pad_down(&g_cctl, p, i, AP_B2);
+                    c.b3[i] = ap_key_down(&g_cctl, keys, i, AP_B3) || ap_pad_down(&g_cctl, p, i, AP_B3);
+                    c.coin[i] = ap_key_down(&g_cctl, keys, i, AP_COIN) || ap_pad_down(&g_cctl, p, i, AP_COIN);
+                    c.start[i] = ap_key_down(&g_cctl, keys, i, AP_START) || ap_pad_down(&g_cctl, p, i, AP_START);
+                    if (p) {
+                        int ax = SDL_GameControllerGetAxis(p, SDL_CONTROLLER_AXIS_LEFTX);
+                        int ay = SDL_GameControllerGetAxis(p, SDL_CONTROLLER_AXIS_LEFTY);
+                        c.left[i] |= ax < -12000; c.right[i] |= ax > 12000;
+                        c.up[i] |= ay < -12000; c.down[i] |= ay > 12000;
+                    }
+                }
             }
             cps2_set_controls(b, &c);
             {
@@ -746,6 +834,7 @@ int cps2_app_run(int argc, char **argv, const uint8_t *overlay, size_t overlay_s
             }
             {
                 SDL_Rect bar = {0, 0, ww, CMENU_H};
+                if (!c_fs_hide) {
                 SDL_SetRenderDrawColor(ren, 28, 32, 40, 255);
                 SDL_RenderFillRect(ren, &bar);
                 for (i = 0; i < 5; i++)
@@ -784,6 +873,7 @@ int cps2_app_run(int argc, char **argv, const uint8_t *overlay, size_t overlay_s
                     for (k = 0; k < n; k++) menu_text(ren, box.x + 6, box.y + 6 + k * 16, items[k], (SDL_Color){240, 240, 240, 255});
                 }
             }
+                }
             SDL_RenderPresent(ren);
         }
         SDL_DelEventWatch(clive_resize, NULL);
@@ -792,6 +882,13 @@ int cps2_app_run(int argc, char **argv, const uint8_t *overlay, size_t overlay_s
             if (nf) { uint8_t *nb = (uint8_t *)malloc(cps2_nvram_size()); if (nb) { cps2_nvram_save(b, nb); fwrite(nb, 1, cps2_nvram_size(), nf); free(nb); } fclose(nf); }
         }
         if (audio) SDL_CloseAudioDevice(audio);
+        {
+            Uint32 fl = SDL_GetWindowFlags(win);
+            if (!(fl & (SDL_WINDOW_FULLSCREEN_DESKTOP | SDL_WINDOW_MAXIMIZED | SDL_WINDOW_MINIMIZED))) {
+                SDL_GetWindowSize(win, &cs.win_w, &cs.win_h);
+            }
+            cset_write(inipath, &cs, &ini);
+        }
         SDL_DestroyTexture(tex);
         SDL_DestroyRenderer(ren);
         SDL_DestroyWindow(win);

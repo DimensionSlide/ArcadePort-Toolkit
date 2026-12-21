@@ -106,7 +106,7 @@ add_executable(arcadeport_window src/backend/sdl2/main.c)
     target_include_directories(arcadeport_window PRIVATE ${CMAKE_SOURCE_DIR}/include)
     target_compile_options(arcadeport_window PRIVATE -Wall -Wextra)
 
-    add_executable(arcadeport src/app/arcadeport.c src/app/cps2_run.c)
+    add_executable(arcadeport src/app/arcadeport.c src/app/cps2_run.c src/app/controls_ui.c)
     if(ARCADEPORT_STATIC_SDL2)
         # Fold SDL2 (and libgcc/winpthread) into the exe: no SDL2.dll to ship.
         target_include_directories(arcadeport PRIVATE ${SDL2_STATIC_INCLUDE_DIRS})
@@ -174,3 +174,7 @@ add_test(NAME emit COMMAND ${CMAKE_COMMAND}
 add_test(NAME zexdoc COMMAND test_zex ${CMAKE_SOURCE_DIR}/third_party/zexall/zexdoc.com 25000000000)
 add_test(NAME zexall COMMAND test_zex ${CMAKE_SOURCE_DIR}/third_party/zexall/zexall.com 25000000000)
 set_tests_properties(zexdoc zexall PROPERTIES TIMEOUT 900)
+
+if(WIN32 AND SDL2_FOUND)
+    target_link_libraries(arcadeport PRIVATE comctl32)
+endif()

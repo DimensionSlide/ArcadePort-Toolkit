@@ -147,12 +147,12 @@ static void script_controls(const char *script, int frame, cps2_controls *c) {
     }
 }
 
-typedef struct ini_s { int volume, mute, show_fps, crt, scale; } ini_s;
+typedef struct ini_s { int volume, mute, show_fps, crt, scale, no_spell_pause; } ini_s;
 
 static void ini_read(const char *path, ini_s *s) {
     FILE *f = fopen(path, "r");
     char line[200];
-    s->volume = 80; s->mute = 0; s->show_fps = 1; s->crt = 25; s->scale = 2;
+    s->volume = 80; s->mute = 0; s->show_fps = 1; s->crt = 25; s->scale = 2; s->no_spell_pause = 0;
     if (!f) return;
     while (fgets(line, sizeof line, f)) {
         int v;
@@ -160,6 +160,7 @@ static void ini_read(const char *path, ini_s *s) {
         else if (sscanf(line, "mute=%d", &v) == 1) s->mute = v;
         else if (sscanf(line, "show_fps=%d", &v) == 1) s->show_fps = v;
         else if (sscanf(line, "crt=%d", &v) == 1) s->crt = v;
+        else if (sscanf(line, "no_spell_pause=%d", &v) == 1) s->no_spell_pause = v != 0;
     }
     fclose(f);
 }
@@ -211,6 +212,7 @@ static int c_fs_hide;  /* fullscreen hides the drawn top menu bar */
 /* Alien vs. Predator: 3 players; Up Down Left Right Attack Jump Special Coin Start.
    (Ready for 4 players / 4 buttons: raise num_players and enable AP_B4.) */
 static int g_dd;  /* Phase 8: D&D (4 players, 4 buttons) */
+static int g_nsp_avail;  /* Phase 9: No Spell-Pause available for this set */
 
 static void csetup_controls(void) {
     static const int dk[3][9] = {
@@ -476,6 +478,7 @@ static void cset_write(const char *path, const cset_s *s, const ini_s *ini) {
     int i;
     if (!f) return;
     fprintf(f, "volume=%d\nmute=%d\nshow_fps=%d\ncrt=%d\n", ini->volume, ini->mute, ini->show_fps, ini->crt);
+    fprintf(f, "no_spell_pause=%d\n", ini->no_spell_pause);
     fprintf(f, "scale=%d\nfullscreen=%d\nvsync=%d\ninteger_scale=%d\n", s->scale, s->fullscreen, s->vsync, s->integer_scale);
     for (i = 0; i < 8; i++) fprintf(f, "%s=%d\n", ckey_name[i], s->key[i]);
     fprintf(f, "win_w=%d\nwin_h=%d\n", s->win_w, s->win_h);
@@ -491,7 +494,8 @@ int cps2_app_run(int argc, char **argv, const uint8_t *overlay, size_t overlay_s
     char err[200] = "", logp[1200], nvpath[1200], inipath[1200], line[400];
     int prefer = set_from_name(machine_arg);
     int f;
-    (void)argc; (void)argv;
+    int cli_nsp = 0, ai;
+    for (ai = 1; ai < argc; ai++) if (argv && strcmp(argv[ai], "--no-spell-pause") == 0) cli_nsp = 1;
     snprintf(logp, sizeof logp, "%s%s.log", exe_dir, ini_base);
     snprintf(inipath, sizeof inipath, "%s%s.ini", exe_dir, ini_base);
     if (overlay && overlay_id) {
@@ -519,6 +523,7 @@ int cps2_app_run(int argc, char **argv, const uint8_t *overlay, size_t overlay_s
 
     if (nframes > 0) {
         FILE *wav = NULL;
+        if (cli_nsp) cps2_set_no_spell_pause(b, 1);
         long total = 0;
         if (framedir) {
 #ifdef _WIN32
@@ -591,6 +596,10 @@ int cps2_app_run(int argc, char **argv, const uint8_t *overlay, size_t overlay_s
         ini_read(inipath, &ini);
         cset_read(inipath, &cs);
         g_dd = cps2_is_dd(cps2_machine_id(b));
+        /* Phase 9: opt-in No Spell-Pause (D&D only; off = arcade behaviour) */
+        if (cli_nsp) ini.no_spell_pause = 1;
+        g_nsp_avail = cps2_spell_sites(b) > 0;
+        cps2_set_no_spell_pause(b, g_nsp_avail && ini.no_spell_pause);
         csetup_controls();
         {
             /* Older inis: P1 keyboard follows the old cps2_key_* values until rebound. */
@@ -676,7 +685,7 @@ int cps2_app_run(int argc, char **argv, const uint8_t *overlay, size_t overlay_s
                     if (y < CMENU_H) {
                         int slot = x >= 8 ? (x - 8) / CMENU_SLOT : -1;
                         menu = (slot >= 0 && slot < 5) ? slot + 1 : 0;
-                    } else if (menu && x >= box_x && x < box_x + CMENU_BOX_W && y < CMENU_H + 4 + 16 * counts[menu - 1]) {
+                    } else if (menu && x >= box_x && x < box_x + CMENU_BOX_W && y < CMENU_H + 4 + 16 * (counts[menu - 1] + (menu == 5 && g_nsp_avail ? 1 : 0))) {
                         int item = (y - CMENU_H - 4) / 16;
                         if (y < CMENU_H + 4) item = 0;
                         if (menu == 1) {
@@ -723,6 +732,12 @@ int cps2_app_run(int argc, char **argv, const uint8_t *overlay, size_t overlay_s
                             else if (item == 1) ini.mute = !ini.mute;
                             cset_write(inipath, &cs, &ini);
                         } else if (menu == 5 && item == 0) { ini.show_fps = !ini.show_fps; cset_write(inipath, &cs, &ini); }
+                        else if (menu == 5 && item == 1 && g_nsp_avail) {
+                            ini.no_spell_pause = !ini.no_spell_pause;
+                            cps2_set_no_spell_pause(b, ini.no_spell_pause);
+                            cset_write(inipath, &cs, &ini);
+                            snprintf(mstatus, sizeof mstatus, ini.no_spell_pause ? "No Spell-Pause on" : "No Spell-Pause off (arcade)");
+                        }
                         menu = 0;
                     } else menu = 0;
                 }
@@ -936,6 +951,7 @@ int cps2_app_run(int argc, char **argv, const uint8_t *overlay, size_t overlay_s
                         items[0] = ml; items[1] = ini.mute ? "Unmute" : "Mute"; n = 2;
                     } else {
                         items[0] = ini.show_fps ? "FPS display on" : "FPS display off"; n = 1;
+                        if (g_nsp_avail) { items[1] = ini.no_spell_pause ? "No Spell-Pause on" : "No Spell-Pause off"; n = 2; }
                     }
                     box.h = 8 + 16 * n;
                     SDL_SetRenderDrawColor(ren, 36, 42, 54, 255);

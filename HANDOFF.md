@@ -228,7 +228,7 @@ build. Next: owner retest on Windows 10.
 - 4P/4B input bits per MAME `cps2_4p4b`; Controls model uses 4 players and
   AP_B4 only for D&D (`g_dd` in `cps2_run.c`).
 - `cps2_ram16()` reads work RAM (used by local verification tools only).
-- No Spell-Pause: not implemented (see PROGRESS).
+- No Spell-Pause: implemented in Phase 9 (see below).
 - Release `v0.8.0-phase8`, `arcadeport-windows-phase8.zip` (ROM-free).
 
 
@@ -251,3 +251,20 @@ inserted with `TCM_INSERTITEMW`), and the Builder static labels use
 `SS_NOPREFIX` so `&` in game names is shown literally.
 Release zip (ROM-free): `/workspace/porting-toolkit/releases/arcadeport-windows-phase8c.zip`.
 Open items are unchanged from Phase 8b.
+
+
+## Phase 9 status (2026-12-22)
+
+Phase 9: opt-in **No Spell-Pause** for ddtod / ddsom (default off). Options
+menu entry (only for those games), saved as `no_spell_pause=` in the .ini,
+CLI `--no-spell-pause`. It patches only the in-memory decrypted opcode image
+(see `spell_find_sites()` in `src/boards/cps2.c` and docs/PROGRESS.md for the
+mechanism); ROMs are never modified. API: `cps2_set_no_spell_pause`,
+`cps2_no_spell_pause`, `cps2_spell_sites`, `cps2_spell_flag`. VERSIONINFO 0.9.0.0.
+Verified headless on Linux (OFF vs ON); owner test on Windows 10 pending.
+Release zip (ROM-free): `/workspace/porting-toolkit/releases/arcadeport-windows-phase9.zip`.
+No GitHub Release is published yet; wait for the owner's test result.
+Open: connected-controller picker per player. The Controls dialog labels
+button 3 "Magic/Item" and button 4 "Select", but in ddsom (Magic-User)
+button 4 cast the Fire Ball and button 3 opened the spell ring, so those two
+labels may be swapped (verify against MAME's ddsom input labels).

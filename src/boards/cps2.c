@@ -28,6 +28,8 @@
 typedef struct romdef { const char *name; uint8_t region; uint32_t offset, size, crc; uint8_t step; } romdef;
 /* region: 0 maincpu (word-interleaved bytes), 1 gfx (64-bit interleave), 2 audiocpu, 3 qsound, 4 key */
 
+#define SP_MAX 160
+
 struct cps2 {
     cps2_machine id;
     int dead;                 /* dead/Phoenix board: object output at fffff0 */
@@ -89,9 +91,14 @@ struct cps2 {
     char log[8192];
     size_t log_len;
     int loaded;
+
+    /* Phase 9: optional No Spell-Pause (D&D only). sp_site[i] is the byte
+       offset in 'opcodes' of the 16-bit immediate of a spell routine's
+       "move.b #1,<flag>(a5)" that freezes every object (see below). */
+    uint32_t sp_site[SP_MAX];
+    int sp_n, sp_on, sp_flag;
 };
 
-static cps2_t *g_cur;
 static cps2_t *g_cur; /* Musashi is a single global CPU */
 
 /* ------------------------------------------------------------ helpers */
@@ -1006,6 +1013,71 @@ static void decrypt_rom(cps2_t *b) {
     free(dst);
 }
 
+
+/* ---- Phase 9: No Spell-Pause (D&D Tower of Doom / Shadow over Mystara) ----
+   While a spell or magic item is cast the 68000 program freezes the whole
+   game: every spell routine's first state runs "move.b #1,<flag>(a5)"
+   (opcode 1B7C 0001 00xx) and the object update loops skip their work while
+   "tst.b <flag>(a5)" (4A2D 00xx) is non-zero; the routine's last state
+   clears the flag again. The flag offset differs per game and revision
+   (ddsom $3d, ddtod $5b), so it is found by signature: it is the a5-relative
+   byte that the program tests most often (hundreds of "tst.b" sites). The
+   spell routines are the "move.b #1,<flag>(a5)" sites inside the dense
+   cluster (gaps < 0x2000) of such sites; stray single sites elsewhere
+   (scripted events) are left alone. The patch only changes the in-memory
+   decrypted opcode image: the user's ROM files are never modified, and
+   turning the option off restores the original immediates exactly. */
+/* Collects the clustered "move.b #1,<flag>(a5)" immediates for one flag. */
+static int spell_cluster(const cps2_t *b, uint32_t n, int flag, uint32_t *out, int max) {
+    uint32_t all[1024];
+    int cnt = 0, k, run_start = 0, got = 0;
+    uint32_t i;
+    for (i = 0; i + 6 <= n && cnt < 1024; i += 2)
+        if (rd16be(b->opcodes + i) == 0x1b7c && rd16be(b->opcodes + i + 2) == 0x0001 && rd16be(b->opcodes + i + 4) == (uint16_t)flag)
+            all[cnt++] = i + 2;
+    for (k = 0; k <= cnt; k++) {
+        if (k == cnt || (k > 0 && all[k] - all[k - 1] > 0x2000)) {
+            if (k - run_start >= 8) {
+                int j;
+                for (j = run_start; j < k && got < max; j++) out[got++] = all[j];
+            }
+            run_start = k;
+        }
+    }
+    return got;
+}
+
+static void spell_find_sites(cps2_t *b) {
+    uint32_t i, n = b->rom_loaded ? b->rom_loaded : (uint32_t)ROM_SIZE;
+    uint32_t tst[256], tmp[SP_MAX];
+    int k;
+    memset(tst, 0, sizeof tst);
+    b->sp_n = 0; b->sp_on = 0; b->sp_flag = -1;
+    if (!cps2_is_dd(b->id) || n > ROM_SIZE) return;
+    for (i = 0; i + 4 <= n; i += 2)
+        if (rd16be(b->opcodes + i) == 0x4a2d && rd16be(b->opcodes + i + 2) < 0x100) tst[rd16be(b->opcodes + i + 2)]++;
+    /* candidates: flags tested in at least 150 places; the global freeze is
+       the one whose "set to 1" sites form the biggest cluster */
+    for (k = 0; k < 256; k++) {
+        int c;
+        if (tst[k] < 150) continue;
+        c = spell_cluster(b, n, k, tmp, SP_MAX);
+        if (c > b->sp_n) { memcpy(b->sp_site, tmp, (size_t)c * sizeof tmp[0]); b->sp_n = c; b->sp_flag = k; }
+    }
+}
+
+void cps2_set_no_spell_pause(cps2_t *b, int on) {
+    int i;
+    if (!b) return;
+    on = on ? 1 : 0;
+    for (i = 0; i < b->sp_n; i++) wr16be(b->opcodes + b->sp_site[i], on ? 0x0000 : 0x0001);
+    b->sp_on = b->sp_n ? on : 0;
+}
+int cps2_no_spell_pause(const cps2_t *b) { return b ? b->sp_on : 0; }
+/* Number of patched spell routines (0 = this set cannot use the option). */
+int cps2_spell_sites(const cps2_t *b) { return b ? b->sp_n : 0; }
+int cps2_spell_flag(const cps2_t *b) { return b ? b->sp_flag : -1; }
+
 /* ------------------------------------------------------------ lifecycle */
 
 cps2_t *cps2_create(cps2_machine m) {
@@ -1536,6 +1608,7 @@ static int finish_load(cps2_t *b, char *err, size_t errlen) {
         return -1;
     }
     decrypt_rom(b);
+    spell_find_sites(b);
     decode_gfx(b);
     b->loaded = 1;
     cps2_reset(b);

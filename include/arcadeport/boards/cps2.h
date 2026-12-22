@@ -85,6 +85,14 @@ uint32_t cps2_pc(const cps2_t *b);
 uint16_t cps2_ram16(const cps2_t *b, uint32_t addr);
 /* 1 for ddtod / ddsom sets (4 players, 4 buttons, spell-pause patch applies). */
 int cps2_is_dd(cps2_machine m);
+/* Phase 9: opt-in "No Spell-Pause" (default off, arcade behaviour). Only
+   meaningful for ddtod / ddsom; cps2_spell_sites() is 0 when the option is
+   not available for the loaded set. Reversible at any time; it patches the
+   in-memory opcode image only, never the ROM files. */
+void cps2_set_no_spell_pause(cps2_t *b, int on);
+int cps2_no_spell_pause(const cps2_t *b);
+int cps2_spell_sites(const cps2_t *b);
+int cps2_spell_flag(const cps2_t *b);
 
 #ifdef __cplusplus
 }

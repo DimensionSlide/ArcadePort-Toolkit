@@ -3,6 +3,44 @@
 Newest first. Each entry is a date, what was done, what works, what does not
 work yet, and what is next.
 
+## 2026-12-22 - Phase 9: optional No Spell-Pause for ddtod / ddsom
+
+### Done
+
+- **How the freeze works** (found by tracing the 68000 in the headless
+  build, then confirmed in code): casting a spell or magic item freezes all
+  game objects. Every spell routine's first state runs
+  `move.b #1,<flag>(a5)` (`1B7C 0001 00xx`); the object update loops test
+  `tst.b <flag>(a5)` (`4A2D 00xx`, about 290 places) and skip their work while
+  it is set; the routine's last state clears it. ddsom: flag `$3d(a5)` =
+  FF803D (set by 87 spell/item routines; a Fire Ball froze the game for
+  about 190 frames). ddtod: flag `$5b(a5)` = FF805B (20 routines; a Magic
+  Missile froze it for 99 frames). The offset differs per game, so it is
+  found by signature at load time: among the a5-relative bytes tested in
+  150+ places, the one whose "set to 1" sites form the biggest dense
+  cluster. Isolated single sites (scripted events) are not touched.
+- **The option** (`cps2_set_no_spell_pause()`): rewrites the 16-bit immediate
+  of those sites in the in-memory decrypted opcode image (1 -> 0) and
+  restores it when turned off. ROM files and the .gamebin are never changed.
+  Default OFF (arcade behaviour). Found in all 14 ddsom and all 13 ddtod
+  sets (87 / 20 sites; same signature in every revision and bootleg).
+- **UI**: Options > No Spell-Pause on/off (only shown for ddtod / ddsom),
+  saved as `no_spell_pause=0/1` in the game's .ini, toggles at runtime.
+  CLI: `arcadeport <zip> --no-spell-pause` (turns it on and saves it).
+- **Checked headless (Linux)**: Magic-User Fire Ball in ddsom (stage 1,
+  gnoll next to the caster) and Elf Magic Missile in ddtod (kobold next to
+  the caster). OFF: the flag stays 1 for the whole cast (181 and 91 frames)
+  and the enemy is frozen. ON: the flag is never set (0 frames), the enemy
+  keeps moving, the spell still fires and hits, the audio sample count is
+  identical, no crash. ctest 10/10.
+- Not checked on real Windows hardware yet. VERSIONINFO 0.9.0.0.
+
+### Not done / next
+
+- Owner test on Windows 10, then a GitHub Release if it is fine.
+- Only spells and items are covered; other freezes (scripted events, level
+  transitions) are deliberately left alone.
+
 ## 2026-12-22 - Phase 8c: Controls tab labels P1-P4, Builder "&" label fix
 
 ### Done

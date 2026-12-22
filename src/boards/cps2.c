@@ -1632,6 +1632,112 @@ int cps2_load_zip_mem(cps2_t *b, const uint8_t *zip, size_t zip_size, char *err,
     return finish_load(b, err, errlen);
 }
 
+/* Phase 8b: fast set check from the zip Central Directory (names, stored
+   sizes and stored CRC-32s), without inflating any ROM and without the
+   opcode decryption / GFX decode that a full load does. The full CRC check
+   still happens when the game is actually loaded or packed. */
+typedef struct cdent { char path[300]; uint32_t size, crc; } cdent;
+
+static int cd_list(const uint8_t *zip, size_t sz, cdent **out, int *count) {
+    const uint8_t *eocd = find_eocd(zip, sz);
+    uint32_t cd;
+    uint16_t entries, e;
+    cdent *list;
+    int k = 0;
+    if (!eocd) return -1;
+    entries = ru16(eocd + 10);
+    cd = ru32(eocd + 16);
+    list = (cdent *)calloc(entries ? entries : 1, sizeof *list);
+    if (!list) return -1;
+    for (e = 0; e < entries; e++) {
+        uint16_t nl, xl, cl;
+        const uint8_t *h;
+        if ((uint64_t)cd + 46 > sz) break;
+        h = zip + cd;
+        if (ru32(h) != 0x02014b50u) break;
+        nl = ru16(h + 28); xl = ru16(h + 30); cl = ru16(h + 32);
+        if ((uint64_t)cd + 46 + nl > sz) break;
+        if (nl < sizeof list[k].path && !(nl && h[46 + nl - 1] == '/')) {
+            memcpy(list[k].path, h + 46, nl);
+            list[k].path[nl] = 0;
+            list[k].crc = ru32(h + 16);
+            list[k].size = ru32(h + 24);
+            k++;
+        }
+        cd += 46u + nl + xl + cl;
+    }
+    *out = list;
+    *count = k;
+    return 0;
+}
+
+static int dd_set_present(cps2_machine id, const cdent *l, int n) {
+    const ddset *s = &dd_sets[id - CPS2_DDSOM];
+    int i, k;
+    for (i = 0; i < s->count; i++) {
+        const ddrom *r = &dd_roms[s->first + i];
+        int hit = 0;
+        for (k = 0; k < n && !hit; k++) hit = l[k].crc == r->crc && l[k].size == r->size;
+        if (!hit) return 0;
+    }
+    return s->count > 0;
+}
+
+static int avsp_set_present(cps2_machine id, const cdent *l, int n) {
+    const setdef *s = &sets[id - 16];
+    romdef list[20];
+    int cnt = 0, i, k;
+    list[cnt++] = (romdef){ s->p3, 0, 0, 0x80000, s->c3, 2 };
+    list[cnt++] = (romdef){ s->p4, 0, 0, 0x80000, s->c4, 2 };
+    for (i = 0; i < (int)(sizeof common_roms / sizeof common_roms[0]); i++) {
+        romdef r = common_roms[i];
+        if (s->p6 && strcmp(r.name, "avp.06") == 0) { r.name = s->p6; r.crc = s->c6; }
+        list[cnt++] = r;
+    }
+    list[cnt++] = (romdef){ s->key, 4, 0, 20, s->ck, 1 };
+    for (i = 0; i < cnt; i++) {
+        const romdef *r = &list[i];
+        int got = 0;
+        for (k = 0; k < n && !got; k++) {
+            const char *dir = s->dir;
+            int hit = path_is(l[k].path, dir, r->name);
+            if (!hit && dir[0] && r->region != 4) {
+                int own = 0, j;
+                for (j = 0; j < 6; j++)
+                    if (j != id - 16 && path_is(l[k].path, sets[j].dir[0] ? sets[j].dir : "\x01", r->name)) own = 1;
+                if (!own) hit = path_is(l[k].path, "", r->name);
+            }
+            if (hit && l[k].size == r->size && l[k].crc == r->crc) got = 1;
+        }
+        if (!got) return 0;
+    }
+    return 1;
+}
+
+static int set_present(cps2_machine id, const cdent *l, int n) {
+    if (!cps2_is_machine(id)) return 0;
+    return cps2_is_dd(id) ? dd_set_present(id, l, n) : avsp_set_present(id, l, n);
+}
+
+int cps2_zip_set_ok(cps2_machine id, const uint8_t *zip, size_t zip_size) {
+    cdent *l = NULL;
+    int n = 0, ok;
+    if (!zip || cd_list(zip, zip_size, &l, &n) != 0) return 0;
+    ok = set_present(id, l, n);
+    free(l);
+    return ok;
+}
+
+int cps2_zip_variants(const uint8_t *zip, size_t zip_size, int *ids, int max) {
+    cdent *l = NULL;
+    int n = 0, i, k = 0;
+    if (!zip || cd_list(zip, zip_size, &l, &n) != 0) return 0;
+    for (i = 16; i <= CPS2_LAST && k < max; i++)
+        if (set_present((cps2_machine)i, l, n)) ids[k++] = i;
+    free(l);
+    return k;
+}
+
 int cps2_load_zip(cps2_t *b, const char *path, char *err, size_t errlen) {
     FILE *f = fopen(path, "rb");
     uint8_t *zip;

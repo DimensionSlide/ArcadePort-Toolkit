@@ -6,8 +6,8 @@
 1 24 "@AP_BUILDER_MANIFEST@"
 
 VS_VERSION_INFO VERSIONINFO
- FILEVERSION 0,8,0,0
- PRODUCTVERSION 0,8,0,0
+ FILEVERSION 0,8,1,0
+ PRODUCTVERSION 0,8,1,0
  FILEFLAGSMASK 0x3fL
  FILEFLAGS 0x0L
  FILEOS VOS_NT_WINDOWS32
@@ -20,12 +20,12 @@ BEGIN
         BEGIN
             VALUE "CompanyName", "DimensionSlide"
             VALUE "FileDescription", "ArcadePort Builder - make a standalone game exe from your own MAME zip"
-            VALUE "FileVersion", "0.8.0.0"
+            VALUE "FileVersion", "0.8.1.0"
             VALUE "InternalName", "ArcadePortBuilder"
             VALUE "LegalCopyright", "Copyright (c) DimensionSlide. MIT License."
             VALUE "OriginalFilename", "ArcadePortBuilder.exe"
             VALUE "ProductName", "ArcadePort Toolkit"
-            VALUE "ProductVersion", "0.8.0.0"
+            VALUE "ProductVersion", "0.8.1.0"
         END
     END
     BLOCK "VarFileInfo"

@@ -67,3 +67,8 @@ int ap_native_take_command(void);
 #endif
 
 #endif
+
+/* Phase 8b: modal Version Selector. labels[n] are UTF-8 lines, preselect is
+   highlighted. Returns the chosen index, -1 on Cancel, or -2 when no GUI is
+   available (non-Windows build) so the caller keeps its automatic choice. */
+int ap_version_dialog(const char *zip_name, const char *const *labels, int n, int preselect);

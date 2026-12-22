@@ -7,6 +7,7 @@
 
 #include "arcadeport/boards/cps2.h"
 #include "controls_ui.h"
+int ap_runtime_open_dropped(const char *zip);
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -643,7 +644,14 @@ int cps2_app_run(int argc, char **argv, const uint8_t *overlay, size_t overlay_s
             while (SDL_PollEvent(&ev)) {
                 if (ev.type == SDL_QUIT) quit = 1;
                 if (ev.type == SDL_DROPFILE && ev.drop.file) {
+#ifdef _WIN32
+                    /* Phase 8b: a zip dropped into the CPS-2 window is opened
+                       (with the Version Selector when it holds several). */
+                    if (!overlay && ap_runtime_open_dropped(ev.drop.file)) quit = 1;
+                    else snprintf(mstatus, sizeof mstatus, "This zip has no supported game");
+#else
                     snprintf(mstatus, sizeof mstatus, "Drop zips on arcadeport.exe or use the Builder");
+#endif
                     SDL_free(ev.drop.file);
                 }
                 if (binding && ev.type == SDL_KEYDOWN && !ev.key.repeat) {
@@ -910,6 +918,9 @@ int cps2_app_run(int argc, char **argv, const uint8_t *overlay, size_t overlay_s
                         items[0] = "Reset"; items[1] = paused ? "Resume" : "Pause"; items[2] = "Quit"; n = 3;
                     } else if (menu == 2) {
                         items[0] = "Bind keys"; items[1] = "Default keys"; n = 2;
+#ifdef _WIN32
+                        items[2] = "Controls..."; n = 3; /* Phase 8b: was clickable but never drawn */
+#endif
                     } else if (menu == 3) {
                         snprintf(ml, sizeof ml, "Window size %dx", cs.scale);
                         items[0] = ml;

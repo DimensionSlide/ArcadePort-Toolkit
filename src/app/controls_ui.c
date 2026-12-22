@@ -573,3 +573,120 @@ int ap_controls_dialog(SDL_Window *owner, ap_controls *c) {
     return st.changed;
 }
 #endif
+
+/* ---------------- Phase 8b: Version Selector dialog ---------------- */
+#ifndef _WIN32
+int ap_version_dialog(const char *zip_name, const char *const *labels, int n, int preselect) {
+    (void)zip_name; (void)labels; (void)n; (void)preselect;
+    return -2;
+}
+#else
+typedef struct vs_state { HWND dlg, list; int result, done; } vs_state;
+static vs_state *g_vs;
+
+static LRESULT CALLBACK vs_proc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
+    vs_state *s = g_vs;
+    switch (msg) {
+    case WM_COMMAND:
+        if (!s) break;
+        if (LOWORD(wp) == IDOK || (LOWORD(wp) == 100 && HIWORD(wp) == LBN_DBLCLK)) {
+            int sel = (int)SendMessageW(s->list, LB_GETCURSEL, 0, 0);
+            if (sel != LB_ERR) { s->result = sel; s->done = 1; }
+            return 0;
+        }
+        if (LOWORD(wp) == IDCANCEL) { s->result = -1; s->done = 1; return 0; }
+        break;
+    case WM_CLOSE:
+        if (s) { s->result = -1; s->done = 1; }
+        return 0;
+    }
+    return DefWindowProcW(h, msg, wp, lp);
+}
+
+int ap_version_dialog(const char *zip_name, const char *const *labels, int n, int preselect) {
+    static int registered;
+    vs_state st;
+    HWND owner = GetActiveWindow();
+    HFONT font = (HFONT)GetStockObject(DEFAULT_GUI_FONT);
+    RECT rc, o;
+    int W = 520, rows = n > 14 ? 14 : n, LH, H, i, x, y;
+    MSG msg;
+    wchar_t title[300], line[400];
+    HINSTANCE inst = GetModuleHandleW(NULL);
+    if (n <= 0) return -1;
+    memset(&st, 0, sizeof st);
+    st.result = -1;
+    g_vs = &st;
+    if (!registered) {
+        WNDCLASSW wc;
+        memset(&wc, 0, sizeof wc);
+        wc.lpfnWndProc = vs_proc;
+        wc.hInstance = inst;
+        wc.hCursor = LoadCursor(NULL, IDC_ARROW);
+        wc.hbrBackground = (HBRUSH)(COLOR_BTNFACE + 1);
+        wc.lpszClassName = L"ArcadePortVersions";
+        RegisterClassW(&wc);
+        registered = 1;
+    }
+    LH = 18 * rows + 8;
+    H = 44 + LH + 52;
+    rc.left = 0; rc.top = 0; rc.right = W; rc.bottom = H;
+    AdjustWindowRectEx(&rc, WS_CAPTION | WS_SYSMENU, FALSE, WS_EX_DLGMODALFRAME);
+    if (owner) GetWindowRect(owner, &o);
+    else SystemParametersInfoW(SPI_GETWORKAREA, 0, &o, 0);
+    x = o.left + ((o.right - o.left) - (rc.right - rc.left)) / 2;
+    y = o.top + ((o.bottom - o.top) - (rc.bottom - rc.top)) / 2;
+    {
+        wchar_t wz[200];
+        MultiByteToWideChar(CP_UTF8, 0, zip_name ? zip_name : "", -1, wz, 200);
+        swprintf(title, 300, L"Choose version - %ls", wz);
+    }
+    st.dlg = CreateWindowExW(WS_EX_DLGMODALFRAME | WS_EX_TOPMOST, L"ArcadePortVersions", title,
+                             WS_CAPTION | WS_SYSMENU | WS_POPUP, x, y, rc.right - rc.left, rc.bottom - rc.top,
+                             owner, NULL, inst, NULL);
+    if (!st.dlg) { g_vs = NULL; return -2; }
+    {
+        wchar_t t[200];
+        HWND p;
+        swprintf(t, 200, L"This zip contains %d supported versions. Choose one to play:", n);
+        p = CreateWindowExW(0, L"STATIC", t, WS_CHILD | WS_VISIBLE, 16, 12, W - 32, 20, st.dlg, NULL, inst, NULL);
+        SendMessageW(p, WM_SETFONT, (WPARAM)font, TRUE);
+    }
+    st.list = CreateWindowExW(WS_EX_CLIENTEDGE, L"LISTBOX", L"",
+                              WS_CHILD | WS_VISIBLE | WS_TABSTOP | WS_VSCROLL | LBS_NOTIFY | LBS_NOINTEGRALHEIGHT,
+                              16, 38, W - 32, LH, st.dlg, (HMENU)(INT_PTR)100, inst, NULL);
+    SendMessageW(st.list, WM_SETFONT, (WPARAM)font, TRUE);
+    for (i = 0; i < n; i++) {
+        MultiByteToWideChar(CP_UTF8, 0, labels[i], -1, line, 400);
+        SendMessageW(st.list, LB_ADDSTRING, 0, (LPARAM)line);
+    }
+    SendMessageW(st.list, LB_SETCURSEL, (WPARAM)(preselect >= 0 && preselect < n ? preselect : 0), 0);
+    {
+        HWND b1 = CreateWindowExW(0, L"BUTTON", L"Play", WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_DEFPUSHBUTTON,
+                                  W - 200, 46 + LH, 88, 28, st.dlg, (HMENU)(INT_PTR)IDOK, inst, NULL);
+        HWND b2 = CreateWindowExW(0, L"BUTTON", L"Cancel", WS_CHILD | WS_VISIBLE | WS_TABSTOP,
+                                  W - 104, 46 + LH, 88, 28, st.dlg, (HMENU)(INT_PTR)IDCANCEL, inst, NULL);
+        SendMessageW(b1, WM_SETFONT, (WPARAM)font, TRUE);
+        SendMessageW(b2, WM_SETFONT, (WPARAM)font, TRUE);
+    }
+    if (owner) EnableWindow(owner, FALSE);
+    ShowWindow(st.dlg, SW_SHOW);
+    SetForegroundWindow(st.dlg);
+    SetFocus(st.list);
+    while (!st.done && GetMessageW(&msg, NULL, 0, 0) > 0) {
+        if (msg.message == WM_KEYDOWN && msg.wParam == VK_ESCAPE) { st.result = -1; break; }
+        if (msg.message == WM_KEYDOWN && msg.wParam == VK_RETURN) {
+            int sel = (int)SendMessageW(st.list, LB_GETCURSEL, 0, 0);
+            if (sel != LB_ERR) { st.result = sel; break; }
+        }
+        if (!IsDialogMessageW(st.dlg, &msg)) {
+            TranslateMessage(&msg);
+            DispatchMessageW(&msg);
+        }
+    }
+    if (owner) { EnableWindow(owner, TRUE); SetForegroundWindow(owner); }
+    DestroyWindow(st.dlg);
+    g_vs = NULL;
+    return st.result;
+}
+#endif

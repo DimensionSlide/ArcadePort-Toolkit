@@ -21,6 +21,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <wchar.h>
+#include <process.h>
 
 #include "arcadeport/packcore.h"
 
@@ -31,11 +32,17 @@ enum {
     ID_OUTDIR_L, ID_OUTDIR, ID_OUTBROWSE, ID_OUTNAME_L, ID_OUTNAME,
     ID_PORT, ID_OPEN, ID_PLAY, ID_LOG,
     ID_G1, ID_G2, ID_G3, ID_G4,
-    ID_REGION_L, ID_REGION, ID_G5, ID_COMPAT
+    ID_REGION_L, ID_REGION, ID_G5, ID_COMPAT,
+    ID_PROG, ID_STATUS
 };
 
+/* Phase 8b: background scan / port so the window never looks frozen. */
+#define WM_APP_SCAN_DONE (WM_APP + 1)
+#define WM_APP_PORT_DONE (WM_APP + 2)
+#define WM_APP_START_ARG (WM_APP + 3)
+
 #define CLIENT_W 640
-#define CLIENT_H 884
+#define CLIENT_H 912
 
 static HINSTANCE g_inst;
 static HWND g_main;
@@ -51,6 +58,26 @@ static const ap_game *g_var[40];
 static int g_nvar;
 static const ap_game *g_sel;
 static ap_compat *g_compat; /* folder of this exe, with trailing backslash */
+static int g_busy;          /* 1 while a scan or port runs on the worker thread */
+static int g_auto_port;     /* CLI --port: press Port after the startup scan */
+static wchar_t g_arg_zip[1024];
+
+typedef struct scan_job {
+    wchar_t path[1024];
+    char u8[2048];
+    ap_ident id;
+    const ap_game *var[40];
+    int nvar;
+} scan_job;
+
+typedef struct port_job {
+    ap_pack_opts o;
+    char zip[2048], dir[2048], name[600];
+    uint8_t *owned;
+    wchar_t outdir[1024], dll_src[1200];
+    int has_dll, rc;
+    char outp[2400], msg[1600];
+} port_job;
 
 static int S(int v) { return MulDiv(v, g_dpi, 96); }
 
@@ -170,13 +197,18 @@ static void select_region(int idx) {
     show_compat(u8);
 }
 
-static void fill_regions(const char *zip_u8) {
+static void fill_regions(const char *zip_u8, const scan_job *job) {
     HWND cb = ctl(ID_REGION);
     int i, pick = 0;
     g_nvar = 0;
     g_sel = g_id.game;
     SendMessageW(cb, CB_RESETCONTENT, 0, 0);
-    if (g_id.status == AP_ID_OK) g_nvar = ap_variants_file(zip_u8, g_var, 40);
+    if (g_id.status == AP_ID_OK) {
+        if (job) {
+            g_nvar = job->nvar;
+            memcpy(g_var, job->var, sizeof g_var);
+        } else g_nvar = ap_variants_file(zip_u8, g_var, 40);
+    }
     for (i = 0; i < g_nvar; i++) {
         wchar_t w[300];
         swprintf(w, 300, L"%hs  (%hs)", g_var[i]->title, g_var[i]->set);
@@ -193,13 +225,75 @@ static void fill_regions(const char *zip_u8) {
     }
 }
 
+static void busy_begin(const wchar_t *status, int marquee) {
+    g_busy = 1;
+    EnableWindow(ctl(ID_BROWSE), FALSE);
+    EnableWindow(ctl(ID_PORT), FALSE);
+    EnableWindow(ctl(ID_PLAY), FALSE);
+    EnableWindow(ctl(ID_REGION), FALSE);
+    DragAcceptFiles(g_main, FALSE);
+    SetWindowTextW(ctl(ID_STATUS), status);
+    if (marquee) {
+        SetWindowLongPtrW(ctl(ID_PROG), GWL_STYLE, GetWindowLongPtrW(ctl(ID_PROG), GWL_STYLE) | PBS_MARQUEE);
+        SendMessageW(ctl(ID_PROG), PBM_SETMARQUEE, TRUE, 40);
+    } else {
+        SendMessageW(ctl(ID_PROG), PBM_SETMARQUEE, FALSE, 0);
+        SetWindowLongPtrW(ctl(ID_PROG), GWL_STYLE, GetWindowLongPtrW(ctl(ID_PROG), GWL_STYLE) & ~(LONG_PTR)PBS_MARQUEE);
+        SendMessageW(ctl(ID_PROG), PBM_SETRANGE32, 0, 100);
+    }
+    ShowWindow(ctl(ID_PROG), SW_SHOW);
+    UpdateWindow(ctl(ID_STATUS));
+}
+
+static void busy_end(const wchar_t *status, int ok) {
+    g_busy = 0;
+    SendMessageW(ctl(ID_PROG), PBM_SETMARQUEE, FALSE, 0);
+    SetWindowLongPtrW(ctl(ID_PROG), GWL_STYLE, GetWindowLongPtrW(ctl(ID_PROG), GWL_STYLE) & ~(LONG_PTR)PBS_MARQUEE);
+    SendMessageW(ctl(ID_PROG), PBM_SETRANGE32, 0, 100);
+    SendMessageW(ctl(ID_PROG), PBM_SETPOS, ok ? 100 : 0, 0);
+    SetWindowTextW(ctl(ID_STATUS), status);
+    EnableWindow(ctl(ID_BROWSE), TRUE);
+    DragAcceptFiles(g_main, TRUE);
+    EnableWindow(ctl(ID_REGION), g_nvar > 1);
+    update_buttons();
+}
+
+static unsigned __stdcall scan_thread(void *arg) {
+    scan_job *j = (scan_job *)arg;
+    ap_identify_file(j->u8, &j->id);
+    j->nvar = j->id.status == AP_ID_OK ? ap_variants_file(j->u8, j->var, 40) : 0;
+    PostMessageW(g_main, WM_APP_SCAN_DONE, 0, (LPARAM)j);
+    return 0;
+}
+
 static void load_zip(const wchar_t *path) {
-    char u8[2048], line[900];
+    scan_job *j;
+    uintptr_t th;
+    if (g_busy) return;
+    j = (scan_job *)calloc(1, sizeof *j);
+    if (!j) return;
     wcsncpy(g_zip, path, 1023);
     g_zip[1023] = 0;
     SetWindowTextW(ctl(ID_ZIP), g_zip);
-    to_utf8(g_zip, u8, sizeof u8);
-    ap_identify_file(u8, &g_id);
+    wcscpy(j->path, g_zip);
+    to_utf8(g_zip, j->u8, sizeof j->u8);
+    busy_begin(L"Scanning zip\u2026", 1);
+    log_utf8("Scanning zip...");
+    th = _beginthreadex(NULL, 0, scan_thread, j, 0, NULL);
+    if (!th) { /* no thread: fall back to scanning here */
+        ap_identify_file(j->u8, &j->id);
+        j->nvar = j->id.status == AP_ID_OK ? ap_variants_file(j->u8, j->var, 40) : 0;
+        PostMessageW(g_main, WM_APP_SCAN_DONE, 0, (LPARAM)j);
+        return;
+    }
+    CloseHandle((HANDLE)th);
+}
+
+static void scan_done(scan_job *j) {
+    char u8[2048], line[900];
+    const wchar_t *st;
+    memcpy(u8, j->u8, sizeof u8);
+    g_id = j->id;
     g_have_id = 1;
     g_last_exe[0] = 0;
     if (g_id.game) {
@@ -216,13 +310,19 @@ static void load_zip(const wchar_t *path) {
     set_text_utf8(ID_ROMS, g_id.rom_check);
     set_text_utf8(ID_MSG, g_id.message);
     InvalidateRect(ctl(ID_ROMS), NULL, TRUE);
-    fill_regions(u8);
+    fill_regions(u8, j);
     show_compat(u8);
     snprintf(line, sizeof line, "Zip: %s", u8);
     log_utf8(line);
     log_utf8(g_id.rom_check);
     if (g_id.status == AP_ID_OK) log_utf8("Ready: choose the output folder and press Port.");
-    update_buttons();
+    st = g_id.status == AP_ID_OK ? L"Done! Zip scanned." : L"Scan finished: this zip cannot be ported (see above).";
+    free(j);
+    busy_end(st, g_id.status == AP_ID_OK);
+    if (g_auto_port) {
+        g_auto_port = 0;
+        if (g_id.status == AP_ID_OK) PostMessageW(g_main, WM_COMMAND, ID_PORT, 0);
+    }
 }
 
 /* Phase 7b: the clean runtime is arcadeport.exe beside ArcadePortBuilder.exe
@@ -241,15 +341,43 @@ static int file_exists(const wchar_t *p) {
     return a != INVALID_FILE_ATTRIBUTES && !(a & FILE_ATTRIBUTE_DIRECTORY);
 }
 
+static unsigned __stdcall port_thread(void *arg) {
+    port_job *j = (port_job *)arg;
+    j->rc = ap_pack(&j->o, j->outp, sizeof j->outp, j->msg, sizeof j->msg);
+    if (j->rc == 0 && j->has_dll) {
+        wchar_t dll_dst[1200];
+        swprintf(dll_dst, 1200, L"%ls\\SDL2.dll", j->outdir);
+        CopyFileW(j->dll_src, dll_dst, FALSE);
+    }
+    PostMessageW(g_main, WM_APP_PORT_DONE, 0, (LPARAM)j);
+    return 0;
+}
+
+static void port_done(port_job *j) {
+    int i;
+    if (j->rc == 0) {
+        log_utf8(j->msg);
+        log_utf8("Done. Press Play to start it, or Open output folder.");
+        from_utf8(j->outp, g_last_exe, 1200);
+        for (i = 0; g_last_exe[i]; i++)
+            if (g_last_exe[i] == L'/') g_last_exe[i] = L'\\';
+    } else {
+        log_utf8(j->msg);
+    }
+    free(j->owned);
+    busy_end(j->rc == 0 ? L"Done!" : L"Port failed (see the log).", j->rc == 0);
+    free(j);
+}
+
 static void do_port(void) {
     wchar_t outdir[1024], name[300];
-    char u8zip[2048], u8dir[2048], u8name[600], outp[2400], msg[1600];
     const uint8_t *rt;
     uint8_t *owned = NULL;
     size_t rn = 0;
-    ap_pack_opts o;
-    wchar_t dll_src[1200], dll_dst[1200];
+    port_job *j;
+    uintptr_t th;
     int i, has_dll;
+    if (g_busy) return;
     if (!g_have_id || g_id.status != AP_ID_OK) return;
     if (!IsDlgButtonChecked(g_main, ID_T_WIN)) {
         log_utf8("Only the Windows target is available in this version.");
@@ -281,38 +409,31 @@ static void do_port(void) {
         log_utf8("arcadeport.exe was not found beside ArcadePortBuilder.exe. Keep arcadeport.exe (the clean runtime) in the same folder as ArcadePortBuilder.exe, then press Port again.");
         return;
     }
-    swprintf(dll_src, 1200, L"%lsSDL2.dll", g_dir);
-    has_dll = file_exists(dll_src);
-    to_utf8(g_zip, u8zip, sizeof u8zip);
-    to_utf8(outdir, u8dir, sizeof u8dir);
-    to_utf8(name, u8name, sizeof u8name);
-    memset(&o, 0, sizeof o);
-    o.zip_path = u8zip;
-    o.machine = g_sel ? g_sel->machine : g_id.game->machine;
-    o.outdir = u8dir;
-    o.file_name = u8name;
-    o.runtime = rt;
-    o.runtime_size = rn;
-    o.needs_sdl_dll = has_dll;
-    SetCursor(LoadCursor(NULL, IDC_WAIT));
+    j = (port_job *)calloc(1, sizeof *j);
+    if (!j) { free(owned); return; }
+    swprintf(j->dll_src, 1200, L"%lsSDL2.dll", g_dir);
+    has_dll = file_exists(j->dll_src);
+    wcscpy(j->outdir, outdir);
+    to_utf8(g_zip, j->zip, sizeof j->zip);
+    to_utf8(outdir, j->dir, sizeof j->dir);
+    to_utf8(name, j->name, sizeof j->name);
+    j->o.zip_path = j->zip;
+    j->o.machine = g_sel ? g_sel->machine : g_id.game->machine;
+    j->o.outdir = j->dir;
+    j->o.file_name = j->name;
+    j->o.runtime = rt;
+    j->o.runtime_size = rn;
+    j->o.needs_sdl_dll = has_dll;
+    j->owned = owned;
+    j->has_dll = has_dll;
     log_utf8("Porting... (checking ROMs, building the exe)");
-    UpdateWindow(ctl(ID_LOG));
-    if (ap_pack(&o, outp, sizeof outp, msg, sizeof msg) == 0) {
-        if (has_dll) {
-            swprintf(dll_dst, 1200, L"%ls\\SDL2.dll", outdir);
-            CopyFileW(dll_src, dll_dst, FALSE);
-        }
-        log_utf8(msg);
-        log_utf8("Done. Press Play to start it, or Open output folder.");
-        from_utf8(outp, g_last_exe, 1200);
-        for (i = 0; g_last_exe[i]; i++)
-            if (g_last_exe[i] == L'/') g_last_exe[i] = L'\\';
-    } else {
-        log_utf8(msg);
+    busy_begin(L"Packing ROMs\u2026", 1);
+    th = _beginthreadex(NULL, 0, port_thread, j, 0, NULL);
+    if (!th) {
+        port_thread(j);
+        return;
     }
-    free(owned);
-    SetCursor(LoadCursor(NULL, IDC_ARROW));
-    update_buttons();
+    CloseHandle((HANDLE)th);
 }
 
 static void browse_zip(void) {
@@ -412,12 +533,17 @@ static void create_controls(void) {
     mk(L"BUTTON", L"Open output folder", BS_PUSHBUTTON | WS_TABSTOP, 0, 222, 564, 200, 36, ID_OPEN, NULL);
     mk(L"BUTTON", L"Play", BS_PUSHBUTTON | WS_TABSTOP, 0, 432, 564, 196, 36, ID_PLAY, NULL);
 
-    mk(L"BUTTON", L"5. Compatibility by system (from the MAME analyzer)", grp, 0, 12, 608, 616, 166, ID_G5, g_bold_font);
+    /* Phase 8b: progress bar + status line under the Port / Open / Play buttons. */
+    mk(PROGRESS_CLASSW, L"", 0, 0, 12, 606, 300, 16, ID_PROG, NULL);
+    mk(L"STATIC", L"Ready. Drop a MAME zip or click Browse.", SS_LEFT | SS_ENDELLIPSIS, 0, 320, 605, 308, 20, ID_STATUS, NULL);
+    SendMessageW(ctl(ID_PROG), PBM_SETRANGE32, 0, 100);
+
+    mk(L"BUTTON", L"5. Compatibility by system (from the MAME analyzer)", grp, 0, 12, 636, 616, 166, ID_G5, g_bold_font);
     mk(L"EDIT", L"Drop a MAME zip to see how it scores for each system.", ES_MULTILINE | ES_READONLY | ES_AUTOVSCROLL | WS_VSCROLL,
-       WS_EX_CLIENTEDGE, 24, 630, 592, 136, ID_COMPAT, NULL);
+       WS_EX_CLIENTEDGE, 24, 658, 592, 136, ID_COMPAT, NULL);
 
     mk(L"EDIT", L"", ES_MULTILINE | ES_READONLY | ES_AUTOVSCROLL | WS_VSCROLL, WS_EX_CLIENTEDGE,
-       12, 780, 616, 94, ID_LOG, NULL);
+       12, 808, 616, 94, ID_LOG, NULL);
     log_utf8("ArcadePort Builder - supported now: Super Off-Road, Super Off-Road Track-Pak (Leland board); Alien vs. Predator (Capcom CPS-2, six regions).");
     update_buttons();
 }
@@ -433,10 +559,25 @@ static LRESULT CALLBACK wndproc(HWND h, UINT m, WPARAM wp, LPARAM lp) {
     case WM_DROPFILES: {
         wchar_t path[1024];
         HDROP d = (HDROP)wp;
-        if (DragQueryFileW(d, 0, path, 1024)) load_zip(path);
+        if (!g_busy && DragQueryFileW(d, 0, path, 1024)) load_zip(path);
         DragFinish(d);
         return 0;
     }
+    case WM_APP_START_ARG:
+        if (g_arg_zip[0]) load_zip(g_arg_zip);
+        return 0;
+    case WM_APP_SCAN_DONE:
+        scan_done((scan_job *)lp);
+        return 0;
+    case WM_APP_PORT_DONE:
+        port_done((port_job *)lp);
+        return 0;
+    case WM_CLOSE:
+        if (g_busy) {
+            SetWindowTextW(ctl(ID_STATUS), L"Still working\u2026 please wait until it finishes.");
+            return 0;
+        }
+        break;
     case WM_CTLCOLORSTATIC: {
         HDC dc = (HDC)wp;
         HWND c = (HWND)lp;
@@ -475,7 +616,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE prev, PWSTR cmd, int show) {
     HDC sdc;
     RECT r;
     MSG msg;
-    int argc = 0, auto_port = 0, i;
+    int argc = 0, i;
     wchar_t **argv;
     wchar_t *cut;
     DWORD style = WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX;
@@ -483,7 +624,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE prev, PWSTR cmd, int show) {
     (void)cmd;
     g_inst = inst;
     icc.dwSize = sizeof icc;
-    icc.dwICC = ICC_STANDARD_CLASSES;
+    icc.dwICC = ICC_STANDARD_CLASSES | ICC_PROGRESS_CLASS;
     InitCommonControlsEx(&icc);
     CoInitializeEx(NULL, COINIT_APARTMENTTHREADED);
     GetModuleFileNameW(NULL, g_dir, 1024);
@@ -520,12 +661,13 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE prev, PWSTR cmd, int show) {
        --port presses Port once the zip is identified. */
     argv = CommandLineToArgvW(GetCommandLineW(), &argc);
     for (i = 1; argv && i < argc; i++) {
-        if (wcscmp(argv[i], L"--port") == 0) auto_port = 1;
+        if (wcscmp(argv[i], L"--port") == 0) g_auto_port = 1;
         else if (i + 1 < argc && wcscmp(argv[i], L"--out") == 0) SetWindowTextW(ctl(ID_OUTDIR), argv[++i]);
-        else load_zip(argv[i]);
+        else wcsncpy(g_arg_zip, argv[i], 1023);
     }
     if (argv) LocalFree(argv);
-    if (auto_port) do_port();
+    /* Scan on the worker thread once the window is up, so it paints first. */
+    if (g_arg_zip[0]) PostMessageW(g_main, WM_APP_START_ARG, 0, 0);
     while (GetMessageW(&msg, NULL, 0, 0) > 0) {
         if (!IsDialogMessageW(g_main, &msg)) {
             TranslateMessage(&msg);

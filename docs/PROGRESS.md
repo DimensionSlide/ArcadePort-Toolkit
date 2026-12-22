@@ -3,6 +3,55 @@
 Newest first. Each entry is a date, what was done, what works, what does not
 work yet, and what is next.
 
+## 2026-12-22 - Phase 8b: fast Builder scan + progress bar, Version Selector, Controls... entry fix
+
+### Done
+
+- **Fast zip identification**: `cps2_set_ok` used to fully load every CPS-2
+  set (inflate all ROMs, decrypt opcodes, decode graphics) once per set, and
+  the Builder did that again for the region list. New `cps2_zip_set_ok` /
+  `cps2_zip_variants` (`src/boards/cps2.c`) read only the zip Central
+  Directory (names, stored sizes, stored CRC-32s). Leland variants use the
+  same Central Directory scoring as identification. `arcadeport-pack
+  --identify` on Linux: `ddsom.zip` (30 MB) 124,022 ms -> 37 ms; `ddtod.zip`
+  30 ms, `avsp.zip` 21 ms, `offroad.zip` 3 ms. Same version lists as before
+  (ddsom 14, ddtod 13, avsp 6). The full CRC check still runs when a game is
+  loaded or packed.
+- **Builder background work**: scanning and Port run on a worker thread
+  (`_beginthreadex`) and report back with `WM_APP_SCAN_DONE` /
+  `WM_APP_PORT_DONE`. A progress bar (marquee while working, full when done)
+  and a status line ("Scanning zip...", "Packing ROMs...", "Done! Zip
+  scanned.") sit under the Port / Open / Play buttons; buttons, Browse and
+  drops are disabled while busy, and closing is refused until the work ends.
+  A zip given on the command line is scanned after the window is shown.
+- **arcadeport.exe Version Selector**: the CPS-2 probe only tried AvP
+  Europe, so `ddtod.zip` / `ddsom.zip` fell through to the Leland loader and
+  failed ("zip is missing 03-22121-04.u58t"). Now every supported set in the
+  zip is listed (fast scan). With more than one supported version a native
+  "Choose version" dialog lists title + set name, with the set named like
+  the zip pre-selected, Play and Cancel. One version starts directly.
+  Headless runs (`--frames`, `--check`) keep the automatic choice. A zip
+  dropped into an open Leland or CPS-2 window (Windows) goes through the same
+  selector and starts the chosen set in a fresh process with `--machine`.
+  Packed standalone exes still ignore drops.
+- **Controls dialog**: in the CPS-2 drawn menu, Controls > Controls... was
+  handled on click but never drawn (only "Bind keys" and "Default keys"),
+  so the dialog could not be reached there. It is now drawn on Windows.
+  Checked under Wine: D&D dialog shows tabs P1-P4, Action / Keyboard /
+  Gamepad columns, Attack, Jump, Magic / Item, Select, Coin, Start, and
+  Wizard: Keyboard / Wizard: Gamepad, Reset Player, Reset All, Close.
+- VERSIONINFO 0.8.1.0.
+
+### What works
+
+- Linux tests 10/10. Windows `.exe`s import only built-in system DLLs.
+- Wine: `ddsom.zip`, `ddtod.zip`, `avsp.zip` open the selector (14 / 13 / 6
+  versions); picking USA 960209 in `ddsom.zip` started that set.
+  `offroad.zip` starts directly. Builder scans `ddtod.zip` and `--port`
+  builds the D&D standalone exe.
+- Not tested: real drag-and-drop into an open window (needs a desktop drag),
+  and the selector on real Windows.
+
 ## 2026-12-21 - Phase 8: Dungeons & Dragons: Tower of Doom and Shadow over Mystara (CPS-2, 4 players / 4 buttons)
 
 ### Done

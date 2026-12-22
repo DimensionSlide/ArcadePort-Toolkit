@@ -90,3 +90,9 @@ int cps2_is_dd(cps2_machine m);
 }
 #endif
 #endif
+
+/* Phase 8b: fast checks that read only the zip Central Directory (stored
+   sizes and CRC-32s, no decompression). cps2_zip_variants lists every
+   supported CPS-2 set fully present in the zip (machine ids), returns count. */
+int cps2_zip_set_ok(cps2_machine id, const uint8_t *zip, size_t zip_size);
+int cps2_zip_variants(const uint8_t *zip, size_t zip_size, int *ids, int max);

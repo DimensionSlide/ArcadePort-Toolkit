@@ -623,34 +623,24 @@ const ap_game *ap_games(int *count) {
     return all_games[0];
 }
 
-/* True when set `id` loads from the zip with every ROM present and CRC ok. */
+/* True when set `id` is fully present in the zip with matching size and
+   stored CRC (Phase 8b: Central Directory only, no decompression). */
 static int cps2_set_ok(int id, const uint8_t *zip, size_t zn) {
-    cps2_t *b = cps2_create((cps2_machine)id);
-    char err[200];
-    int ok = 0;
-    if (!b) return 0;
-    if (cps2_load_zip_mem(b, zip, zn, err, sizeof err) == 0 && !strstr(cps2_load_log(b), "MISMATCH") &&
-        !strstr(cps2_load_log(b), "MISSING"))
-        ok = 1;
-    cps2_destroy(b);
-    return ok;
-}
-
-static int leland_set_ok(const ap_game *g, const uint8_t *zip, size_t zn) {
-    leland_t *b = leland_create(g->machine);
-    char err[200];
-    int ok = 0;
-    if (!b) return 0;
-    if (leland_load_zip_mem(b, zip, zn, err, sizeof err) == 0 && !strstr(leland_load_log(b), "MISMATCH"))
-        ok = 1;
-    leland_destroy(b);
-    return ok;
+    return cps2_zip_set_ok((cps2_machine)id, zip, zn);
 }
 
 int ap_variants_mem(const uint8_t *zip, size_t zn, const ap_game **out, int max) {
     int i, n = 0;
-    for (i = 0; i < NGAMES && n < max; i++)
-        if (leland_set_ok(&g_games[i], zip, zn)) out[n++] = &g_games[i];
+    zent *list = NULL;
+    int cnt = 0;
+    if (list_zip(zip, zn, &list, &cnt) == 0) {
+        for (i = 0; i < NGAMES && n < max; i++) {
+            mscore ms;
+            score_game(&g_games[i], list, cnt, &ms);
+            if (ms.needed && ms.found == ms.needed && !ms.bad_size && !ms.bad_crc) out[n++] = &g_games[i];
+        }
+        free(list);
+    }
     for (i = 0; i < NCPS2 && n < max; i++)
         if (cps2_set_ok(16 + i, zip, zn)) out[n++] = &g_cps2_games[i];
     return n;

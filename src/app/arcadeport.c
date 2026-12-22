@@ -712,6 +712,112 @@ static void wav_header(FILE *f, long samples) {
     fwrite("data", 1, 4, f); wav_put32(f, data);
 }
 
+/* ---------------- Phase 8b: zip versions + Version Selector ------------- */
+typedef struct ap_zipver { int cps2; int id; char set[32]; char label[200]; } ap_zipver;
+
+static uint8_t *ap_slurp(const char *path, size_t *n) {
+    FILE *f = fopen(path, "rb");
+    uint8_t *b;
+    long sz;
+    *n = 0;
+    if (!f) return NULL;
+    fseek(f, 0, SEEK_END);
+    sz = ftell(f);
+    rewind(f);
+    if (sz < 22 || sz > 256L * 1024 * 1024) { fclose(f); return NULL; }
+    b = (uint8_t *)malloc((size_t)sz);
+    if (!b || fread(b, 1, (size_t)sz, f) != (size_t)sz) { free(b); fclose(f); return NULL; }
+    fclose(f);
+    *n = (size_t)sz;
+    return b;
+}
+
+/* All supported sets fully present in the zip (fast Central Directory scan). */
+static int ap_zip_versions(const char *path, ap_zipver *out, int max) {
+    size_t n = 0;
+    uint8_t *zip = ap_slurp(path, &n);
+    int ids[40], nc, i, k = 0, m;
+    if (!zip) return 0;
+    for (m = LELAND_OFFROAD; m <= LELAND_OFFROADT2P && k < max; m++) {
+        leland_t *b = leland_create((leland_machine)m);
+        char err[160];
+        if (b && leland_load_zip_mem(b, zip, n, err, sizeof err) == 0 && !strstr(leland_load_log(b), "MISMATCH")) {
+            out[k].cps2 = 0;
+            out[k].id = m;
+            snprintf(out[k].set, sizeof out[k].set, "%s", m == LELAND_OFFROAD ? "offroad" : m == LELAND_OFFROADT ? "offroadt" : "offroadt2p");
+            snprintf(out[k].label, sizeof out[k].label, "%s   [%s]", machine_name((leland_machine)m), out[k].set);
+            k++;
+        }
+        if (b) leland_destroy(b);
+    }
+    nc = cps2_zip_variants(zip, n, ids, 40);
+    for (i = 0; i < nc && k < max; i++) {
+        out[k].cps2 = 1;
+        out[k].id = ids[i];
+        snprintf(out[k].set, sizeof out[k].set, "%s", cps2_set_name((cps2_machine)ids[i]));
+        snprintf(out[k].label, sizeof out[k].label, "%s   [%s]", cps2_title((cps2_machine)ids[i]), out[k].set);
+        k++;
+    }
+    free(zip);
+    return k;
+}
+
+static void ap_zip_stem(const char *path, char *stem, size_t n) {
+    const char *b1 = strrchr(path, '/'), *b2 = strrchr(path, '\\'), *bn = path;
+    size_t k;
+    if (b1 && b1 + 1 > bn) bn = b1 + 1;
+    if (b2 && b2 + 1 > bn) bn = b2 + 1;
+    for (k = 0; bn[k] && bn[k] != '.' && k + 1 < n; k++) {
+        char c = bn[k];
+        stem[k] = (c >= 'A' && c <= 'Z') ? (char)(c + 32) : c;
+    }
+    stem[k] = 0;
+}
+
+/* Picks the version to run. Returns index into v, or -1 if the user cancelled.
+   interactive = 0 (headless runs, Linux builds) keeps the automatic choice:
+   the set named like the zip file, else the first (parent) set. */
+static int ap_pick_version(const char *path, const ap_zipver *v, int nv, int interactive) {
+    char stem[64];
+    int i, pre = 0;
+    const char *labels[40];
+    if (nv <= 0) return -1;
+    ap_zip_stem(path, stem, sizeof stem);
+    for (i = 0; i < nv; i++)
+        if (strcmp(v[i].set, stem) == 0) { pre = i; break; }
+    if (nv == 1 || !interactive) return pre;
+    for (i = 0; i < nv && i < 40; i++) labels[i] = v[i].label;
+    {
+        const char *b1 = strrchr(path, '/'), *b2 = strrchr(path, '\\'), *bn = path;
+        int r;
+        if (b1 && b1 + 1 > bn) bn = b1 + 1;
+        if (b2 && b2 + 1 > bn) bn = b2 + 1;
+        r = ap_version_dialog(bn, labels, nv, pre);
+        if (r == -2) return pre;
+        return r;
+    }
+}
+
+#ifdef _WIN32
+/* Starts a fresh arcadeport.exe with "<zip> --machine <set>" and returns 1. */
+static int ap_relaunch_with(const char *zip, const char *set) {
+    wchar_t exe[1024], wz[1200], ws[64], cmd[2600];
+    STARTUPINFOW si;
+    PROCESS_INFORMATION pi;
+    if (!GetModuleFileNameW(NULL, exe, 1024)) return 0;
+    MultiByteToWideChar(CP_UTF8, 0, zip, -1, wz, 1200);
+    MultiByteToWideChar(CP_UTF8, 0, set, -1, ws, 64);
+    swprintf(cmd, 2600, L"\"%ls\" \"%ls\" --machine %ls", exe, wz, ws);
+    memset(&si, 0, sizeof si);
+    si.cb = sizeof si;
+    memset(&pi, 0, sizeof pi);
+    if (!CreateProcessW(exe, cmd, NULL, NULL, FALSE, 0, NULL, NULL, &si, &pi)) return 0;
+    CloseHandle(pi.hThread);
+    CloseHandle(pi.hProcess);
+    return 1;
+}
+#endif
+
 int main(int argc, char **argv) {
     int i;
     const char *dump = NULL;
@@ -798,10 +904,18 @@ int main(int argc, char **argv) {
             fclose(ov2);
         }
         if (!cps2_id && !machine_arg && zip) {
-            cps2_t *probe = cps2_create(CPS2_AVSP);
-            char perr[160];
-            if (probe && cps2_load_zip(probe, zip, perr, sizeof perr) == 0) cps2_id = -1;
-            if (probe) cps2_destroy(probe);
+            /* Phase 8b: probe every supported set (the old probe only tried
+               AvP Europe, so ddtod/ddsom zips fell through to the Leland
+               loader and failed). Several versions -> Version Selector. */
+            static ap_zipver vers[40];
+            int nv = ap_zip_versions(zip, vers, 40);
+            if (nv > 0) {
+                int interactive = !(nframes > 0 || check || dump);
+                int pick = ap_pick_version(zip, vers, nv, interactive);
+                if (pick < 0) return 0; /* Cancel */
+                machine_arg = vers[pick].set;
+                if (vers[pick].cps2) cps2_id = vers[pick].id;
+            }
         }
         if (cps2_id) {
             char dir[1100], base[300];
@@ -1051,6 +1165,27 @@ int main(int argc, char **argv) {
                 } else if (ev.type == SDL_DROPFILE && ev.drop.file) {
                     char err[160];
                     int cps2_drop = 0;
+#ifdef _WIN32
+                    {
+                        /* Phase 8b: any supported zip dropped into the window:
+                           list its versions (selector if several) and start
+                           the chosen set in a fresh process. */
+                        static ap_zipver dv[40];
+                        int dnv = ap_zip_versions(ev.drop.file, dv, 40);
+                        if (dnv > 0) {
+                            int pick = ap_pick_version(ev.drop.file, dv, dnv, 1);
+                            if (pick >= 0 && ap_relaunch_with(ev.drop.file, dv[pick].set)) {
+                                SDL_free(ev.drop.file);
+                                quit = 1;
+                                continue;
+                            }
+                            if (pick < 0) {
+                                SDL_free(ev.drop.file);
+                                continue;
+                            }
+                        }
+                    }
+#endif
                     nv_save();
                     if (leland_load_zip(g_board, ev.drop.file, err, sizeof err) == 0) {
                         g_have_game = 1;
@@ -1517,3 +1652,16 @@ int main(int argc, char **argv) {
     SDL_Quit();
     return 0;
 }
+
+#ifdef _WIN32
+/* Phase 8b: called by the CPS-2 window when a zip is dropped on it. */
+int ap_runtime_open_dropped(const char *zip) {
+    static ap_zipver dv[40];
+    int dnv = ap_zip_versions(zip, dv, 40);
+    int pick;
+    if (dnv <= 0) return 0;
+    pick = ap_pick_version(zip, dv, dnv, 1);
+    if (pick < 0) return 0;
+    return ap_relaunch_with(zip, dv[pick].set);
+}
+#endif

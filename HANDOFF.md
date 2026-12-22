@@ -230,3 +230,15 @@ build. Next: owner retest on Windows 10.
 - `cps2_ram16()` reads work RAM (used by local verification tools only).
 - No Spell-Pause: not implemented (see PROGRESS).
 - Release `v0.8.0-phase8`, `arcadeport-windows-phase8.zip` (ROM-free).
+
+
+## Phase 8b status (2026-12-22)
+
+Phase 8b is committed on `main`: fast Central Directory zip identification,
+Builder background scan/Port with progress bar and status line, arcadeport
+Version Selector for merged zips (also fixes ddtod/ddsom failing to open),
+and the missing CPS-2 "Controls..." menu entry. VERSIONINFO 0.8.1.0.
+Release zip (ROM-free): `/workspace/porting-toolkit/releases/arcadeport-windows-phase8b.zip`.
+Open: optional No Spell-Pause toggle; connected-controller picker per player
+in Controls (not requested yet); typed "Load zip" path in the Leland window
+still only loads Leland zips.

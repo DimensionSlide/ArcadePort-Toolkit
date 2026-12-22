@@ -3,6 +3,25 @@
 Newest first. Each entry is a date, what was done, what works, what does not
 work yet, and what is next.
 
+## 2026-12-22 - Phase 8c: Controls tab labels P1-P4, Builder "&" label fix
+
+### Done
+
+- **Controls dialog tabs**: the player tabs showed `P | P | P | P`. The tab
+  control is created with `CreateWindowExW` (Unicode), but
+  `TabCtrl_InsertItem` sends `TCM_INSERTITEMA` when `UNICODE` is not
+  defined, so the UTF-16 `L"P1"` was read as ANSI and cut off after `P`.
+  Now inserted with `SendMessageW(..., TCM_INSERTITEMW, ...)`. Checked in
+  Wine: tabs read `P1` `P2` `P3` `P4`.
+- **Builder labels**: `SS_NOPREFIX` added to the Game, Board, ROM check,
+  message and status static labels, so `Dungeons & Dragons` shows `&`
+  instead of an underlined mnemonic character. Checked in Wine with
+  `ddsom.zip`.
+- Windows cross-build; `objdump -p` on `arcadeport.exe`,
+  `arcadeport-pack.exe` and `ArcadePortBuilder.exe` lists only built-in
+  Windows DLLs. Release zip (ROM-free):
+  `/workspace/porting-toolkit/releases/arcadeport-windows-phase8c.zip`.
+
 ## 2026-12-22 - Phase 8b: fast Builder scan + progress bar, Version Selector, Controls... entry fix
 
 ### Done

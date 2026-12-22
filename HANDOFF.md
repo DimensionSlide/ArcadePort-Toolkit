@@ -242,3 +242,12 @@ Release zip (ROM-free): `/workspace/porting-toolkit/releases/arcadeport-windows-
 Open: optional No Spell-Pause toggle; connected-controller picker per player
 in Controls (not requested yet); typed "Load zip" path in the Leland window
 still only loads Leland zips.
+
+
+## Phase 8c status (2026-12-22)
+
+Phase 8c: Controls dialog player tabs now show `P1`-`P4` (tab items are
+inserted with `TCM_INSERTITEMW`), and the Builder static labels use
+`SS_NOPREFIX` so `&` in game names is shown literally.
+Release zip (ROM-free): `/workspace/porting-toolkit/releases/arcadeport-windows-phase8c.zip`.
+Open items are unchanged from Phase 8b.

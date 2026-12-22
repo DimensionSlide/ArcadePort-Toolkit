@@ -503,15 +503,15 @@ static void create_controls(void) {
 
     mk(L"BUTTON", L"2. Detected game", grp, 0, 12, 178, 616, 190, ID_G2, g_bold_font);
     mk(L"STATIC", L"Game:", SS_LEFT, 0, 24, 202, 90, 20, ID_GAME_L, NULL);
-    mk(L"STATIC", L"-", SS_LEFT | SS_ENDELLIPSIS, 0, 118, 202, 498, 20, ID_GAME, g_bold_font);
+    mk(L"STATIC", L"-", SS_LEFT | SS_NOPREFIX | SS_ENDELLIPSIS, 0, 118, 202, 498, 20, ID_GAME, g_bold_font);
     mk(L"STATIC", L"Board:", SS_LEFT, 0, 24, 226, 90, 20, ID_BOARD_L, NULL);
-    mk(L"STATIC", L"-", SS_LEFT | SS_ENDELLIPSIS, 0, 118, 226, 498, 20, ID_BOARD, NULL);
+    mk(L"STATIC", L"-", SS_LEFT | SS_NOPREFIX | SS_ENDELLIPSIS, 0, 118, 226, 498, 20, ID_BOARD, NULL);
     mk(L"STATIC", L"ROM check:", SS_LEFT, 0, 24, 250, 90, 20, ID_ROMS_L, NULL);
-    mk(L"STATIC", L"-", SS_LEFT | SS_ENDELLIPSIS, 0, 118, 250, 498, 20, ID_ROMS, NULL);
+    mk(L"STATIC", L"-", SS_LEFT | SS_NOPREFIX | SS_ENDELLIPSIS, 0, 118, 250, 498, 20, ID_ROMS, NULL);
     mk(L"STATIC", L"Region/Version:", SS_LEFT, 0, 24, 276, 94, 20, ID_REGION_L, NULL);
     mk(L"COMBOBOX", L"", CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP, 0, 118, 272, 498, 240, ID_REGION, NULL);
     EnableWindow(ctl(ID_REGION), FALSE);
-    mk(L"STATIC", L"No zip loaded yet.", SS_LEFT, 0, 24, 302, 592, 58, ID_MSG, NULL);
+    mk(L"STATIC", L"No zip loaded yet.", SS_LEFT | SS_NOPREFIX, 0, 24, 302, 592, 58, ID_MSG, NULL);
 
     mk(L"BUTTON", L"3. Target", grp, 0, 12, 376, 616, 78, ID_G3, g_bold_font);
     mk(L"BUTTON", L"Windows (.exe standalone)", BS_AUTORADIOBUTTON | WS_GROUP | WS_TABSTOP, 0, 24, 398, 206, 22, ID_T_WIN, NULL);
@@ -535,7 +535,7 @@ static void create_controls(void) {
 
     /* Phase 8b: progress bar + status line under the Port / Open / Play buttons. */
     mk(PROGRESS_CLASSW, L"", 0, 0, 12, 606, 300, 16, ID_PROG, NULL);
-    mk(L"STATIC", L"Ready. Drop a MAME zip or click Browse.", SS_LEFT | SS_ENDELLIPSIS, 0, 320, 605, 308, 20, ID_STATUS, NULL);
+    mk(L"STATIC", L"Ready. Drop a MAME zip or click Browse.", SS_LEFT | SS_NOPREFIX | SS_ENDELLIPSIS, 0, 320, 605, 308, 20, ID_STATUS, NULL);
     SendMessageW(ctl(ID_PROG), PBM_SETRANGE32, 0, 100);
 
     mk(L"BUTTON", L"5. Compatibility by system (from the MAME analyzer)", grp, 0, 12, 636, 616, 166, ID_G5, g_bold_font);

@@ -490,7 +490,9 @@ int ap_controls_dialog(SDL_Window *owner, ap_controls *c) {
         ti.mask = TCIF_TEXT;
         swprintf(t, 8, L"P%d", p + 1);
         ti.pszText = t;
-        TabCtrl_InsertItem(st.tab, p, &ti);
+        /* Always the Unicode message: without UNICODE, TabCtrl_InsertItem sends TCM_INSERTITEMA,
+           which reads the UTF-16 "P1" as ANSI and stops at the NUL after "P". */
+        SendMessageW(st.tab, TCM_INSERTITEMW, (WPARAM)p, (LPARAM)&ti);
     }
     mk(st.dlg, L"STATIC", "Action", 0, 28, 46, 150, 20, 0, st.font);
     mk(st.dlg, L"STATIC", "Keyboard", 0, 190, 46, 150, 20, IDC_HDRK, st.font);

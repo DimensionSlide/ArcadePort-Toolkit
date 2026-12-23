@@ -53,7 +53,8 @@ work yet, and what is next.
   47,575 at 1640, 3,888 at 1720, 34,133 at 1800, 52,386 at 1880, 9,179 at 1960, 32,408 at 2040, 11,602 at
   2120, 38,378 at 2200, 35,419 at 2280, 9,224 at 2360, 19,205 at 2440, 7,203 at 2520, 8,311 at 2600.**
   Before the clock fix sf2hf fights differed by 24k-63k px.
-- Audio: previous helper measured SF2 output at about half of MAME's level (not re-measured here).
+- Audio: final measurement 0.95-1.00x MAME RMS in the select music and fight sections for sf2, sf2ce and sf2hf, no clipping (an early reading of about half was before the gain fix, which landed before the first Phase 14 commit). These runs were made before the 12 MHz clock change for sf2ce/sf2hf and were not repeated afterwards.
+- Linux ctest after all Phase 14 changes: 21/21 pass (including zexdoc and zexall). DLL check on the three Windows exes: only built-in system DLLs.
 
 ### What does not work yet / known differences
 
@@ -62,6 +63,7 @@ work yet, and what is next.
   engine, the Z80/68000 interleaving, or input timing. Do not call it "timing" or "RNG" without a test.
 - The original sf2 revisions other than sf2 (World) and sf2ug (USA) are unsupported.
 - Not run on real Windows 10. Real key/pad input untested.
+- **Star Wars / Tempest check (Phase 13 follow-up, time-boxed, not resolved).** Tempest, MAME vs ours, same boot, frame 100 (insert-coins attract screen): MAME shows a cross-shaped level, ours a triangle-shaped (V) level; at frames 112-140 both show the player-select screen with matching layout. Whether the level shape is drawn correctly is not proven: the shape on that screen is chosen by the game, ours draws a valid Tempest level but the game state that picks it (first-boot random value) was not compared, so the cause is **unknown** (not shown to be RNG or timing). Star Wars: my replay scripts (coin at 10-50, 60-70 or 100-110, then fire held) did not start a game in MAME or ours (both stay in the attract crawl, matching each other), so the frame with the TIE fighters vs. explosion/green blobs was not reproduced; whether TIE fighters render correctly is **unverified**. Added headless env AP_DUMP_RANGES (a-b,c-d: also dump every frame in the ranges) to the Atari runtime, like the CPS-1 one.
 - Corrections to earlier phases (from the previous helper's re-check): in Phase 12 only Joust matched MAME
   in every compared attract frame, Defender had 7 px differences in a later frame and Robotron's cycling
   colours drift after about 25 s; gameplay is not pixel-identical in any Williams game. In Phase 13 the Tempest

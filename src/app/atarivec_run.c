@@ -671,6 +671,18 @@ static void set_scale_mode(void) {
 
 /* ------------------------------------------------------------ main entry */
 
+/* AP_DUMP_RANGES="a-b,c-d": headless runs also dump every frame in these ranges. */
+static int in_ranges(const char *r, int f) {
+    int a, b, n;
+    if (!r) return 0;
+    while (sscanf(r, "%d-%d%n", &a, &b, &n) == 2) {
+        if (f >= a && f <= b) return 1;
+        r += n;
+        if (*r == ',') r++; else break;
+    }
+    return 0;
+}
+
 int atarivec_app_run(int argc, char **argv, const uint8_t *overlay, size_t overlay_size,
                    int overlay_id, const char *zip, const char *machine_arg,
                    int nframes, const char *framedir, const char *script, const char *wavpath,
@@ -732,7 +744,7 @@ int atarivec_app_run(int argc, char **argv, const uint8_t *overlay, size_t overl
             total += (unsigned long)n;
             if (wav) fwrite(buf, 2, (size_t)n, wav);
             if (framedir) { const uint32_t *px = atarivec_render(b); (void)px; }
-            if (framedir && (f % 60 == 0 || f == nframes - 1)) {
+            if (framedir && (f % 60 == 0 || f == nframes - 1 || in_ranges(getenv("AP_DUMP_RANGES"), f))) {
                 char p[600];
                 snprintf(p, sizeof p, "%s/frame_%04d.ppm", framedir, f);
                 write_ppm(p, atarivec_render(b), g_nat_w, g_nat_h);

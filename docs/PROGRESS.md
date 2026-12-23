@@ -39,7 +39,16 @@ board family; nothing of them was started).
   after the 8035 and the output stage were corrected: 34 Hz and 32 Hz coupling high-pass, 1.9 kHz low-pass, DC removed, signal-decay
   circuit. **Approximated (stated, not exact):** the discrete effects. The boom is a fitted 125 Hz decaying sine
   (tau 0.27 s) with a louder power-on thump; walk, jump and the two spare triggers are simple tone blips from my own
-  reading of the circuit and were **not compared against MAME** (the scripted run never produced a walk or jump trigger).
+  reading of the circuit. **Correction (checked later the same day, 3200-frame scripted run play1.txt):** the earlier statement that the run
+  never produced a walk or jump trigger was wrong. Writes to 0x7d00-0x7d07 logged in both programs: bit 0 (walk) 42 three-frame pulses,
+  bit 1 (jump) 7 pulses, bit 2 (boom) 12 pulses in MAME and in ours; the first 10 walk pulses, all 7 jump pulses and the first boom
+  pulses occur on the same frame in both (our counter runs 1 frame behind MAME's, a counting offset); after frame 1574 (MAME) the boom
+  pulses come at other frames (1574 vs 1637 in ours; part of the barrel-timing difference, not looked at again). Our effects are audible: with
+  the music silenced in our build the walk blip peaks at 2,903 and the jump at 2,990 (16-bit, RMS 0.8-1.6k in the 80 ms after the trigger), the boom
+  peaks at 12,848, against music peaks of 10-14k. **Shape against MAME's wav at the same moments (music mixed in, so only a
+  rough comparison): not matched.** MAME's walk is a sharper damped ring that starts louder (peaks about 4-6k) and MAME's jump has a longer low tail
+  (about 0.4 s) than ours (0.24 s); RMS in the 80 ms after the trigger: walk MAME 5.2k / ours 3.1k, jump 7.4k / 5.4k, boom 7.1k / 6.2k (both
+  include music). I could not mute MAME's music to isolate its effects (a Lua write tap that returns 0 did not change the DAC output), so walk and jump stay approximations.
   Some low bass notes peak at 1.5x MAME's peak (RMS about 1.2x); cause unknown.
 - Bugs found and fixed on the way (video 0 px only after these): 8257 channel registers need the shared low/high byte
   flip-flop (sprites were never copied), portrait rotation direction, the sound CPU ran 2 % too many cycles per frame

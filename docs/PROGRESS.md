@@ -3,6 +3,54 @@
 Newest first. Each entry is a date, what was done, what works, what does not
 work yet, and what is next.
 
+## 2026-12-23 - Phase 15 (Board family #8): Taito / Midway Space Invaders (invaders)
+
+Second game of Phase 15. **Not done: frogger.zip, centiped.zip** (see the entries above for what is next).
+
+### Done
+
+- **New original CPU core** `src/cpu/i8080.c` / `include/arcadeport/i8080.h`: Intel 8080 interpreter written from the public
+  instruction set, with the per-instruction state counts (5/7/10/11/17 ...), the 8080 flag behaviour, DAA, rotates, IN/OUT and
+  interrupts. `tests/test_i8080.c` (flags, cycle counts, stack, DAA, rotates, I/O, interrupts; no ROM data).
+- **New board** `src/boards/invaders.c` / `include/arcadeport/boards/invaders.h` (+ generated `invaders_sets.inc`, generator
+  `tools/gen_invaders_sets.py`): 8080 at 2 MHz, 262 lines of 128 CPU cycles, RST 8 at line 96 and RST 10 at line 224, the
+  MB14241 shift register, 1-bit-per-pixel video from RAM 0x2400-0x3fff, ROT270 picture 224x260 with the colour overlay MAME shows,
+  coin/start/fire/left/right (two players, cocktail input not wired), and the sound board (see audio).
+- **6 sets** from the merged `invaders.zip` (222 files, mostly clones and hacks which I left out): `invaders` (Space Invaders /
+  Space Invaders M, Taito/Midway), `sitv` / `sitv1` (TV Version rev 2 / rev 1), `sisv` / `sisv2` / `sisv3` (SV Version rev 4 / rev 2 / rev 3).
+  Identified from the zip's Central Directory.
+- Runtime `src/app/invaders_run.c` (portrait window, menus, Controls dialog: Left/Right/Fire, Coin, Start 1P/2P, keys and pads;
+  mono 44.1 kHz audio; headless `--frames/--script/--dump-frames/--dump-wav`, script names coin start left right jump=fire),
+  packcore / Builder / `arcadeport-pack` integration, `tests/test_invaders.c` (ROM-free checks plus a boot/audio/gamebin check when
+  `ARCADEPORT_TEST_ROMS` has invaders.zip).
+- Version 0.15.x.
+
+### Against MAME 0.276 (headless, same scripted input, one run of 3200 frames: attract, coin, 1P start, real play with moves, shots, hits and a base lost)
+
+- **Video: 53 of 53 snapshots (frames 400-3000) are 0 px different** (threshold: channel difference > 24; same also at +-2 frames
+  tolerance). They include the attract screens, the score table, the first waves, the shields being eaten, UFO, explosions and the base
+  being hit. Gameplay was reached. Only the first player and this one script were compared; the five other sets were only booted
+  (frame 199 drawn, 1,198-1,255 lit pixels, audio produced) and not compared with MAME.
+- **Game logic:** work RAM dumped at every vblank in both programs, frames 200-780: **581 of 581 frames identical**.
+  (Inputs reach the game at line 224 like MAME's frame callback; the first ports differed by a frame until that was done.)
+- **Audio** (MAME wav 48 kHz vs ours 44.1 kHz, same length 53.7 s): **discrete sound board is approximated by synthesis fitted to MAME's wav**
+  (fleet thump: 4/3/3/3-cycle pulse trains, 33 ms delay; UFO: +-0.19 square wave swept 800-4100 Hz every 0.14 s; shot: 2.8 kHz tone 0.37 s then a noise pop;
+  invader hit: low-passed noise fading over 0.34 s; base hit: noise while the line is high, then decay; power-on thump). Measured over the 3200-frame run:
+  RMS per 200 frames is **0.89-1.10x MAME** (0.93-1.00x in every window that has a game sound), peaks 26-30k vs MAME 23-33k, spectral centroids within
+  about 10 % in the windows where I compared them, 20 ms envelope correlation **0.966** (0.895 with no shift; best at 1 x 20 ms). Level: MAME reaches full scale
+  (3 samples at 32,767, one frame of the UFO plus fleet overlap); ours stays inside the 30,000 limiter, 0 clipped samples, but it reaches that limiter in some windows
+  (the earlier synthesis was 0.4-0.6x MAME and has been replaced). **Not measured, so guesses:** the UFO-hit whistle and the bonus-base warble (neither sound
+  occurred in the compared run), and every sound shape beyond what is listed above; waveform-level matching of each effect was not done.
+- Bugs found and fixed on the way: picture rotation (180 degrees off), input timing (latched at line 224), the vblank RAM dump hook.
+
+- Package: `/workspace/porting-toolkit/releases/arcadeport-windows-phase15.zip` is rebuilt at the end of the run; see the newest entry above this one for its hash.
+- Tests: ctest 25/25 (new: i8080_unit, invaders_board). `arcadeport-pack` on invaders.zip identifies all 6 sets and each packed exe boots headless on Linux.
+
+### Not tested
+
+- Controls dialog and menu clicking (no display on this box; the code is the Pac-Man runtime's), fullscreen, gamepads, the Windows exe running (cross-built only),
+  player 2 and cocktail mode, the other five sets against MAME, other DIP settings (lives, bonus base score), sounds listed as guesses above.
+
 ## 2026-12-23 - Phase 15 (Board family #7): Nintendo Donkey Kong (dkong) - first game of Phase 15
 
 Only Donkey Kong was finished in this run. **Not done: invaders.zip, frogger.zip, centiped.zip** (each is its own

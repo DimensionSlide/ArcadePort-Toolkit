@@ -78,6 +78,7 @@ int ap_is_williams(leland_machine machine);
 int ap_is_atarivec(leland_machine machine);
 int ap_is_cps1(leland_machine machine);
 int ap_is_dkong(leland_machine machine);
+int ap_is_invaders(leland_machine machine);
 /* Board name for the Builder: "Namco Pac-Man", "Namco Galaga", "Williams Gen-1", "Atari Vector", "Capcom CPS-2" or the Leland family. */
 const char *ap_board_label(const ap_game *g);
 

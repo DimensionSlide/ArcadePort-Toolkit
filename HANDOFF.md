@@ -6,12 +6,12 @@ rules, layout and build commands. This file is updated when the state
 changes; the section "Phase 7b status" at the end says whether the
 Kaspersky fix has landed.
 
-## 0. Latest state: Phase 15 (Nintendo Donkey Kong done; Space Invaders, Frogger, Centipede NOT started)
+## 0. Latest state: Phase 15 (Donkey Kong and Space Invaders done; Frogger, Centipede NOT started)
 
 The newest work is in `docs/PROGRESS.md` (top entries). **Supported boards and games now:**
 Leland (Super Off-Road, Track-Pak), CPS-2 (Alien vs. Predator x6, D&D Tower of Doom / Shadow over
 Mystara), Namco Pac-Man (Pac-Man, Puck Man, Ms. Pac-Man), Namco Galaga (Galaga, Dig Dug), Williams
-Gen-1 (Defender, Joust, Robotron: 2084), Atari vector (Asteroids, Tempest, Star Wars), **Nintendo Donkey Kong (Phase 15: dkong.zip, 5 sets;
+Gen-1 (Defender, Joust, Robotron: 2084), Atari vector (Asteroids, Tempest, Star Wars), **Taito/Midway Space Invaders (Phase 15: invaders.zip, 6 sets; video 0 px vs MAME in 53 of 53 snapshots, work RAM identical in 581 of 581 frames, new i8080 core; sounds are a synthesis fitted to MAME, UFO-hit/bonus sounds are guesses)**, **Nintendo Donkey Kong (Phase 15: dkong.zip, 5 sets;
 video 0 px vs MAME in 32 of 49 level-1 snapshots, barrel/ape timing differs later, cause unknown; effects approximated)** and
 **Capcom CPS-1 (Phase 14): sf2 (World 910522) + sf2ug, sf2ce (World 920513) + 8 revisions, sf2hf
 (World 921209) + 2 revisions = 14 sets** from `sf2.zip`, `sf2ce.zip`, `sf2hf.zip`. The other
@@ -25,8 +25,7 @@ dev files come from the user-space toolroot (`source /workspace/porting-toolkit/
 then PKG_CONFIG_PATH=$R/usr/lib/x86_64-linux-gnu/pkgconfig, PKG_CONFIG_SYSROOT_DIR=$R,
 CMAKE_C_FLAGS=-I$R/usr/include/x86_64-linux-gnu); for the MinGW build unset PKG_CONFIG_SYSROOT_DIR,
 set PKG_CONFIG_PATH to the win-sdl SDL2 mingw pkgconfig dir and use
-`/workspace/porting-toolkit/phase10/mingw-toolroot.cmake`. Next: Phase 15 (Donkey Kong, Space Invaders,
-Frogger, Centipede), then Midway Y/T Unit, The Simpsons (GX) and Daytona USA (Model 2).
+`/workspace/porting-toolkit/phase10/mingw-toolroot.cmake`. Next: Phase 15 (Frogger, Centipede), then Midway Y/T Unit, The Simpsons (GX) and Daytona USA (Model 2).
 Sections 1-4 below are older (Phase 7b) and kept for history.
 
 ## 1. Commit history (newest first)

@@ -156,6 +156,20 @@ foreach(t test_i8048 test_dkong)
     target_compile_options(${t} PRIVATE -Wall -Wextra)
 endforeach()
 
+# Taito / Midway Space Invaders (Phase 15): original 8080 interpreter + the Space Invaders board.
+add_library(arcadeport_invaders
+    src/boards/invaders.c
+    src/cpu/i8080.c
+)
+target_include_directories(arcadeport_invaders PUBLIC ${CMAKE_SOURCE_DIR}/include PRIVATE ${CMAKE_SOURCE_DIR}/src/boards)
+target_link_libraries(arcadeport_invaders PUBLIC ZLIB::ZLIB m)
+target_compile_options(arcadeport_invaders PRIVATE -Wall -Wextra)
+foreach(t test_i8080 test_invaders)
+    add_executable(${t} tests/${t}.c)
+    target_link_libraries(${t} PRIVATE arcadeport_invaders)
+    target_compile_options(${t} PRIVATE -Wall -Wextra)
+endforeach()
+
 foreach(t test_m6502 test_pokey test_atarivec)
     add_executable(${t} tests/${t}.c)
     target_link_libraries(${t} PRIVATE arcadeport_atarivec)
@@ -163,7 +177,7 @@ foreach(t test_m6502 test_pokey test_atarivec)
 endforeach()
 
 add_library(arcadeport_packcore src/app/packcore.c)
-target_link_libraries(arcadeport_packcore PUBLIC arcadeport_leland arcadeport_cps2 arcadeport_dkong arcadeport_pacman arcadeport_galaga arcadeport_williams arcadeport_atarivec)
+target_link_libraries(arcadeport_packcore PUBLIC arcadeport_leland arcadeport_cps2 arcadeport_dkong arcadeport_invaders arcadeport_pacman arcadeport_galaga arcadeport_williams arcadeport_atarivec)
 target_compile_options(arcadeport_packcore PRIVATE -Wall -Wextra)
 
 add_executable(test_packcore tests/test_packcore.c)
@@ -204,14 +218,14 @@ add_executable(arcadeport_window src/backend/sdl2/main.c)
     target_include_directories(arcadeport_window PRIVATE ${CMAKE_SOURCE_DIR}/include)
     target_compile_options(arcadeport_window PRIVATE -Wall -Wextra)
 
-    add_executable(arcadeport src/app/arcadeport.c src/app/cps2_run.c src/app/cps1_run.c src/app/dkong_run.c src/app/pacman_run.c src/app/galaga_run.c src/app/williams_run.c src/app/atarivec_run.c src/app/controls_ui.c)
+    add_executable(arcadeport src/app/arcadeport.c src/app/cps2_run.c src/app/cps1_run.c src/app/dkong_run.c src/app/invaders_run.c src/app/pacman_run.c src/app/galaga_run.c src/app/williams_run.c src/app/atarivec_run.c src/app/controls_ui.c)
     if(ARCADEPORT_STATIC_SDL2)
         # Fold SDL2 (and libgcc/winpthread) into the exe: no SDL2.dll to ship.
         target_include_directories(arcadeport PRIVATE ${SDL2_STATIC_INCLUDE_DIRS})
         target_compile_options(arcadeport PRIVATE ${SDL2_STATIC_CFLAGS_OTHER})
-        target_link_libraries(arcadeport PRIVATE arcadeport_dkong arcadeport_pacman arcadeport_galaga arcadeport_williams arcadeport_atarivec arcadeport_cps2 arcadeport_leland ${SDL2_STATIC_LDFLAGS} -static -s)
+        target_link_libraries(arcadeport PRIVATE arcadeport_dkong arcadeport_invaders arcadeport_pacman arcadeport_galaga arcadeport_williams arcadeport_atarivec arcadeport_cps2 arcadeport_leland ${SDL2_STATIC_LDFLAGS} -static -s)
     else()
-        target_link_libraries(arcadeport PRIVATE arcadeport_dkong arcadeport_pacman arcadeport_galaga arcadeport_williams arcadeport_atarivec arcadeport_cps2 arcadeport_leland PkgConfig::SDL2)
+        target_link_libraries(arcadeport PRIVATE arcadeport_dkong arcadeport_invaders arcadeport_pacman arcadeport_galaga arcadeport_williams arcadeport_atarivec arcadeport_cps2 arcadeport_leland PkgConfig::SDL2)
     endif()
     target_compile_options(arcadeport PRIVATE -Wall -Wextra)
 
@@ -257,6 +271,8 @@ add_test(NAME pokey_unit COMMAND test_pokey)
 add_test(NAME atarivec_board COMMAND test_atarivec)
 add_test(NAME i8048_unit COMMAND test_i8048)
 add_test(NAME dkong_board COMMAND test_dkong)
+add_test(NAME i8080_unit COMMAND test_i8080)
+add_test(NAME invaders_board COMMAND test_invaders)
 if(SDL2_FOUND)
     add_test(NAME arcadeport_demo COMMAND arcadeport --demo)
     add_test(NAME ym2151_unit COMMAND test_ym2151)

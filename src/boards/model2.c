@@ -1075,6 +1075,23 @@ model2_t *model2_create(model2_machine m) {
         return NULL;
     }
     memset(b->backup1, 0xff, sizeof(b->backup1));
+    {
+        /* Pre-seed clean LINK ID: SINGLE cabinet header (primary + backup copy at 0x00 / 0x80)
+           so fresh launches boot directly into 3D Attract Mode instead of NETWORK CHECKING.
+           Overridden automatically whenever a saved .nv file is loaded via model2_set_nvram(). */
+        static const uint8_t k_single_nv[128] = {
+            0x53, 0x45, 0x47, 0x41, 0x40, 0x82, 0x02, 0x00, 0xba, 0x7a, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+            0x00, 0x01, 0x01, 0x01, 0x00, 0x01, 0x01, 0x00, 0x00, 0x00, 0x01, 0x02, 0x00, 0x00, 0x00, 0x00,
+            0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+            0x02, 0x02, 0x14, 0x1c, 0x00, 0x01, 0x00, 0x01, 0x04, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+            0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+            0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+            0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+            0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x02, 0x00, 0x00, 0x00
+        };
+        memcpy(b->backup1 + 0x00, k_single_nv, 128);
+        memcpy(b->backup1 + 0x80, k_single_nv, 128);
+    }
 
     i960_bus ibus = { b, bus_r8, bus_r16, bus_r32, bus_r32_flags, bus_r32,
                       bus_w8, bus_w16, bus_w32, bus_w32_flags, NULL };
@@ -1323,4 +1340,63 @@ int model2_load_zip(model2_t *b, const char *path, char *err, size_t errlen) {
     int rc = model2_load_zip_mem(b, buf, (size_t)sz, err, errlen);
     free(buf);
     return rc;
+}
+
+const char *model2_load_log(const model2_t *b) { (void)b; return ""; }
+
+static int m2_wr32le(FILE *f, uint32_t v) {
+    uint8_t b[4] = { (uint8_t)v, (uint8_t)(v >> 8), (uint8_t)(v >> 16), (uint8_t)(v >> 24) };
+    return fwrite(b, 1, 4, f) == 4 ? 0 : -1;
+}
+static int m2_rd32le(FILE *f, uint32_t *v) {
+    uint8_t b[4];
+    if (fread(b, 1, 4, f) != 4) return -1;
+    *v = (uint32_t)b[0] | ((uint32_t)b[1] << 8) | ((uint32_t)b[2] << 16) | ((uint32_t)b[3] << 24);
+    return 0;
+}
+static int m2_write_zblob(FILE *f, const uint8_t *src, uint32_t len) {
+    uLongf zmax = compressBound(len);
+    uint8_t *z = (uint8_t *)malloc((size_t)zmax);
+    if (!z) return -1;
+    uLongf zlen = zmax;
+    int rc = (compress2(z, &zlen, src, len, 6) == Z_OK) ? 0 : -1;
+    if (rc == 0 && (m2_wr32le(f, len) != 0 || m2_wr32le(f, (uint32_t)zlen) != 0 ||
+                    fwrite(z, 1, (size_t)zlen, f) != (size_t)zlen)) rc = -1;
+    free(z);
+    return rc;
+}
+static int m2_read_zblob(FILE *f, uint8_t *dst, uint32_t max_len) {
+    uint32_t raw_len = 0, z_len = 0;
+    if (m2_rd32le(f, &raw_len) != 0 || m2_rd32le(f, &z_len) != 0 ||
+        raw_len > max_len || z_len > max_len + 65536u) return -1;
+    uint8_t *z = (uint8_t *)malloc(z_len);
+    if (!z) return -1;
+    if (fread(z, 1, z_len, f) != z_len) { free(z); return -1; }
+    uLongf out_len = raw_len;
+    int rc = (uncompress(dst, &out_len, z, z_len) == Z_OK && out_len == raw_len) ? 0 : -1;
+    free(z);
+    return rc;
+}
+
+int model2_write_gamebin(const model2_t *b, FILE *out) {
+    if (!b || !out) return -1;
+    if (fwrite("APG1", 1, 4, out) != 4) return -1;
+    if (m2_wr32le(out, (uint32_t)b->machine) != 0) return -1;
+    for (int i = 0; i < M2_REG_COUNT; i++) {
+        if (m2_write_zblob(out, b->rom[i], g_reg_sizes[i]) != 0) return -1;
+    }
+    return 0;
+}
+
+int model2_read_gamebin(model2_t *b, FILE *in) {
+    if (!b || !in) return -1;
+    char magic[4];
+    uint32_t mid = 0;
+    if (fread(magic, 1, 4, in) != 4 || memcmp(magic, "APG1", 4) != 0) return -1;
+    if (m2_rd32le(in, &mid) != 0 || (int)mid != b->machine) return -1;
+    for (int i = 0; i < M2_REG_COUNT; i++) {
+        if (m2_read_zblob(in, b->rom[i], g_reg_sizes[i]) != 0) return -1;
+    }
+    model2_reset(b);
+    return 0;
 }

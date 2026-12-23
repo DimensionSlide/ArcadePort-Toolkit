@@ -3,6 +3,21 @@
 Newest first. Each entry is a date, what was done, what works, what does not
 work yet, and what is next.
 
+## 2026-12-23 - Phase 18 (Sega Model 2 Original, COMPLETE — unverified vs MAME pending model1io.zip): Daytona USA
+
+Added **Daytona USA** (all 4 official Sega Model 2 Original sets from `daytona.zip`: `daytona`, `daytonase`, `daytona93`, `daytonas`; 4 community hacks excluded) with pure C99 **Intel i960KB** (@ 25 MHz), **Fujitsu MB86234 TGP** (@ 16 MHz), **Model 2 3D Geometry Engine & textured quad rasterizer**, **Sega System 24** 2D tilemaps (496x384 @ 57.524 Hz), and **Sega Model 1 Sound Board** (M68000 @ 10 MHz + 2x 28-voice **Sega 315-5560 MultiPCM** stereo 44.1 kHz + YM3438 timers).
+
+### Done
+
+- **CPU & Audio Cores:** Pure C99 `i960.c` (`i960_unit`), `mb86233.c` (`mb86233_unit`), `multipcm.c` (`multipcm_unit`), all referencing BSD-3-Clause MAME 0.276 sources.
+- **3D & 2D Video:** `model2_3d.c` (16-px affine span subdivision + per-triangle 16-entry color/luma/gamma LUT) + System 24 4-layer tilemaps. Single-threaded Linux x64 Release (`-O3`) achieves **131.4 fps** during live 3D attract with full stereo MultiPCM audio (2.28x arcade 57.524 fps).
+- **Runtime, Packer & Windows Release:** Wired into `model2_run.c`, `arcadeport.c`, and `packcore.c` with analog steering/gas/brake + keyboard + gamepad + VR1-VR4 + 4-speed shifter, clean single-cabinet default NVRAM (`LINK ID: SINGLE`) + 16 KB `.nv` persistence. Standalone Linux packer produces a 20 MB self-contained executable. All **36/36 ctests** pass, regressions (`simpsons`, `mk2`) pass, and Windows x64 Release binaries packaged into `/workspace/porting-toolkit/releases/arcadeport-windows-phase18.zip` (SHA-256 `4479e60a7a9113e5192efb69877c93f2f4df022942b29c4e8e32ad21b08d3e9a`).
+
+### Known Limits / Pending
+
+- **Unverified against MAME 0.276:** `model1io.zip` (`epr-14869c.25`) was not available in `/workspace/private-roms/`, so MAME 0.276 could not launch `daytona`. Model 1 I/O DPRAM uses HLE imitation until `model1io.zip` is supplied for MAME cross-verification.
+- Not tested on Windows hardware (GUI, real wheel/gamepad/keyboard, Windows audio playback) or full multi-lap races on `daytonase`/`daytonas`.
+
 ## 2026-12-23 - Phase 17 (Konami GX072, COMPLETE): The Simpsons
 
 Added **The Simpsons** (all 9 official Konami GX072 sets from `simpsons.zip`: 4-player `simpsons`, `simpsons4pe`, `simpsons4pe2`, `simpsons4pa` and 2-player `simpsons2p`, `simpsons2p2`, `simpsons2p3`, `simpsons2pa`, `simpsons2pj`; no sets excluded) with a pure C99 **Konami 053248** CPU core, **K052109+K051962** tilemaps, **K053246+K053247** sprites, **K053251** priority encoder, **ER5911** serial EEPROM, and **Z80 + YM2151 + K053260** stereo sound.

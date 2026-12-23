@@ -59,6 +59,9 @@ int model2_load_zip_mem(model2_t *b, const uint8_t *zip, size_t zip_size, char *
 int model2_load_zip(model2_t *b, const char *path, char *err, size_t errlen);
 int model2_zip_set_ok(model2_machine id, const uint8_t *zip, size_t zip_size);
 int model2_zip_variants(const uint8_t *zip, size_t zip_size, int *ids, int max);
+const char *model2_load_log(const model2_t *b);
+int model2_write_gamebin(const model2_t *b, FILE *out);
+int model2_read_gamebin(model2_t *b, FILE *in);
 
 void model2_set_controls(model2_t *b, const model2_controls *c);
 void model2_frame(model2_t *b);

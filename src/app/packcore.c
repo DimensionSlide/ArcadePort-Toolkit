@@ -11,6 +11,7 @@
 #include "arcadeport/boards/centiped.h"
 #include "arcadeport/boards/midtunit.h"
 #include "arcadeport/boards/simpsons.h"
+#include "arcadeport/boards/model2.h"
 #include <zlib.h>
 
 #define NCPS2 33
@@ -375,6 +376,34 @@ static void sp_init(void) {
 }
 int ap_is_midtunit(leland_machine machine) { return midtunit_is_machine((int)machine); }
 int ap_is_simpsons(leland_machine machine) { return simpsons_is_machine((int)machine); }
+#define NM2_MAX 16
+static ap_game g_m2_games[NM2_MAX];
+static char g_m2_exe[NM2_MAX][64];
+static int g_m2_n;
+static void m2_init(void) {
+    int i;
+    if (g_m2_n) return;
+    g_m2_n = model2_set_count();
+    if (g_m2_n > NM2_MAX) g_m2_n = NM2_MAX;
+    for (i = 0; i < g_m2_n; i++) {
+        const char *t = model2_title((model2_machine)(MODEL2_FIRST + i));
+        size_t o = 0, k;
+        int up = 1;
+        for (k = 0; t[k] && o + 1 < sizeof g_m2_exe[i]; k++) {
+            char ch = t[k];
+            if ((ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') || (ch >= '0' && ch <= '9')) {
+                g_m2_exe[i][o++] = (up && ch >= 'a' && ch <= 'z') ? (char)(ch - 32) : ch;
+                up = 0;
+            } else up = 1;
+        }
+        g_m2_exe[i][o] = 0;
+        g_m2_games[i].machine = (leland_machine)(MODEL2_FIRST + i);
+        g_m2_games[i].set = model2_set_name((model2_machine)(MODEL2_FIRST + i));
+        g_m2_games[i].title = model2_title((model2_machine)(MODEL2_FIRST + i));
+        g_m2_games[i].exe_name = g_m2_exe[i];
+    }
+}
+int ap_is_model2(leland_machine machine) { return model2_is_machine((int)machine); }
 
 const char *ap_board_label(const ap_game *g) {
     if (g && ap_is_cps2(g->machine)) return "Capcom CPS-2";
@@ -389,6 +418,7 @@ const char *ap_board_label(const ap_game *g) {
     if (g && ap_is_centiped(g->machine)) return "Atari Centipede";
     if (g && ap_is_midtunit(g->machine)) return "Midway T-Unit";
     if (g && ap_is_simpsons(g->machine)) return "Konami GX072";
+    if (g && ap_is_model2(g->machine)) return "Sega Model 2";
     return AP_BOARD_FAMILY;
 }
 
@@ -439,6 +469,9 @@ const ap_game *ap_game_for(leland_machine machine) {
     sp_init();
     for (i = 0; i < g_sp_n; i++)
         if ((int)g_sp_games[i].machine == (int)machine) return &g_sp_games[i];
+    m2_init();
+    for (i = 0; i < g_m2_n; i++)
+        if ((int)g_m2_games[i].machine == (int)machine) return &g_m2_games[i];
     return NULL;
 }
 
@@ -482,6 +515,9 @@ const ap_game *ap_game_by_set(const char *set) {
     sp_init();
     for (i = 0; i < g_sp_n; i++)
         if (strcmp(g_sp_games[i].set, set) == 0) return &g_sp_games[i];
+    m2_init();
+    for (i = 0; i < g_m2_n; i++)
+        if (strcmp(g_m2_games[i].set, set) == 0) return &g_m2_games[i];
     return NULL;
 }
 
@@ -1080,6 +1116,35 @@ void ap_identify_mem(const uint8_t *zip, size_t size, const char *filename, ap_i
                         strncat(out->also, g_sp_games[i].set, sizeof out->also - strlen(out->also) - 1);
                     }
                     return;
+                }
+                {
+                    const ap_game *m2_pick = NULL;
+                    int m2nvc = 0;
+                    m2_init();
+                    for (i = 0; i < g_m2_n; i++) {
+                        if (!model2_zip_set_ok((model2_machine)(MODEL2_FIRST + i), zip, size)) continue;
+                        m2nvc++;
+                        if (!m2_pick && strcmp(stem, g_m2_games[i].set) == 0) m2_pick = &g_m2_games[i];
+                    }
+                    for (i = 0; !m2_pick && m2nvc && i < g_m2_n; i++)
+                        if (strcmp(g_m2_games[i].set, "daytona") == 0 && model2_zip_set_ok((model2_machine)(MODEL2_FIRST + i), zip, size)) m2_pick = &g_m2_games[i];
+                    for (i = 0; !m2_pick && m2nvc && i < g_m2_n; i++)
+                        if (model2_zip_set_ok((model2_machine)(MODEL2_FIRST + i), zip, size)) m2_pick = &g_m2_games[i];
+                    if (m2_pick) {
+                        out->status = AP_ID_OK;
+                        out->game = m2_pick;
+                        for (i = 0; i < g_m2_n; i++) {
+                            if (&g_m2_games[i] == m2_pick || !model2_zip_set_ok((model2_machine)(MODEL2_FIRST + i), zip, size)) continue;
+                            if (strlen(out->also) + strlen(g_m2_games[i].set) + 4 > 200) { strncat(out->also, ", ...", sizeof out->also - strlen(out->also) - 1); break; }
+                            if (out->also[0]) strncat(out->also, ", ", sizeof out->also - strlen(out->also) - 1);
+                            strncat(out->also, g_m2_games[i].set, sizeof out->also - strlen(out->also) - 1);
+                        }
+                        fmt(out->rom_check, sizeof out->rom_check, "OK - all Sega Model 2 ROMs present, CRCs match MAME");
+                        fmt(out->message, sizeof out->message, "%s is ready to port (Sega Model 2).%s%s%s",
+                            m2_pick->title, out->also[0] ? "\nOther versions in this zip: " : "", out->also,
+                            m2nvc > 1 ? "\nPick the version to port." : "");
+                        return;
+                    }
                 }
             }
             if (mt_pick) {
@@ -2282,6 +2347,42 @@ int ap_pack(const ap_pack_opts *o, char *out_path, size_t out_n, char *msg, size
     if (g && ap_is_midtunit(g->machine) && o->runtime && o->runtime_size && o->file_name && o->file_name[0] &&
         !strchr(o->file_name, '/') && !strchr(o->file_name, '\\') && !ap_has_trailer(o->runtime, o->runtime_size))
         return pack_midtunit(o, g, out_path, out_n, msg, msg_n);
+    if (g && ap_is_model2(g->machine) && o->runtime && o->runtime_size && o->file_name && o->file_name[0] &&
+        !strchr(o->file_name, '/') && !strchr(o->file_name, '\\') && !ap_has_trailer(o->runtime, o->runtime_size)) {
+        model2_t *mb; uint8_t *mzip; size_t mzn = 0; char merr[200], mpath[1100];
+        FILE *mexe; long mat0, mat1; uint32_t msize; uint8_t mtail[8];
+        mzip = ap_read_file(o->zip_path, &mzn);
+        if (!mzip) { fmt(msg, msg_n, "Could not read %s.", o->zip_path); return -1; }
+        mb = model2_create((model2_machine)(int)o->machine);
+        if (!mb) { free(mzip); return -1; }
+        if (model2_load_zip_mem(mb, mzip, mzn, merr, sizeof merr) != 0) {
+            free(mzip); model2_destroy(mb);
+            fmt(msg, msg_n, "%s", merr); return -1;
+        }
+        free(mzip);
+        if (ap_mkdirs(o->outdir) != 0) { model2_destroy(mb); fmt(msg, msg_n, "Could not create %s.", o->outdir); return -1; }
+        fmt(mpath, sizeof mpath, "%s/%s", o->outdir, o->file_name);
+        mexe = fopen(mpath, "wb");
+        if (!mexe) { model2_destroy(mb); fmt(msg, msg_n, "Could not write %s.", mpath); return -1; }
+        if (fwrite(o->runtime, 1, o->runtime_size, mexe) != o->runtime_size) { fclose(mexe); remove(mpath); model2_destroy(mb); return -1; }
+        mat0 = ftell(mexe);
+        if (model2_write_gamebin(mb, mexe) != 0) { fclose(mexe); remove(mpath); model2_destroy(mb); return -1; }
+        mat1 = ftell(mexe);
+        msize = (uint32_t)(mat1 - mat0);
+        mtail[0] = (uint8_t)msize; mtail[1] = (uint8_t)(msize >> 8);
+        mtail[2] = (uint8_t)(msize >> 16); mtail[3] = (uint8_t)(msize >> 24);
+        memcpy(mtail + 4, "APGX", 4);
+        if (fwrite(mtail, 1, 8, mexe) != 8) { fclose(mexe); remove(mpath); model2_destroy(mb); return -1; }
+        fclose(mexe);
+#ifndef _WIN32
+        chmod(mpath, 0755);
+#endif
+        if (out_path) fmt(out_path, out_n, "%s", mpath);
+        fmt(msg, msg_n, "Built %s: %s (%lu bytes, game image %u bytes).",
+            g->title, mpath, (unsigned long)(o->runtime_size + msize + 8), msize);
+        model2_destroy(mb);
+        return 0;
+    }
     if (g && ap_is_simpsons(g->machine) && o->runtime && o->runtime_size && o->file_name && o->file_name[0] &&
         !strchr(o->file_name, '/') && !strchr(o->file_name, '\\') && !ap_has_trailer(o->runtime, o->runtime_size)) {
         simpsons_t *sb; uint8_t *szip; size_t szn = 0; char serr[200], spath[1100];
@@ -2453,7 +2554,7 @@ static const ap_game g_cps2_games[] = {
 };
 /* NCPS2 is defined at the top of this file. */
 
-static const ap_game *all_games[NGAMES + NCPS2 + NPM_MAX + NGG_MAX + NWM_MAX + NAV_MAX + NC1_MAX + NDK_MAX + NIV_MAX + NFR_MAX + NCP_MAX + NMT_MAX + 16];
+static const ap_game *all_games[NGAMES + NCPS2 + NPM_MAX + NGG_MAX + NWM_MAX + NAV_MAX + NC1_MAX + NDK_MAX + NIV_MAX + NFR_MAX + NCP_MAX + NMT_MAX + NSIMP_MAX + NM2_MAX];
 
 int ap_is_cps2(leland_machine machine) { return cps2_is_machine((int)machine); }
 
@@ -2483,7 +2584,9 @@ const ap_game *ap_games(int *count) {
     for (i = 0; i < g_mt_n; i++) all_games[NGAMES + NCPS2 + g_pm_n + g_gg_n + g_wm_n + g_av_n + g_c1_n + g_dk_n + g_iv_n + g_fr_n + g_cp_n + i] = &g_mt_games[i];
     sp_init();
     for (i = 0; i < g_sp_n; i++) all_games[NGAMES + NCPS2 + g_pm_n + g_gg_n + g_wm_n + g_av_n + g_c1_n + g_dk_n + g_iv_n + g_fr_n + g_cp_n + g_mt_n + i] = &g_sp_games[i];
-    if (count) *count = NGAMES + NCPS2 + g_pm_n + g_gg_n + g_wm_n + g_av_n + g_c1_n + g_dk_n + g_iv_n + g_fr_n + g_cp_n + g_mt_n + g_sp_n;
+    m2_init();
+    for (i = 0; i < g_m2_n; i++) all_games[NGAMES + NCPS2 + g_pm_n + g_gg_n + g_wm_n + g_av_n + g_c1_n + g_dk_n + g_iv_n + g_fr_n + g_cp_n + g_mt_n + g_sp_n + i] = &g_m2_games[i];
+    if (count) *count = NGAMES + NCPS2 + g_pm_n + g_gg_n + g_wm_n + g_av_n + g_c1_n + g_dk_n + g_iv_n + g_fr_n + g_cp_n + g_mt_n + g_sp_n + g_m2_n;
     return all_games[0];
 }
 
@@ -2540,6 +2643,9 @@ int ap_variants_mem(const uint8_t *zip, size_t zn, const ap_game **out, int max)
     sp_init();
     for (i = 0; i < g_sp_n && n < max; i++)
         if (simpsons_zip_set_ok((simpsons_machine)(SIMPSONS_FIRST + i), zip, zn)) out[n++] = &g_sp_games[i];
+    m2_init();
+    for (i = 0; i < g_m2_n && n < max; i++)
+        if (model2_zip_set_ok((model2_machine)(MODEL2_FIRST + i), zip, zn)) out[n++] = &g_m2_games[i];
     return n;
 }
 

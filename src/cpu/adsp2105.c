@@ -18,8 +18,8 @@
 #define CLEAR_LINE  0
 #define ASSERT_LINE 1
 
-#define ADSP_BIT2(v, s)    (((uint32_t)(v) >> (s)) & 1u)
-#define ADSP_BIT3(v, s, w) (((uint32_t)(v) >> (s)) & ((1u << (w)) - 1u))
+#define ADSP_BIT2(v, s)    ((uint32_t)(((uint64_t)(v) >> (s)) & 1ull))
+#define ADSP_BIT3(v, s, w) ((uint32_t)(((uint64_t)(v) >> (s)) & ((1ull << (w)) - 1ull)))
 #define ADSP_GET_BIT(_1, _2, _3, NAME, ...) NAME
 #define BIT(...) ADSP_GET_BIT(__VA_ARGS__, ADSP_BIT3, ADSP_BIT2)(__VA_ARGS__)
 

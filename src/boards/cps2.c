@@ -9,6 +9,7 @@
 #include "arcadeport/z80.h"
 #include "cps2crypt.h"
 #include "m68k.h"
+#include "m68k_bus.h"
 
 #include <stdarg.h>
 #include <stdlib.h>
@@ -1292,42 +1293,11 @@ static uint16_t op_read16(cps2_t *b, uint32_t a) {
     return m68k_read16(b, a);
 }
 
-unsigned int m68k_read_memory_8(unsigned int a) {
-    uint16_t w = m68k_read16(g_cur, a);
-    return (a & 1) ? (w & 0xff) : (w >> 8);
-}
-unsigned int m68k_read_memory_16(unsigned int a) { return m68k_read16(g_cur, a & ~1u); }
-unsigned int m68k_read_memory_32(unsigned int a) {
-    return (m68k_read16(g_cur, a) << 16) | m68k_read16(g_cur, a + 2);
-}
-unsigned int m68k_read_immediate_16(unsigned int a) { return op_read16(g_cur, a & ~1u); }
-unsigned int m68k_read_immediate_32(unsigned int a) {
-    return (op_read16(g_cur, a) << 16) | op_read16(g_cur, a + 2);
-}
-/* PC-relative operands are instruction-stream reads on the 68000. */
-unsigned int m68k_read_pcrelative_8(unsigned int a) {
-    uint16_t w = op_read16(g_cur, a);
-    return (a & 1) ? (w & 0xff) : (w >> 8);
-}
-unsigned int m68k_read_pcrelative_16(unsigned int a) { return op_read16(g_cur, a & ~1u); }
-unsigned int m68k_read_pcrelative_32(unsigned int a) {
-    return (op_read16(g_cur, a) << 16) | op_read16(g_cur, a + 2);
-}
-unsigned int m68k_read_disassembler_8(unsigned int a) { return m68k_read_pcrelative_8(a); }
-unsigned int m68k_read_disassembler_16(unsigned int a) { return m68k_read_pcrelative_16(a); }
-unsigned int m68k_read_disassembler_32(unsigned int a) { return m68k_read_pcrelative_32(a); }
-
-void m68k_write_memory_8(unsigned int a, unsigned int v) {
-    if (a & 1) m68k_write16(g_cur, a, v & 0xff, 0x00ff);
-    else m68k_write16(g_cur, a, (v & 0xff) << 8, 0xff00);
-}
-void m68k_write_memory_16(unsigned int a, unsigned int v) {
-    m68k_write16(g_cur, a & ~1u, (uint16_t)v, 0xffff);
-}
-void m68k_write_memory_32(unsigned int a, unsigned int v) {
-    m68k_write16(g_cur, a, (uint16_t)(v >> 16), 0xffff);
-    m68k_write16(g_cur, a + 2, (uint16_t)v, 0xffff);
-}
+static uint16_t cps2_bus_read(void *ctx, uint32_t a) { return m68k_read16((cps2_t *)ctx, a); }
+static uint16_t cps2_bus_fetch(void *ctx, uint32_t a) { return op_read16((cps2_t *)ctx, a); }
+static void cps2_bus_write(void *ctx, uint32_t a, uint16_t v, uint32_t mask) { m68k_write16((cps2_t *)ctx, a, v, mask); }
+static const m68k_bus_ops g_cps2_bus = { cps2_bus_read, cps2_bus_fetch, cps2_bus_write };
+static void cps2_select(cps2_t *b) { g_cur = b; m68k_bus_set(&g_cps2_bus, b); }
 
 /* ------------------------------------------------------------ Z80 */
 
@@ -1928,7 +1898,7 @@ void cps2_reset(cps2_t *b) {
     b->zbus.read = z_read; b->zbus.write = z_write; b->zbus.in = z_in; b->zbus.out = z_out; b->zbus.ctx = b;
     b->z80.bus = &b->zbus;
     z80_reset(&b->z80);
-    g_cur = b;
+    cps2_select(b);
     m68k_init();
     m68k_set_cpu_type(M68K_CPU_TYPE_68000);
     m68k_pulse_reset();
@@ -1988,7 +1958,7 @@ void cps2_frame(cps2_t *b) {
     const double z80_per_line = 8000000.0 / CPS2_FPS / 262.0;
     const double snd_per_line = (60000000.0 / 2.0 / 1248.0) / CPS2_FPS / 262.0;
     int line;
-    g_cur = b;
+    cps2_select(b);
     for (line = 0; line < 262; line++) {
         double debt = m68k_per_line;
         if (line == 0) b->scancalls = 0;
@@ -2052,7 +2022,7 @@ int cps2_nvram_load(cps2_t *b, const uint8_t *in, size_t n) {
     ee93_load_be(&b->ee, in, n);
     return 0;
 }
-uint32_t cps2_pc(const cps2_t *b) { g_cur = (cps2_t *)b; return m68k_get_reg(NULL, M68K_REG_PC); }
+uint32_t cps2_pc(const cps2_t *b) { cps2_select((cps2_t *)b); return m68k_get_reg(NULL, M68K_REG_PC); }
 
 uint16_t cps2_ram16(const cps2_t *b, uint32_t addr) {
     if (addr < 0xff0000 || addr > 0xfffffe) return 0;

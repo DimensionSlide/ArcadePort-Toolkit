@@ -11,9 +11,9 @@
 #include <SDL.h>
 
 #define AP_MAX_PLAYERS 4
-#define AP_MAX_ACTIONS 12
+#define AP_MAX_ACTIONS 13
 
-enum { AP_UP, AP_DOWN, AP_LEFT, AP_RIGHT, AP_B1, AP_B2, AP_B3, AP_B4, AP_COIN, AP_START, AP_START2, AP_B5 };
+enum { AP_UP, AP_DOWN, AP_LEFT, AP_RIGHT, AP_B1, AP_B2, AP_B3, AP_B4, AP_COIN, AP_START, AP_START2, AP_B5, AP_B6 };
 
 /* Gamepad codes: 0 none; 1..n button+1; 100+2a axis negative; 101+2a axis positive. */
 #define AP_PAD_BTN(b) (1 + (b))

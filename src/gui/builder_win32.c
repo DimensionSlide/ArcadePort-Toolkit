@@ -544,7 +544,7 @@ static void create_controls(void) {
 
     mk(L"EDIT", L"", ES_MULTILINE | ES_READONLY | ES_AUTOVSCROLL | WS_VSCROLL, WS_EX_CLIENTEDGE,
        12, 808, 616, 94, ID_LOG, NULL);
-    log_utf8("ArcadePort Builder - supported now: Super Off-Road, Super Off-Road Track-Pak (Leland board); Alien vs. Predator (Capcom CPS-2, six regions); Pac-Man, Puck Man and Ms. Pac-Man families (Namco Pac-Man board); Galaga and Dig Dug families (Namco Galaga board); Defender, Joust and Robotron: 2084 (Williams Gen-1 board).");
+    log_utf8("ArcadePort Builder - supported now: Super Off-Road, Super Off-Road Track-Pak (Leland board); Alien vs. Predator (Capcom CPS-2, six regions); Pac-Man, Puck Man and Ms. Pac-Man families (Namco Pac-Man board); Galaga and Dig Dug families (Namco Galaga board); Defender, Joust and Robotron: 2084 (Williams Gen-1 board); Asteroids, Tempest and Star Wars (Atari vector boards); Street Fighter II, Champion Edition and Hyper Fighting (Capcom CPS-1).");
     update_buttons();
 }
 

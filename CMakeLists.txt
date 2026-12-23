@@ -166,19 +166,31 @@ add_library(arcadeport_cps2
     src/boards/cps2.c
     src/boards/cps2crypt.c
     src/boards/qsound_hle.c
+    src/boards/cps1.c
+    src/boards/m68k_bus.c
+    src/audio/ym2151.c
+    src/audio/okim6295.c
     third_party/musashi/m68kcpu.c
     third_party/musashi/m68kops.c
     third_party/musashi/softfloat/softfloat.c
 )
 target_include_directories(arcadeport_cps2 PUBLIC ${CMAKE_SOURCE_DIR}/include PRIVATE ${CMAKE_SOURCE_DIR}/src/boards ${CMAKE_SOURCE_DIR}/third_party/musashi ${CMAKE_SOURCE_DIR}/third_party/musashi/softfloat)
 target_link_libraries(arcadeport_cps2 PUBLIC arcadeport_leland arcadeport_z80 ZLIB::ZLIB m)
+set_source_files_properties(src/boards/cps1.c src/boards/m68k_bus.c src/audio/ym2151.c src/audio/okim6295.c PROPERTIES COMPILE_OPTIONS "-Wall;-Wextra")
+
+# Capcom CPS-1 (Phase 14) shares this library: YM2151, OKI MSM6295, CPS-1 board.
+foreach(t test_ym2151 test_okim6295 test_cps1)
+    add_executable(${t} tests/${t}.c)
+    target_link_libraries(${t} PRIVATE arcadeport_cps2)
+    target_compile_options(${t} PRIVATE -Wall -Wextra)
+endforeach()
 
 add_executable(arcadeport_window src/backend/sdl2/main.c)
     target_link_libraries(arcadeport_window PRIVATE PkgConfig::SDL2)
     target_include_directories(arcadeport_window PRIVATE ${CMAKE_SOURCE_DIR}/include)
     target_compile_options(arcadeport_window PRIVATE -Wall -Wextra)
 
-    add_executable(arcadeport src/app/arcadeport.c src/app/cps2_run.c src/app/pacman_run.c src/app/galaga_run.c src/app/williams_run.c src/app/atarivec_run.c src/app/controls_ui.c)
+    add_executable(arcadeport src/app/arcadeport.c src/app/cps2_run.c src/app/cps1_run.c src/app/pacman_run.c src/app/galaga_run.c src/app/williams_run.c src/app/atarivec_run.c src/app/controls_ui.c)
     if(ARCADEPORT_STATIC_SDL2)
         # Fold SDL2 (and libgcc/winpthread) into the exe: no SDL2.dll to ship.
         target_include_directories(arcadeport PRIVATE ${SDL2_STATIC_INCLUDE_DIRS})
@@ -190,7 +202,7 @@ add_executable(arcadeport_window src/backend/sdl2/main.c)
     target_compile_options(arcadeport PRIVATE -Wall -Wextra)
 
     if(WIN32)
-        # Windows VERSIONINFO (CompanyName DimensionSlide, version 0.13.0.0)
+        # Windows VERSIONINFO (CompanyName DimensionSlide, version 0.14.0.0)
         # on the runtime. Standalone ports are a copy of this exe with the
         # game image appended, so they carry the same metadata.
         enable_language(RC)
@@ -231,6 +243,9 @@ add_test(NAME pokey_unit COMMAND test_pokey)
 add_test(NAME atarivec_board COMMAND test_atarivec)
 if(SDL2_FOUND)
     add_test(NAME arcadeport_demo COMMAND arcadeport --demo)
+    add_test(NAME ym2151_unit COMMAND test_ym2151)
+    add_test(NAME okim6295_unit COMMAND test_okim6295)
+    add_test(NAME cps1_board COMMAND test_cps1)
 endif()
 add_test(NAME i186_emit COMMAND ${CMAKE_COMMAND}
     -DGEN=$<TARGET_FILE:test_i186_emit>

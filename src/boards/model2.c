@@ -4,6 +4,9 @@
 
 #include "arcadeport/boards/model2.h"
 #include "arcadeport/boards/model2_3d.h"
+#include "arcadeport/audio/multipcm.h"
+#include "m68k_bus.h"
+#include "m68k.h"
 #include "arcadeport/i960.h"
 #include "arcadeport/mb86233.h"
 #include <stdio.h>
@@ -157,6 +160,21 @@ struct model2 {
     /* 3D Geometry Engine & Rasterizer */
     model2_3d_t *gpu;
     uint32_t last_tris;
+
+    /* Sega Model 1 Sound Board (M68000 @ 10 MHz + 2x MultiPCM + i8251 UART) */
+    uint8_t     snd_ram[0x10000];
+    multipcm_t *mpcm[2];
+    uint8_t     uart_rx[256];
+    int         uart_rpos, uart_wpos, uart_count;
+    int         audio_rate;
+    double      audio_accum;
+    int16_t     audio_ring[16384 * 2]; /* interleaved stereo */
+    int         audio_rpos, audio_wpos, audio_count;
+    int         snd_active;
+    uint8_t  ym_addr, ym_ctrl, ym_status;
+    uint16_t ym_ta_latch;
+    uint8_t  ym_tb_latch;
+    int32_t  ym_ta_cnt, ym_tb_cnt;
 
     /* Controls & output */
     model2_controls ctrl;
@@ -379,6 +397,183 @@ static void model1io_hle_sync(model2_t *b) {
     if (b->ctrl.service) sw &= ~0x08u;
     b->dpram[0x0e] = sw;
     b->dpram[0x21] = 0x40u;
+}
+
+
+/* ---- Sega Model 1 Sound Board (segam1audio: M68000 + 2x MultiPCM + i8251 UART) ---- */
+static void m1snd_uart_push(model2_t *b, uint8_t v) {
+    if (b->uart_count < 256) {
+        b->uart_rx[b->uart_wpos] = v;
+        b->uart_wpos = (b->uart_wpos + 1) & 255;
+        b->uart_count++;
+    }
+}
+
+static uint16_t m1snd_r16(void *ctx, uint32_t addr) {
+    model2_t *b = (model2_t *)ctx;
+    addr &= 0x00ffffffu;
+    if (addr < 0x040000u) {
+        const uint8_t *p = b->rom[M2_REG_SNDCPU] + (addr & 0x3fffeu);
+        return (uint16_t)(((uint16_t)p[0] << 8) | p[1]);
+    }
+    if (addr >= 0x080000u && addr < 0x0a0000u) {
+        const uint8_t *p = b->rom[M2_REG_SNDCPU] + 0x20000u + (addr & 0x1fffeu);
+        return (uint16_t)(((uint16_t)p[0] << 8) | p[1]);
+    }
+    if (addr >= 0xf00000u && addr < 0xf10000u) {
+        const uint8_t *p = b->snd_ram + (addr & 0xfffeu);
+        return (uint16_t)(((uint16_t)p[0] << 8) | p[1]);
+    }
+    if (addr >= 0xc20000u && addr < 0xc20004u) {
+        if ((addr & 2u) == 0) {
+            uint8_t v = 0;
+            if (b->uart_count > 0) {
+                v = b->uart_rx[b->uart_rpos];
+                b->uart_rpos = (b->uart_rpos + 1) & 255;
+                b->uart_count--;
+            }
+            if (b->uart_count == 0) m68k_set_irq(0);
+            return v;
+        }
+        return (uint16_t)(0x05u | (b->uart_count > 0 ? 0x02u : 0x00u));
+    }
+    if (addr >= 0xc40000u && addr < 0xc40008u) return b->mpcm[0] ? multipcm_read(b->mpcm[0]) : 0;
+    if (addr >= 0xc60000u && addr < 0xc60008u) return b->mpcm[1] ? multipcm_read(b->mpcm[1]) : 0;
+    if (addr >= 0xd00000u && addr < 0xd00008u) return b->ym_status;
+    return 0;
+}
+
+static void m1snd_w16(void *ctx, uint32_t addr, uint16_t val, uint32_t mask) {
+    model2_t *b = (model2_t *)ctx;
+    addr &= 0x00ffffffu;
+    if (addr >= 0xf00000u && addr < 0xf10000u) {
+        uint32_t off = addr & 0xfffeu;
+        if (mask & 0xff00u) b->snd_ram[off]     = (uint8_t)(val >> 8);
+        if (mask & 0x00ffu) b->snd_ram[off + 1] = (uint8_t)(val & 0xffu);
+        return;
+    }
+    if (addr >= 0xc40000u && addr < 0xc40008u) {
+        if ((mask & 0x00ffu) && b->mpcm[0]) multipcm_write(b->mpcm[0], (addr >> 1) & 3u, (uint8_t)(val & 0xffu));
+        return;
+    }
+    if (addr >= 0xc50000u && addr < 0xc50002u) {
+        if (b->mpcm[0]) multipcm_set_bank(b->mpcm[0], (uint8_t)(val & 3u));
+        return;
+    }
+    if (addr >= 0xc60000u && addr < 0xc60008u) {
+        if ((mask & 0x00ffu) && b->mpcm[1]) multipcm_write(b->mpcm[1], (addr >> 1) & 3u, (uint8_t)(val & 0xffu));
+        return;
+    }
+    if (addr >= 0xc70000u && addr < 0xc70002u) {
+        if (b->mpcm[1]) multipcm_set_bank(b->mpcm[1], (uint8_t)(val & 3u));
+        return;
+    }
+    if (addr >= 0xd00000u && addr < 0xd00008u) {
+        if (mask & 0x00ffu) {
+            uint8_t d = (uint8_t)(val & 0xffu);
+            if ((addr & 6u) == 0) {
+                b->ym_addr = d;
+            } else if ((addr & 6u) == 2u) {
+                switch (b->ym_addr) {
+                case 0x24: b->ym_ta_latch = (uint16_t)((b->ym_ta_latch & 3u) | ((uint16_t)d << 2)); break;
+                case 0x25: b->ym_ta_latch = (uint16_t)((b->ym_ta_latch & 0x3fcu) | (d & 3u)); break;
+                case 0x26: b->ym_tb_latch = d; break;
+                case 0x27:
+                    if (d & 0x10u) b->ym_status &= (uint8_t)~0x01u;
+                    if (d & 0x20u) b->ym_status &= (uint8_t)~0x02u;
+                    if ((d & 0x01u) && !(b->ym_ctrl & 0x01u))
+                        b->ym_ta_cnt = (int32_t)(1024 - b->ym_ta_latch) * 144;
+                    if ((d & 0x02u) && !(b->ym_ctrl & 0x02u))
+                        b->ym_tb_cnt = (int32_t)(256 - b->ym_tb_latch) * 144 * 16;
+                    b->ym_ctrl = d;
+                    break;
+                }
+            }
+        }
+        return;
+    }
+
+}
+
+static const m68k_bus_ops g_m1snd_bus = { m1snd_r16, m1snd_r16, m1snd_w16 };
+
+static void m1snd_step_line(model2_t *b) {
+    if (!b->snd_active) return;
+    if (b->ym_ctrl & 0x01u) {
+        b->ym_ta_cnt -= 328;
+        if (b->ym_ta_cnt <= 0) {
+            if (b->ym_ctrl & 0x04u) b->ym_status |= 0x01u;
+            b->ym_ta_cnt += (int32_t)(1024 - b->ym_ta_latch) * 144;
+            if (b->ym_ta_cnt <= 0) b->ym_ta_cnt = 144;
+        }
+    }
+    if (b->ym_ctrl & 0x02u) {
+        b->ym_tb_cnt -= 328;
+        if (b->ym_tb_cnt <= 0) {
+            if (b->ym_ctrl & 0x08u) b->ym_status |= 0x02u;
+            b->ym_tb_cnt += (int32_t)(256 - b->ym_tb_latch) * 144 * 16;
+            if (b->ym_tb_cnt <= 0) b->ym_tb_cnt = 144 * 16;
+        }
+    }
+    m68k_bus_set(&g_m1snd_bus, b);
+    if (b->uart_count > 0) m68k_set_irq(2);
+    int rem = 410; /* 10 MHz / (57.524 Hz * 424 lines) ~= 410 cycles/line */
+    while (rem > 0) {
+        int used = m68k_execute(64);
+        rem -= (used > 0 ? used : 8);
+    }
+}
+
+static void m1snd_render_frame(model2_t *b) {
+    if (!b->mpcm[0] || !b->mpcm[1]) return;
+    int rate = (b->audio_rate > 0) ? b->audio_rate : 44100;
+    b->audio_accum += (double)rate / MODEL2_FPS;
+    int nf = (int)b->audio_accum;
+    b->audio_accum -= (double)nf;
+    if (nf <= 0) return;
+    if (nf > 2048) nf = 2048;
+
+    int32_t acc[2048 * 2];
+    memset(acc, 0, (size_t)nf * 2u * sizeof(int32_t));
+    multipcm_mix_s32(b->mpcm[0], acc, nf);
+    multipcm_mix_s32(b->mpcm[1], acc, nf);
+
+    for (int i = 0; i < nf; i++) {
+        int32_t l = acc[i * 2 + 0] >> 1;
+        int32_t r = acc[i * 2 + 1] >> 1;
+        if (l > 32767) l = 32767; else if (l < -32768) l = -32768;
+        if (r > 32767) r = 32767; else if (r < -32768) r = -32768;
+        if (b->audio_count < 16384) {
+            b->audio_ring[b->audio_wpos * 2 + 0] = (int16_t)l;
+            b->audio_ring[b->audio_wpos * 2 + 1] = (int16_t)r;
+            b->audio_wpos = (b->audio_wpos + 1) & 16383;
+            b->audio_count++;
+        }
+    }
+}
+
+void model2_set_audio_rate(model2_t *b, int rate) {
+    if (b && rate >= 8000 && rate <= 96000) b->audio_rate = rate;
+}
+int model2_audio_avail(const model2_t *b) { return b ? b->audio_count : 0; }
+int model2_audio_take(model2_t *b, int16_t *out, int max_frames) {
+    if (!b || !out || max_frames <= 0) return 0;
+    int n = b->audio_count < max_frames ? b->audio_count : max_frames;
+    for (int i = 0; i < n; i++) {
+        out[i * 2 + 0] = b->audio_ring[b->audio_rpos * 2 + 0];
+        out[i * 2 + 1] = b->audio_ring[b->audio_rpos * 2 + 1];
+        b->audio_rpos = (b->audio_rpos + 1) & 16383;
+    }
+    b->audio_count -= n;
+    return n;
+}
+void model2_audio_drop(model2_t *b, int keep_frames) {
+    if (!b) return;
+    if (keep_frames < 0) keep_frames = 0;
+    while (b->audio_count > keep_frames) {
+        b->audio_rpos = (b->audio_rpos + 1) & 16383;
+        b->audio_count--;
+    }
 }
 
 static uint32_t m2_r32_internal(model2_t *b, uint32_t addr, uint16_t *flags) {
@@ -688,6 +883,10 @@ static uint16_t m2_w32_internal(model2_t *b, uint32_t addr, uint32_t data, uint3
         if (mask & 0xff0000u) b->dpram[(off + 1) & 0x7ffu] = (uint8_t)(data >> 16);
         return 0;
     }
+    if (addr == 0x01c80000u || addr == 0x009c0000u) {
+        if (mask & 0xffu) m1snd_uart_push(b, (uint8_t)(data & 0xffu));
+        return 0;
+    }
     if (addr >= 0x01d00000u && addr < 0x01d04000u) {
         uint32_t off = (addr - 0x01d00000u) & 0x3ffcu;
         uint32_t cur = rd32le(b->backup1 + off);
@@ -850,7 +1049,9 @@ void model2_frame(model2_t *b) {
                 i960_set_irq(&b->maincpu, I960_IRQ0, 1);
         }
         run_slice(b, cyc_per_line);
+        m1snd_step_line(b);
     }
+    m1snd_render_frame(b);
     render_frame(b);
     b->frames_run++;
 }
@@ -896,6 +1097,9 @@ model2_t *model2_create(model2_machine m) {
         mem.lumaram        = b->lumaram;
         b->gpu = model2_3d_create(&mem);
     }
+    b->mpcm[0] = multipcm_create(b->rom[M2_REG_MPCM1], g_reg_sizes[M2_REG_MPCM1], 10000000u);
+    b->mpcm[1] = multipcm_create(b->rom[M2_REG_MPCM2], g_reg_sizes[M2_REG_MPCM2], 10000000u);
+    b->audio_rate = 44100;
     return b;
 }
 
@@ -906,6 +1110,8 @@ void model2_destroy(model2_t *b) {
     free(b->textureram1);
     free(b->fbvramA);
     if (b->gpu) model2_3d_destroy(b->gpu);
+    if (b->mpcm[0]) multipcm_destroy(b->mpcm[0]);
+    if (b->mpcm[1]) multipcm_destroy(b->mpcm[1]);
     free(b->fbvramB);
     free(b);
 }
@@ -931,6 +1137,23 @@ void model2_reset(model2_t *b) {
     i960_reset(&b->maincpu);
     mb86233_reset(&b->tgp);
     if (b->gpu) model2_3d_reset(b->gpu);
+    memset(b->snd_ram, 0, sizeof(b->snd_ram));
+    b->uart_rpos = b->uart_wpos = b->uart_count = 0;
+    b->ym_addr = b->ym_ctrl = b->ym_status = 0;
+    b->ym_ta_latch = 0; b->ym_tb_latch = 0; b->ym_ta_cnt = b->ym_tb_cnt = 0;
+    b->audio_rpos = b->audio_wpos = b->audio_count = 0;
+    b->audio_accum = 0.0;
+    if (b->mpcm[0]) multipcm_reset(b->mpcm[0]);
+    if (b->mpcm[1]) multipcm_reset(b->mpcm[1]);
+    /* Start M68000 only if a valid sound ROM is loaded (reset SP != 0) */
+    b->snd_active = (b->rom[M2_REG_SNDCPU][0] || b->rom[M2_REG_SNDCPU][1] ||
+                     b->rom[M2_REG_SNDCPU][2] || b->rom[M2_REG_SNDCPU][3]) ? 1 : 0;
+    if (b->snd_active) {
+        m68k_bus_set(&g_m1snd_bus, b);
+        m68k_init();
+        m68k_set_cpu_type(M68K_CPU_TYPE_68000);
+        m68k_pulse_reset();
+    }
 }
 
 model2_machine model2_machine_id(const model2_t *b) { return b->machine; }

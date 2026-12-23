@@ -306,9 +306,10 @@ if (NOT MSVC)
 endif()
 
 add_library(arcadeport_model2 src/boards/model2.c
-    src/boards/model2_3d.c)
-target_include_directories(arcadeport_model2 PUBLIC ${CMAKE_SOURCE_DIR}/include)
-target_link_libraries(arcadeport_model2 PUBLIC arcadeport_i960 arcadeport_mb86233 ZLIB::ZLIB m)
+    src/boards/model2_3d.c
+    src/audio/multipcm.c)
+target_include_directories(arcadeport_model2 PUBLIC ${CMAKE_SOURCE_DIR}/include PRIVATE ${CMAKE_SOURCE_DIR}/src/boards ${CMAKE_SOURCE_DIR}/third_party/musashi)
+target_link_libraries(arcadeport_model2 PUBLIC arcadeport_i960 arcadeport_mb86233 arcadeport_cps2 ZLIB::ZLIB m)
 target_compile_options(arcadeport_model2 PRIVATE -Wall -Wextra -Wno-unused-parameter)
 
 add_library(arcadeport_konami_cpu
@@ -395,6 +396,11 @@ add_test(NAME mb86233_unit COMMAND test_mb86233)
 add_executable(test_model2 tests/test_model2.c)
 target_link_libraries(test_model2 PRIVATE arcadeport_model2)
 add_test(NAME model2_board COMMAND test_model2)
+
+add_executable(test_multipcm tests/test_multipcm.c src/audio/multipcm.c)
+target_include_directories(test_multipcm PRIVATE ${CMAKE_SOURCE_DIR}/include)
+target_link_libraries(test_multipcm PRIVATE m)
+add_test(NAME multipcm_unit COMMAND test_multipcm)
 add_test(NAME simpsons_board COMMAND test_simpsons)
 if(SDL2_FOUND)
     add_test(NAME arcadeport_demo COMMAND arcadeport --demo)

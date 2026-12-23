@@ -67,6 +67,12 @@ const uint32_t *model2_pixels(const model2_t *b); /* 496x384 ARGB8888 */
 const uint8_t *model2_nvram(const model2_t *b);
 void model2_set_nvram(model2_t *b, const uint8_t *data, size_t n);
 
+/* Stereo interleaved int16_t audio (44100 Hz default; counts are stereo frames) */
+void model2_set_audio_rate(model2_t *b, int rate);
+int  model2_audio_avail(const model2_t *b);
+int  model2_audio_take(model2_t *b, int16_t *out, int max_frames);
+void model2_audio_drop(model2_t *b, int keep_frames);
+
 /* Debug / verification helpers */
 uint32_t model2_pc(const model2_t *b);
 uint32_t model2_tgp_pc(const model2_t *b);

@@ -109,7 +109,7 @@ Midway Y/T Unit, The Simpsons, Daytona USA.
   williams, m6502, pokey, atarivec, arcadeport_demo, i186_emit, analyze_fixture,
   emit, zexdoc, zexall), zero compiler warnings (Linux and MinGW).
 - All 10 sets boot headless and draw vectors; `arcadeport-pack` packs Asteroids.
-- Against MAME 0.289 (same coin/start/fire scripts, 1450 / 1450 / 1400 frames):
+- Against MAME 0.276 (same coin/start/fire scripts, 1450 / 1450 / 1400 frames):
   scenes, scores, HUD text and Star Wars' attract table match; vector pictures are
   not pixel-comparable (MAME draws 1-px lines, ArcadePort draws glowing HD lines),
   and gameplay frames differ in timing/RNG. Audio: no clipping, same loud/silent
@@ -161,7 +161,7 @@ Midway Y/T Unit, The Simpsons, Daytona USA.
 
 - Linux ctest: 15/15 pass (z80, i186, leland, packcore, pacman, galaga, m6809,
   m6800, williams, arcadeport_demo, i186_emit, analyze_fixture, emit, zexdoc, zexall).
-- Against MAME 0.289 (headless, same CMOS, 292x240 = 70,080 px per frame):
+- Against MAME 0.276 (headless, same CMOS, 292x240 = 70,080 px per frame):
   attract is pixel-identical (0 px different) for Joust at frames 300 / 1200 /
   2400, for Defender at 300 / 1200 (7 px at 2400) and for Robotron at 300 / 1200.
   Robotron's attract after about frame 1500 differs only in the colour-cycle

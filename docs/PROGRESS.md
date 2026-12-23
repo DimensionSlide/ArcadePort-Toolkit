@@ -41,9 +41,7 @@ board family; nothing of them was started).
   (tau 0.27 s) with a louder power-on thump; walk, jump and the two spare triggers are simple tone blips from my own
   reading of the circuit. **Correction (checked later the same day, 3200-frame scripted run play1.txt):** the earlier statement that the run
   never produced a walk or jump trigger was wrong. Writes to 0x7d00-0x7d07 logged in both programs: bit 0 (walk) 42 three-frame pulses,
-  bit 1 (jump) 7 pulses, bit 2 (boom) 12 pulses in MAME and in ours; the first 10 walk pulses, all 7 jump pulses and the first boom
-  pulses occur on the same frame in both (our counter runs 1 frame behind MAME's, a counting offset); after frame 1574 (MAME) the boom
-  pulses come at other frames (1574 vs 1637 in ours; part of the barrel-timing difference, not looked at again). Our effects are audible: with
+  bit 1 (jump) 7 pulses, bit 2 (boom) 12 pulses in MAME and in ours; all 42 walk pulses and all 7 jump pulses occur on the same frame in both (our frame counter runs 1 behind MAME's, a counting offset), and so do the first 7 boom pulses; the 8th boom pulse is at frame 1574 in MAME and 1638 in ours on MAME's count (part of the barrel/ape-timing difference, not looked at again). Our effects are audible: with
   the music silenced in our build the walk blip peaks at 2,903 and the jump at 2,990 (16-bit, RMS 0.8-1.6k in the 80 ms after the trigger), the boom
   peaks at 12,848, against music peaks of 10-14k. **Shape against MAME's wav at the same moments (music mixed in, so only a
   rough comparison): not matched.** MAME's walk is a sharper damped ring that starts louder (peaks about 4-6k) and MAME's jump has a longer low tail

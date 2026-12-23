@@ -436,6 +436,9 @@ const ap_game *ap_game_for(leland_machine machine) {
     mt_init();
     for (i = 0; i < g_mt_n; i++)
         if ((int)g_mt_games[i].machine == (int)machine) return &g_mt_games[i];
+    sp_init();
+    for (i = 0; i < g_sp_n; i++)
+        if ((int)g_sp_games[i].machine == (int)machine) return &g_sp_games[i];
     return NULL;
 }
 
@@ -476,6 +479,9 @@ const ap_game *ap_game_by_set(const char *set) {
     mt_init();
     for (i = 0; i < g_mt_n; i++)
         if (strcmp(g_mt_games[i].set, set) == 0) return &g_mt_games[i];
+    sp_init();
+    for (i = 0; i < g_sp_n; i++)
+        if (strcmp(g_sp_games[i].set, set) == 0) return &g_sp_games[i];
     return NULL;
 }
 
@@ -2300,7 +2306,7 @@ int ap_pack(const ap_pack_opts *o, char *out_path, size_t out_n, char *msg, size
         ssize = (uint32_t)(sat1 - sat0);
         stail[0] = (uint8_t)ssize; stail[1] = (uint8_t)(ssize >> 8);
         stail[2] = (uint8_t)(ssize >> 16); stail[3] = (uint8_t)(ssize >> 24);
-        memcpy(stail + 4, "AP01", 4);
+        memcpy(stail + 4, "APGX", 4);
         if (fwrite(stail, 1, 8, sexe) != 8) { fclose(sexe); remove(spath); simpsons_destroy(sb); return -1; }
         fclose(sexe);
 #ifndef _WIN32
@@ -2447,7 +2453,7 @@ static const ap_game g_cps2_games[] = {
 };
 /* NCPS2 is defined at the top of this file. */
 
-static const ap_game *all_games[NGAMES + NCPS2 + NPM_MAX + NGG_MAX + NWM_MAX + NAV_MAX + NC1_MAX + NDK_MAX + NIV_MAX + NFR_MAX + NCP_MAX + NMT_MAX];
+static const ap_game *all_games[NGAMES + NCPS2 + NPM_MAX + NGG_MAX + NWM_MAX + NAV_MAX + NC1_MAX + NDK_MAX + NIV_MAX + NFR_MAX + NCP_MAX + NMT_MAX + 16];
 
 int ap_is_cps2(leland_machine machine) { return cps2_is_machine((int)machine); }
 
@@ -2475,7 +2481,9 @@ const ap_game *ap_games(int *count) {
     for (i = 0; i < g_cp_n; i++) all_games[NGAMES + NCPS2 + g_pm_n + g_gg_n + g_wm_n + g_av_n + g_c1_n + g_dk_n + g_iv_n + g_fr_n + i] = &g_cp_games[i];
     mt_init();
     for (i = 0; i < g_mt_n; i++) all_games[NGAMES + NCPS2 + g_pm_n + g_gg_n + g_wm_n + g_av_n + g_c1_n + g_dk_n + g_iv_n + g_fr_n + g_cp_n + i] = &g_mt_games[i];
-    if (count) *count = NGAMES + NCPS2 + g_pm_n + g_gg_n + g_wm_n + g_av_n + g_c1_n + g_dk_n + g_iv_n + g_fr_n + g_cp_n + g_mt_n;
+    sp_init();
+    for (i = 0; i < g_sp_n; i++) all_games[NGAMES + NCPS2 + g_pm_n + g_gg_n + g_wm_n + g_av_n + g_c1_n + g_dk_n + g_iv_n + g_fr_n + g_cp_n + g_mt_n + i] = &g_sp_games[i];
+    if (count) *count = NGAMES + NCPS2 + g_pm_n + g_gg_n + g_wm_n + g_av_n + g_c1_n + g_dk_n + g_iv_n + g_fr_n + g_cp_n + g_mt_n + g_sp_n;
     return all_games[0];
 }
 

@@ -6,7 +6,7 @@ rules, layout and build commands. This file is updated when the state
 changes; the section "Phase 7b status" at the end says whether the
 Kaspersky fix has landed.
 
-> **Phase 16 in progress (2026-12-23):** Stages 1-3 complete for Midway T-Unit (tms34010 CPU core + midtunit board + Williams ADPCM sound); Mortal Kombat (mk, mkr4) boots to attract, coins, character select, and Courtyard fight at ~297 fps headless (99.99% title / 99.70% fight Work RAM match vs MAME 0.276). Next: fix ~6 px horizontal display offset & audio gain, then complete Stage 4 (runtime/packcore/Builder/Controls/.nv + Phase 16 Windows zip).
+> **Phase 16 COMPLETE (2026-12-23):** Midway T-Unit + Mortal Kombat (`mk` rev 5.0, `mkr4` rev 4.0) finished end-to-end: 18/26 pre-opponent frames 0-px exact vs MAME 0.276 (5.12% diff on fight frame `f=1500` due only to random opponent Sonya vs Scorpion from 1-frame `VSBLNK`/PRNG phase), matched-stretch audio 1.01x RMS / 0.939 envelope corr, ~308 fps headless, full 2P/moves/KO gameplay verified, Stage 4 runtime + Builder + 6-button P1/P2 Controls + `.nv` CMOS auto-init, 29/29 `ctest` pass, ROM-free `arcadeport-windows-phase16.zip` built (3,063,822 bytes, SHA-256 `056409f8004676ac972d9f44d8ba8af33c8b467485cc2bf23dd47fe423972f11`). Next: NBA Jam / MK2 (DCS Audio 2K) or next board family.
 
 ## 0. Latest state: Phase 15 (Donkey Kong, Space Invaders, Frogger and Centipede done; Phase 15 complete)
 

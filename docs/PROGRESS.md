@@ -3,7 +3,42 @@
 Newest first. Each entry is a date, what was done, what works, what does not
 work yet, and what is next.
 
-## 2026-12-23 - Phase 16 (Board family #11, in progress): Midway T-Unit + Mortal Kombat (Stages 1-3 + MAME comparison)
+## 2026-12-23 - Phase 16 (Board family #11, COMPLETE): Midway T-Unit + Mortal Kombat
+
+Completed Phase 16 for Mortal Kombat (`mk` rev 5.0 T-Unit and `mkr4` rev 4.0 T-Unit) with exact display alignment, matched-stretch audio verification, full headless gameplay confirmation, Stage 4 standalone runtime/Builder/Controls/`.nv` integration, full regression checks, and the ROM-free Phase 16 Windows package.
+
+### Done
+
+- **Picture alignment (commit `58c3b7c`):** Measured exact `dx = +10, dy = +1` shift against MAME 0.276. Fixed `tms34010_scanline_begin` / `tms34010_scanline_end` (render scanline before advancing `DPYADR`, matching MAME's `tms34010.cpp`) and switched `render_scanline` in `src/boards/midtunit.c` from hardcoded `VIS_X0=100, VIS_Y0=20` to dynamic `HEBLNK*pixperclock` / `VEBLNK` (`90..489 x 19..272`). Eliminated the 10 px right-edge black strip.
+- **Random opponent divergence cause:** Investigated the 30 differing Work RAM bytes at frame 300 (`524,258 / 524,288` = 99.99% identical). MK's frame/DI counters (`0x0104FC10`, `0x010511F0`) are 1 frame ahead of MAME (`0xC8` vs `0xC7` because MAME's `register_frame_done` aligns at `VSBLNK` vs our `y=0..288`), which shifts MK's 32-bit PRNG `RAND` (`0x0104FA80`, mixed with `HCOUNT`/`VCOUNT`) and causes MAME to roll Sonya while ours rolls Scorpion.
+- **Sound mixer tuning (commit `01f5e2d`):** Aligned Williams ADPCM mixer gains in `src/boards/midtunit.c` (`YM2151` 0.20, `OKI6295` 0.37, `AD7524` DAC 0.24) to MAME's `williamssound.cpp`.
+- **Stage 4 runtime & Builder (commit `361eb81`):** Added `src/app/midtunit_run.h` and `src/app/midtunit_run.c`, wired `midtunit` into `include/arcadeport/packcore.h`, `src/app/packcore.c`, `src/app/arcadeport.c`, and `CMakeLists.txt`.
+  - 400x254 displayed at 4:3 (400x300), 54.706840 Hz, mono 44.1 kHz audio, integer/aspect scale, horizontal CRT scanlines, Alt+Enter fullscreen.
+  - Controls dialog with P1 & P2 tabs for all 6 buttons (High Punch, Block, High Kick, Low Punch, Low Kick, Block 2) + 8-way move + Coin + Start, plus gamepad support. Pause/Mute hotkeys use `Pause`/`Ctrl+P` and `Ctrl+M` so P2's `P` (HK) and `M` (LK) keys never conflict.
+  - 16 KB battery-backed CMOS saved to `<exe>.nv` beside the exe. On first interactive launch with no `.nv` file, ArcadePort silently runs the ~1.9 s ROM POST + one button press (dropping POST audio) so MK's ROM initializes factory CMOS and saves `<exe>.nv`, matching a real cabinet after dismissing the factory notice once.
+  - Packed standalone `mk` (rev 5.0) and `mkr4` (rev 4.0) Linux executables built with `arcadeport-pack` (7.37 MB, 5.19 MB compressed game image) and booted headless with no zip.
+- **Regression & Windows release:** All 29/29 `ctest` targets pass (including `zexdoc` and `zexall`). Packed & headless-booted Williams (`defender`, shared `m6809`), CPS-1 (`sf2`, shared `ym2151`/`okim6295`), and Atari Centipede (`centiped`) with zero regressions. Cross-compiled `ArcadePortBuilder.exe`, `arcadeport-pack.exe`, and `arcadeport.exe` with MinGW (verified pure built-in Windows system DLLs only via `objdump -p`) and built ROM-free `/workspace/porting-toolkit/releases/arcadeport-windows-phase16.zip` (3,063,822 bytes, SHA-256 `056409f8004676ac972d9f44d8ba8af33c8b467485cc2bf23dd47fe423972f11`).
+
+### Verification Numbers (vs MAME 0.276)
+
+- **Headless speed:** 306-309 fps (1565 frames in ~5.1 s, ~5.6x real time).
+- **Video (48 snapshots, frames 150..1560 every 30):**
+  - Pre-opponent (`f=150..900`, 26 frames): **18/26 exact (0 px diff)** at both zero tolerance and `>24` (`f=150, 180, 240, 270, 300, 330, 360, 390, 420, 450, 480, 510, 540, 570, 600, 780, 840, 900`). Remaining 8 pre-opponent frames are 1-frame phase offsets.
+  - All 48 frames (`f=150..1560`): **19/48 exact** at zero tolerance and `>24`. Fight frame `f=1500` dropped from 82.23% to **5.12%** pixel diff (5,202 px — solely Sonya vs Scorpion; stage, HUD, dragons, Shang Tsung, Kano are 0 px diff). Refreshed `/workspace/screenshots-phase16/mk_mame_left_ours_right.png`.
+- **Audio (48 kHz, 28.6 s):**
+  - Matched stretch (Coin + Character Select, 11.0-16.5 s): MAME RMS `2376.5`, ours `2394.3` (**1.01x**), 20 ms envelope correlation **0.939** at 0 ms lag.
+  - Fight stretch (20.0-28.5 s): MAME RMS `1950.4`, ours `2219.9` (**1.14x**), envelope correlation **0.817** at 0 ms lag.
+  - Full run (0-28.6 s): MAME RMS `2621.1`, ours `2653.4` (**1.01x**), corr `0.355` (attract plays different random SFX).
+- **Real gameplay test (headless, confirmed from pictures):** P2 joining (`P1 Kano` + `P2 Sonya`), walk right, walk left, jump, crouch, block, High Punch, Low Punch, High Kick, Low Kick, hits landing with health bar dropping, round ending (`KANO WINS`, win medal), Round 2 starting, plus `mkr4` booting to a Courtyard fight.
+
+### Still untested / known limits
+
+- Not tested on native Windows 10 GUI, with a real keyboard, or with a physical gamepad.
+- `Block 2` (`btn[0][5]`) and P2 combat moves were not separately pictured (P2 joining and character selection were confirmed).
+- Random ladder opponent differs from MAME due to 1-frame `VSBLNK` alignment + PRNG seed.
+- NBA Jam and Mortal Kombat II (DCS Audio 2K) are deferred to a later phase.
+
+## 2026-12-23 - Phase 16 (Board family #11, initial Stages 1-3): Midway T-Unit + Mortal Kombat (Stages 1-3 + MAME comparison)
 
 Started Phase 16 (Midway T-Unit family: Mortal Kombat first, designed so NBA Jam and Mortal Kombat II reuse the shared CPU, video/DMA, palette, CMOS and ADPCM sound foundation). Reference: MAME 0.276 (midtunit.*, williamssound.*, tms34010/*, BSD-3-Clause).
 

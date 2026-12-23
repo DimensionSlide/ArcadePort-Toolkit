@@ -77,7 +77,7 @@ static midtunit_t *load_zip_any(const char *zip, int prefer, char *err, size_t e
     for (i = 0; i < nv; i++)
         if (strcmp(stem, midtunit_set_name(ids[i])) == 0) order[no++] = ids[i];
     for (i = 0; i < nv; i++)
-        if (strcmp(midtunit_set_name(ids[i]), "mk") == 0) order[no++] = ids[i];
+        if (strcmp(midtunit_set_name(ids[i]), "mk") == 0 || strcmp(midtunit_set_name(ids[i]), "nbajam") == 0) order[no++] = ids[i];
     for (i = 0; i < nv; i++) order[no++] = ids[i];
     for (i = 0; i < no; i++) {
         b = midtunit_create((midtunit_machine)order[i]);
@@ -127,16 +127,16 @@ static void script_controls(const char *script, int frame, midtunit_controls *c)
         nm = ++p;
         while (*p && *p != ',') p++;
         k = p[-1] - '1';
-        if (k >= 0 && k < 2 && frame >= from && frame <= to) {
+        if (k >= 0 && k < 4 && frame >= from && frame <= to) {
             if (!strncmp(nm, "coin", 4)) c->coin[k] = 1;
             else if (!strncmp(nm, "start", 5)) c->start[k] = 1;
             else if (!strncmp(nm, "up", 2)) c->up[k] = 1;
             else if (!strncmp(nm, "down", 4)) c->down[k] = 1;
             else if (!strncmp(nm, "left", 4)) c->left[k] = 1;
             else if (!strncmp(nm, "right", 5)) c->right[k] = 1;
-            else if (!strncmp(nm, "hp", 2) || !strncmp(nm, "b1", 2)) c->btn[k][0] = 1;
-            else if (!strncmp(nm, "bl", 2) || !strncmp(nm, "b2", 2)) c->btn[k][1] = 1;
-            else if (!strncmp(nm, "hk", 2) || !strncmp(nm, "b3", 2)) c->btn[k][2] = 1;
+            else if (!strncmp(nm, "hp", 2) || !strncmp(nm, "sh", 2) || !strncmp(nm, "b1", 2)) c->btn[k][0] = 1;
+            else if (!strncmp(nm, "bl", 2) || !strncmp(nm, "pa", 2) || !strncmp(nm, "b2", 2)) c->btn[k][1] = 1;
+            else if (!strncmp(nm, "hk", 2) || !strncmp(nm, "tu", 2) || !strncmp(nm, "b3", 2)) c->btn[k][2] = 1;
             else if (!strncmp(nm, "lp", 2) || !strncmp(nm, "b4", 2)) c->btn[k][3] = 1;
             else if (!strncmp(nm, "lk", 2) || !strncmp(nm, "b5", 2)) c->btn[k][4] = 1;
             else if (!strncmp(nm, "b6", 2)) c->btn[k][5] = 1;
@@ -204,14 +204,29 @@ static void nv_load_or_init(midtunit_t *b) {
             return;
         }
     }
-    /* First launch with no .nv: let MK's own ROM initialize factory CMOS and
-       dismiss the one-time notice, dropping audio produced during POST. */
+    /* First launch with no .nv: let the game's own ROM initialize factory CMOS and
+       dismiss the one-time notice, dropping audio produced during POST.
+       - MK (mk, mkr4): notice appears ~f=90, dismiss at f=100..102 (105 frames).
+       - NBA Jam rev 3.01 (nbajam): notice appears by f=40, dismiss at f=50..55 (65 frames).
+       - Earlier NBA Jam sets (nbajamr2/r1/p2/p1): board runs full RAM/ROM POST first;
+         hold Start1 at f=550..700 to skip the ROM check, then dismiss CMOS at f=760..770. */
     {
-        int i;
+        int i, total = 105;
+        midtunit_machine mid = midtunit_machine_id(b);
+        int is_nba = midtunit_is_nbajam(mid);
+        int is_nba_early = is_nba && strcmp(midtunit_set_name(mid), "nbajam") != 0;
         midtunit_controls c;
-        for (i = 0; i < 105; i++) {
+        if (is_nba) total = is_nba_early ? 820 : 65;
+        for (i = 0; i < total; i++) {
             memset(&c, 0, sizeof c);
-            if (i >= 100 && i <= 102) c.btn[0][0] = 1;
+            if (!is_nba) {
+                if (i >= 100 && i <= 102) c.btn[0][0] = 1;
+            } else if (!is_nba_early) {
+                if (i >= 50 && i <= 55) c.btn[0][0] = 1;
+            } else {
+                if (i >= 550 && i <= 700) c.start[0] = 1;
+                if (i >= 760 && i <= 770) c.btn[0][0] = 1;
+            }
             midtunit_set_controls(b, &c);
             midtunit_frame(b);
             midtunit_audio_drop(b, midtunit_audio_avail(b));
@@ -283,55 +298,103 @@ static void ini_write(const char *path) {
    P1: Arrows move, A=High Punch, S=Block, D=High Kick, Z=Low Punch, X=Low Kick, C=Block 2, 5=Coin, 1=Start.
    P2: I/K/J/L move, U=High Punch, O=Block, P=High Kick, N=Low Punch, M=Low Kick, ,=Block 2, 6=Coin, 2=Start.
    Pads: D-pad or left stick, X=High Punch, Y=Block, LB=High Kick, A=Low Punch, B=Low Kick, RB=Block 2, Back=Coin, Start=Start. */
-static void setup_controls(void) {
-    static const int acts[12] = {
-        AP_UP, AP_DOWN, AP_LEFT, AP_RIGHT,
-        AP_B1, AP_B2, AP_B3, AP_B4, AP_B5, AP_B6,
-        AP_COIN, AP_START
-    };
-    static const int dk[2][12] = {
-        {SDL_SCANCODE_UP, SDL_SCANCODE_DOWN, SDL_SCANCODE_LEFT, SDL_SCANCODE_RIGHT,
-         SDL_SCANCODE_A, SDL_SCANCODE_S, SDL_SCANCODE_D, SDL_SCANCODE_Z, SDL_SCANCODE_X, SDL_SCANCODE_C,
-         SDL_SCANCODE_5, SDL_SCANCODE_1},
-        {SDL_SCANCODE_I, SDL_SCANCODE_K, SDL_SCANCODE_J, SDL_SCANCODE_L,
-         SDL_SCANCODE_U, SDL_SCANCODE_O, SDL_SCANCODE_P, SDL_SCANCODE_N, SDL_SCANCODE_M, SDL_SCANCODE_COMMA,
-         SDL_SCANCODE_6, SDL_SCANCODE_2}
-    };
-    static const int dp[12] = {
-        AP_PAD_BTN(SDL_CONTROLLER_BUTTON_DPAD_UP), AP_PAD_BTN(SDL_CONTROLLER_BUTTON_DPAD_DOWN),
-        AP_PAD_BTN(SDL_CONTROLLER_BUTTON_DPAD_LEFT), AP_PAD_BTN(SDL_CONTROLLER_BUTTON_DPAD_RIGHT),
-        AP_PAD_BTN(SDL_CONTROLLER_BUTTON_X), AP_PAD_BTN(SDL_CONTROLLER_BUTTON_Y),
-        AP_PAD_BTN(SDL_CONTROLLER_BUTTON_LEFTSHOULDER), AP_PAD_BTN(SDL_CONTROLLER_BUTTON_A),
-        AP_PAD_BTN(SDL_CONTROLLER_BUTTON_B), AP_PAD_BTN(SDL_CONTROLLER_BUTTON_RIGHTSHOULDER),
-        AP_PAD_BTN(SDL_CONTROLLER_BUTTON_BACK), AP_PAD_BTN(SDL_CONTROLLER_BUTTON_START)
-    };
+static int g_is_nbajam;
+
+static void setup_controls(int is_nbajam) {
     int p, a;
-    ap_controls_init(&g_ctl, 2);
-    ap_controls_action(&g_ctl, AP_UP,    "Up",         "up");
-    ap_controls_action(&g_ctl, AP_DOWN,  "Down",       "down");
-    ap_controls_action(&g_ctl, AP_LEFT,  "Left",       "left");
-    ap_controls_action(&g_ctl, AP_RIGHT, "Right",      "right");
-    ap_controls_action(&g_ctl, AP_B1,    "High Punch", "hp");
-    ap_controls_action(&g_ctl, AP_B2,    "Block",      "block");
-    ap_controls_action(&g_ctl, AP_B3,    "High Kick",  "hk");
-    ap_controls_action(&g_ctl, AP_B4,    "Low Punch",  "lp");
-    ap_controls_action(&g_ctl, AP_B5,    "Low Kick",   "lk");
-    ap_controls_action(&g_ctl, AP_B6,    "Block 2",    "block2");
-    ap_controls_action(&g_ctl, AP_COIN,  "Coin",       "coin");
-    ap_controls_action(&g_ctl, AP_START, "Start",      "start");
-    for (p = 0; p < 2; p++) {
-        for (a = 0; a < 12; a++) {
-            g_ctl.def_key[p][acts[a]] = dk[p][a];
-            g_ctl.def_pad[p][acts[a]] = dp[a];
+    g_is_nbajam = is_nbajam;
+    if (is_nbajam) {
+        static const int acts[9] = {
+            AP_UP, AP_DOWN, AP_LEFT, AP_RIGHT,
+            AP_B1, AP_B2, AP_B3, AP_COIN, AP_START
+        };
+        /* Non-clashing 4-player keyboard defaults (zero overlap with hotkeys):
+           P1: Arrows, Z=Shoot/Block, X=Pass/Steal, C=Turbo, 5=Coin, 1=Start
+           P2: W/S/A/D, F=Shoot/Block, G=Pass/Steal, H=Turbo, 6=Coin, 2=Start
+           P3: I/K/J/L, U=Shoot/Block, O=Pass/Steal, P=Turbo, 7=Coin, 3=Start
+           P4: KP 8/5/4/6, KP 1=Shoot/Block, KP 2=Pass/Steal, KP 3=Turbo, 8=Coin, 4=Start */
+        static const int dk[4][9] = {
+            {SDL_SCANCODE_UP, SDL_SCANCODE_DOWN, SDL_SCANCODE_LEFT, SDL_SCANCODE_RIGHT,
+             SDL_SCANCODE_Z, SDL_SCANCODE_X, SDL_SCANCODE_C, SDL_SCANCODE_5, SDL_SCANCODE_1},
+            {SDL_SCANCODE_W, SDL_SCANCODE_S, SDL_SCANCODE_A, SDL_SCANCODE_D,
+             SDL_SCANCODE_F, SDL_SCANCODE_G, SDL_SCANCODE_H, SDL_SCANCODE_6, SDL_SCANCODE_2},
+            {SDL_SCANCODE_I, SDL_SCANCODE_K, SDL_SCANCODE_J, SDL_SCANCODE_L,
+             SDL_SCANCODE_U, SDL_SCANCODE_O, SDL_SCANCODE_P, SDL_SCANCODE_7, SDL_SCANCODE_3},
+            {SDL_SCANCODE_KP_8, SDL_SCANCODE_KP_5, SDL_SCANCODE_KP_4, SDL_SCANCODE_KP_6,
+             SDL_SCANCODE_KP_1, SDL_SCANCODE_KP_2, SDL_SCANCODE_KP_3, SDL_SCANCODE_8, SDL_SCANCODE_4}
+        };
+        static const int dp[9] = {
+            AP_PAD_BTN(SDL_CONTROLLER_BUTTON_DPAD_UP), AP_PAD_BTN(SDL_CONTROLLER_BUTTON_DPAD_DOWN),
+            AP_PAD_BTN(SDL_CONTROLLER_BUTTON_DPAD_LEFT), AP_PAD_BTN(SDL_CONTROLLER_BUTTON_DPAD_RIGHT),
+            AP_PAD_BTN(SDL_CONTROLLER_BUTTON_A), AP_PAD_BTN(SDL_CONTROLLER_BUTTON_B),
+            AP_PAD_BTN(SDL_CONTROLLER_BUTTON_X),
+            AP_PAD_BTN(SDL_CONTROLLER_BUTTON_BACK), AP_PAD_BTN(SDL_CONTROLLER_BUTTON_START)
+        };
+        ap_controls_init(&g_ctl, 4);
+        ap_controls_action(&g_ctl, AP_UP,    "Up",            "up");
+        ap_controls_action(&g_ctl, AP_DOWN,  "Down",          "down");
+        ap_controls_action(&g_ctl, AP_LEFT,  "Left",          "left");
+        ap_controls_action(&g_ctl, AP_RIGHT, "Right",         "right");
+        ap_controls_action(&g_ctl, AP_B1,    "Shoot / Block", "shoot");
+        ap_controls_action(&g_ctl, AP_B2,    "Pass / Steal",  "pass");
+        ap_controls_action(&g_ctl, AP_B3,    "Turbo",         "turbo");
+        ap_controls_action(&g_ctl, AP_COIN,  "Coin",          "coin");
+        ap_controls_action(&g_ctl, AP_START, "Start",         "start");
+        for (p = 0; p < 4; p++) {
+            for (a = 0; a < 9; a++) {
+                g_ctl.def_key[p][acts[a]] = dk[p][a];
+                g_ctl.def_pad[p][acts[a]] = dp[a];
+            }
+        }
+    } else {
+        static const int acts[12] = {
+            AP_UP, AP_DOWN, AP_LEFT, AP_RIGHT,
+            AP_B1, AP_B2, AP_B3, AP_B4, AP_B5, AP_B6,
+            AP_COIN, AP_START
+        };
+        static const int dk[2][12] = {
+            {SDL_SCANCODE_UP, SDL_SCANCODE_DOWN, SDL_SCANCODE_LEFT, SDL_SCANCODE_RIGHT,
+             SDL_SCANCODE_A, SDL_SCANCODE_S, SDL_SCANCODE_D, SDL_SCANCODE_Z, SDL_SCANCODE_X, SDL_SCANCODE_C,
+             SDL_SCANCODE_5, SDL_SCANCODE_1},
+            {SDL_SCANCODE_I, SDL_SCANCODE_K, SDL_SCANCODE_J, SDL_SCANCODE_L,
+             SDL_SCANCODE_U, SDL_SCANCODE_O, SDL_SCANCODE_P, SDL_SCANCODE_N, SDL_SCANCODE_M, SDL_SCANCODE_COMMA,
+             SDL_SCANCODE_6, SDL_SCANCODE_2}
+        };
+        static const int dp[12] = {
+            AP_PAD_BTN(SDL_CONTROLLER_BUTTON_DPAD_UP), AP_PAD_BTN(SDL_CONTROLLER_BUTTON_DPAD_DOWN),
+            AP_PAD_BTN(SDL_CONTROLLER_BUTTON_DPAD_LEFT), AP_PAD_BTN(SDL_CONTROLLER_BUTTON_DPAD_RIGHT),
+            AP_PAD_BTN(SDL_CONTROLLER_BUTTON_X), AP_PAD_BTN(SDL_CONTROLLER_BUTTON_Y),
+            AP_PAD_BTN(SDL_CONTROLLER_BUTTON_LEFTSHOULDER), AP_PAD_BTN(SDL_CONTROLLER_BUTTON_A),
+            AP_PAD_BTN(SDL_CONTROLLER_BUTTON_B), AP_PAD_BTN(SDL_CONTROLLER_BUTTON_RIGHTSHOULDER),
+            AP_PAD_BTN(SDL_CONTROLLER_BUTTON_BACK), AP_PAD_BTN(SDL_CONTROLLER_BUTTON_START)
+        };
+        ap_controls_init(&g_ctl, 2);
+        ap_controls_action(&g_ctl, AP_UP,    "Up",         "up");
+        ap_controls_action(&g_ctl, AP_DOWN,  "Down",       "down");
+        ap_controls_action(&g_ctl, AP_LEFT,  "Left",       "left");
+        ap_controls_action(&g_ctl, AP_RIGHT, "Right",      "right");
+        ap_controls_action(&g_ctl, AP_B1,    "High Punch", "hp");
+        ap_controls_action(&g_ctl, AP_B2,    "Block",      "block");
+        ap_controls_action(&g_ctl, AP_B3,    "High Kick",  "hk");
+        ap_controls_action(&g_ctl, AP_B4,    "Low Punch",  "lp");
+        ap_controls_action(&g_ctl, AP_B5,    "Low Kick",   "lk");
+        ap_controls_action(&g_ctl, AP_B6,    "Block 2",    "block2");
+        ap_controls_action(&g_ctl, AP_COIN,  "Coin",       "coin");
+        ap_controls_action(&g_ctl, AP_START, "Start",      "start");
+        for (p = 0; p < 2; p++) {
+            for (a = 0; a < 12; a++) {
+                g_ctl.def_key[p][acts[a]] = dk[p][a];
+                g_ctl.def_pad[p][acts[a]] = dp[a];
+            }
         }
     }
     ap_controls_reset(&g_ctl, -1);
 }
 
 static void read_controls(const Uint8 *keys, SDL_GameController **pads, int npad, midtunit_controls *c) {
-    int i;
+    int i, np = g_is_nbajam ? 4 : 2;
     memset(c, 0, sizeof *c);
-    for (i = 0; i < 2; i++) {
+    for (i = 0; i < np; i++) {
         SDL_GameController *p = i < npad ? pads[i] : NULL;
         c->up[i]     = ap_key_down(&g_ctl, keys, i, AP_UP)    || ap_pad_down(&g_ctl, p, i, AP_UP);
         c->down[i]   = ap_key_down(&g_ctl, keys, i, AP_DOWN)  || ap_pad_down(&g_ctl, p, i, AP_DOWN);
@@ -707,7 +770,7 @@ int midtunit_app_run(int argc, char **argv, const uint8_t *overlay, size_t overl
         SDL_Texture *tex;
         SDL_AudioSpec want, have;
         SDL_AudioDeviceID audio;
-        SDL_GameController *pads[2] = {0, 0};
+        SDL_GameController *pads[4] = {0, 0, 0, 0};
         int quit = 0, npad = 0, i, ww0, wh0;
         double acc = 0;
         Uint64 last = 0, stat_t;
@@ -719,7 +782,7 @@ int midtunit_app_run(int argc, char **argv, const uint8_t *overlay, size_t overl
         snprintf(g_nvpath, sizeof g_nvpath, "%s%s.nv", exe_dir, ini_base);
         nv_load_or_init(b);
         ini_read(inipath, &g_ui);
-        setup_controls();
+        setup_controls(midtunit_is_nbajam(midtunit_machine_id(b)));
         ap_controls_load(&g_ctl, inipath);
 
         if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_AUDIO | SDL_INIT_GAMECONTROLLER | SDL_INIT_EVENTS) != 0) {
@@ -752,7 +815,7 @@ int midtunit_app_run(int argc, char **argv, const uint8_t *overlay, size_t overl
         want.freq = 44100; want.format = AUDIO_S16SYS; want.channels = 1; want.samples = 1024; want.callback = audio_cb;
         audio = SDL_OpenAudioDevice(NULL, 0, &want, &have, 0);
         if (audio) SDL_PauseAudioDevice(audio, 0);
-        for (i = 0; i < SDL_NumJoysticks() && npad < 2; i++)
+        for (i = 0; i < SDL_NumJoysticks() && npad < 4; i++)
             if (SDL_IsGameController(i)) pads[npad++] = SDL_GameControllerOpen(i);
 
         snprintf(line, sizeof line, "Midway T-Unit %s started: %d Hz mono audio, %s",
@@ -768,7 +831,7 @@ int midtunit_app_run(int argc, char **argv, const uint8_t *overlay, size_t overl
             int ww, wh;
             while (SDL_PollEvent(&ev)) {
                 if (ev.type == SDL_QUIT) quit = 1;
-                if (ev.type == SDL_CONTROLLERDEVICEADDED && npad < 2 && SDL_IsGameController(ev.cdevice.which)) {
+                if (ev.type == SDL_CONTROLLERDEVICEADDED && npad < 4 && SDL_IsGameController(ev.cdevice.which)) {
                     SDL_GameController *gc = SDL_GameControllerOpen(ev.cdevice.which);
                     if (gc) pads[npad++] = gc;
                 }

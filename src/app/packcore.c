@@ -1018,7 +1018,7 @@ void ap_identify_mem(const uint8_t *zip, size_t size, const char *filename, ap_i
                 if (!mt_pick && strcmp(stem, g_mt_games[i].set) == 0) mt_pick = &g_mt_games[i];
             }
             for (i = 0; !mt_pick && nvc && i < g_mt_n; i++)
-                if (strcmp(g_mt_games[i].set, "mk") == 0 && midtunit_zip_set_ok((midtunit_machine)(MIDTUNIT_FIRST + i), zip, size)) mt_pick = &g_mt_games[i];
+                if ((strcmp(g_mt_games[i].set, "mk") == 0 || strcmp(g_mt_games[i].set, "nbajam") == 0) && midtunit_zip_set_ok((midtunit_machine)(MIDTUNIT_FIRST + i), zip, size)) mt_pick = &g_mt_games[i];
             for (i = 0; !mt_pick && nvc && i < g_mt_n; i++)
                 if (midtunit_zip_set_ok((midtunit_machine)(MIDTUNIT_FIRST + i), zip, size)) mt_pick = &g_mt_games[i];
             if (mt_pick) {
@@ -2072,7 +2072,28 @@ static int write_readme_midtunit(const char *outdir, const ap_game *g, const cha
     stem[n] = 0;
     f = ap_fopen(p, "wb");
     if (!f) return -1;
-    fprintf(f,
+    if (midtunit_is_nbajam((midtunit_machine)(int)g->machine)) {
+        fprintf(f,
+            "%s  (built with ArcadePort, Midway T-Unit)\r\n"
+            "========================================================================\r\n"
+            "Run %s. It boots straight into the game; no zip is needed.\r\n"
+            "Files it creates next to itself (keep the folder writable):\r\n"
+            "  %s.ini   window size, fullscreen, video/audio/controls settings\r\n"
+            "  %s.log   load report and timing lines\r\n"
+            "  %s.nv    battery-backed CMOS memory (records and cabinet settings)\r\n"
+            "\r\n"
+            "First launch: if %s.nv does not exist yet, ArcadePort initializes the\r\n"
+            "factory CMOS automatically on startup and saves %s.nv.\r\n"
+            "\r\n"
+            "Player 1 keys: Arrows move, Z=Shoot/Block, X=Pass/Steal, C=Turbo, 5=Coin, 1=Start.\r\n"
+            "Player 2 keys: W/S/A/D move, F=Shoot/Block, G=Pass/Steal, H=Turbo, 6=Coin, 2=Start.\r\n"
+            "Player 3 keys: I/K/J/L move, U=Shoot/Block, O=Pass/Steal, P=Turbo, 7=Coin, 3=Start.\r\n"
+            "Player 4 keys: Numpad 8/5/4/6 move, KP1=Shoot/Block, KP2=Pass/Steal, KP3=Turbo, 8=Coin, 4=Start.\r\n"
+            "Gamepads (up to 4): D-pad/Left Stick move, A=Shoot/Block, B=Pass/Steal, X=Turbo, Back=Coin, Start=Start.\r\n"
+            "Input > Controls... rebinds all 4 players. Alt+Enter toggles fullscreen.\r\n",
+            g->title, file_name, stem, stem, stem, stem, stem);
+    } else {
+        fprintf(f,
             "%s  (built with ArcadePort, Midway T-Unit)\r\n"
             "========================================================================\r\n"
             "Run %s. It boots straight into the game; no zip is needed.\r\n"
@@ -2092,6 +2113,7 @@ static int write_readme_midtunit(const char *outdir, const ap_game *g, const cha
             "  RB=Block 2, Back=Coin, Start=Start.\r\n"
             "Input > Controls... rebinds both players. Alt+Enter toggles fullscreen.\r\n",
             g->title, file_name, stem, stem, stem, stem, stem);
+    }
     fclose(f);
     return 0;
 }

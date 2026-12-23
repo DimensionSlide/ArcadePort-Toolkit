@@ -95,7 +95,7 @@ int main(void) {
         z = make_zip(nm, sz, 1);
         ap_identify_mem(z.p, z.n, "/roms/dino.zip", &id);
         expect(id.status == AP_ID_UNSUPPORTED, "unknown zip is unsupported");
-        expect(strstr(id.message, "dino.zip") && strstr(id.message, "Super Off-Road (offroad.zip)"),
+        expect(strstr(id.message, "dino.zip") && strstr(id.message, "Super Off-Road") && strstr(id.message, "Williams Gen-1"),
                "unsupported message names the zip and the supported games");
         free(z.p);
     }
@@ -145,6 +145,12 @@ int main(void) {
            !ap_is_galaga(ap_game_by_set("pacman")->machine) &&
            !strcmp(ap_board_label(ap_game_by_set("galaga")), "Namco Galaga") &&
            ap_game_for(ap_game_by_set("galagamk")->machine) == ap_game_by_set("galagamk"), "Galaga / Dig Dug game table");
+    expect(ap_game_by_set("defender") && ap_game_by_set("joust") && ap_game_by_set("robotron") && ap_game_by_set("joustr") &&
+           ap_is_williams(ap_game_by_set("robotron")->machine) && !ap_is_williams(ap_game_by_set("galaga")->machine) &&
+           !ap_is_galaga(ap_game_by_set("joust")->machine) &&
+           !strcmp(ap_board_label(ap_game_by_set("defender")), "Williams Gen-1") &&
+           !ap_game_by_set("zero") && !ap_game_by_set("tornado2") &&
+           ap_game_for(ap_game_by_set("robotron87")->machine) == ap_game_by_set("robotron87"), "Williams game table (17 verified sets)");
     {
         /* Real puckman.zip / mspacman.zip (only when ARCADEPORT_TEST_ROMS is set):
            the default set, the family list and the fast scan. */
@@ -166,6 +172,20 @@ int main(void) {
             snprintf(pth, sizeof pth, "%s/mspacman.zip", dir);
             ap_identify_file(pth, &pid);
             expect(pid.status == AP_ID_OK && pid.game && !strcmp(pid.game->set, "mspacman"), "mspacman.zip identifies as Ms. Pac-Man by default");
+            {
+                static const char *const wz[3] = {"defender", "joust", "robotron"};
+                static const int wmin[3] = {8, 3, 6};
+                int wi;
+                for (wi = 0; wi < 3; wi++) {
+                    snprintf(pth, sizeof pth, "%s/%s.zip", dir, wz[wi]);
+                    t0 = clock();
+                    ap_identify_file(pth, &pid);
+                    ms = (double)(clock() - t0) * 1000.0 / CLOCKS_PER_SEC;
+                    expect(pid.status == AP_ID_OK && pid.game && !strcmp(pid.game->set, wz[wi]), "Williams zip identifies as its parent set by default");
+                    expect(ms < 20.0 + 40.0, "Williams zip identify (file read + scan) is fast");
+                    expect(ap_variants_file(pth, vv, 64) >= wmin[wi], "Williams zip lists its supported versions");
+                }
+            }
             snprintf(pth, sizeof pth, "%s/galaga.zip", dir);
             t0 = clock();
             ap_identify_file(pth, &pid);

@@ -3,6 +3,59 @@
 Newest first. Each entry is a date, what was done, what works, what does not
 work yet, and what is next.
 
+## 2026-12-23 - Phase 12 (Board family #4): Williams Gen-1 (Defender, Joust, Robotron: 2084)
+
+### Done
+
+- **Two new original CPU cores** (no GPL emulator code, written from the public
+  Motorola manuals): `src/cpu/m6809.c` (MC6809E: opcodes, both interrupt kinds,
+  indexed / post-byte modes, TFR/EXG/PSH/PUL, cycle counts) and `src/cpu/m6800.c`
+  (MC6808 sound CPU). Unit tests: `test_m6809` (86 checks), `test_m6800` (43 checks).
+- **New board** `src/boards/williams.c` / `include/arcadeport/boards/williams.h`
+  (+ generated `williams_sets.inc`: names, offsets, sizes, CRC-32s only, no ROM
+  data; generator `tools/gen_williams_sets.py`): 1 MHz 6809, 260 lines x 64
+  cycles per frame, three PIAs, 4-bit-per-pixel video RAM with bank switching,
+  palette, the SC1 blitter of Joust and Robotron (width/height XOR 4 quirk),
+  battery-backed CMOS (a `.nv` file; the first start restores the factory
+  settings by itself) and the sound board (6808 + PIA + 8-bit DAC, 44.1 kHz mono).
+- **17 supported sets**: Defender (defender, defcmnd, defenderb, defenderg,
+  defenderj, defenderw, defenseb, startrkd), Joust (joust, joustr, jousty),
+  Robotron: 2084 (robotron, robotron12, robotron87, robotrontd, robotronun,
+  robotronyo). A merged MAME 0.289 zip (defender.zip, joust.zip, robotron.zip)
+  is enough; no BIOS or device zip.
+- **Runtime / packer / Builder**: `src/app/williams_run.c` (landscape 292x240,
+  menus, Controls dialog, CMOS/ini, headless `--frames/--script/--dump-wav`),
+  `packcore.c` (identify, version list, APGX packing; the "ready to port" text
+  now names the Williams board and the "unsupported" text lists all five boards).
+  `test_williams` (114 checks; ROM checks run when ARCADEPORT_TEST_ROMS is set).
+- **Version** 0.12.0.0 (CMake, VERSIONINFO of arcadeport.exe and the Builder).
+
+### Verified
+
+- Linux ctest: 15/15 pass (z80, i186, leland, packcore, pacman, galaga, m6809,
+  m6800, williams, arcadeport_demo, i186_emit, analyze_fixture, emit, zexdoc, zexall).
+- Against MAME 0.289 (headless, same CMOS, 292x240 = 70,080 px per frame):
+  attract is pixel-identical (0 px different) for Joust at frames 300 / 1200 /
+  2400, for Defender at 300 / 1200 (7 px at 2400) and for Robotron at 300 / 1200.
+  Robotron's attract after about frame 1500 differs only in the colour-cycle
+  phase of the border and text (layout identical). Gameplay after coin + start
+  with held inputs: Joust identical at frame 1740 and 616-835 px apart later,
+  Defender 503-746 px, Robotron 2k-34k px; the game RNG and input timing differ
+  by about a frame, so enemy placement and shots drift. Gameplay is therefore
+  checked visually, not pixel for pixel.
+- WAV audio (55 s runs): peak 22,492 (Joust), 23,906 (Defender), 23,900
+  (Robotron), no clipping; 15-29 distinct spectral classes in play; attract is
+  nearly silent apart from the start-up tone.
+- Windows build: static SDL2 + static libz; all three exes import only
+  built-in Windows DLLs.
+
+### Not done / next
+
+- Not yet run on real Windows 10 by the owner.
+- Next board families (owner's Top 20): Atari vector (Asteroids, Tempest, Star
+  Wars), Capcom CPS-1 + classic 8-bit boards, Midway Y/T unit, Konami GX072 and
+  Sega Model 2.
+
 ## 2026-12-22 - Phase 11 (Board family #3, step B): Namco Galaga triple-Z80 board
 
 ### Done

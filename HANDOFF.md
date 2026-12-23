@@ -6,19 +6,24 @@ rules, layout and build commands. This file is updated when the state
 changes; the section "Phase 7b status" at the end says whether the
 Kaspersky fix has landed.
 
-## 0. Latest state: Phase 11 (Namco Galaga board: Galaga, Dig Dug)
+## 0. Latest state: Phase 12 (Williams Gen-1 board: Defender, Joust, Robotron: 2084)
 
-The newest work is in `docs/PROGRESS.md` (top entry, "Phase 11").
-`src/boards/galaga.c` runs the triple-Z80 Namco board with behavioural 06XX /
-51XX / 53XX / 54XX chips (no device zips needed): Galaga (5 sets from
-`galaga.zip`) and Dig Dug (5 sets from `digdug.zip`), pixel-identical to MAME
-0.276 in attract and (nearly) in play, audio correlation 0.98 / 0.9994. It is
-wired into `packcore.c`, `arcadeport.c` (`src/app/galaga_run.c`), the Builder
-and `arcadeport-pack`. The shared Z80 core got a cycle-count fix (`LD (DE),A`
-and friends). Windows package: `arcadeport-windows-phase11.zip` (VERSIONINFO
-0.11.0.0), not yet run on real Windows. Next: owner test, then the next board
-family. The Phase 10 board (Pac-Man family, 44 sets) is unchanged and still
-matches MAME. Sections 1-4 below are older (Phase 7b) and kept for history.
+The newest work is in `docs/PROGRESS.md` (top entry, "Phase 12").
+`src/boards/williams.c` runs the Williams board with two new original CPU cores
+(`src/cpu/m6809.c`, `src/cpu/m6800.c`): 17 sets from `defender.zip`, `joust.zip`,
+`robotron.zip` (merged MAME 0.289 zips are enough). Attract is pixel-identical
+to MAME for Joust and Defender and for Robotron up to about frame 1500 (later
+only its colour-cycle phase differs); gameplay is close but not pixel-identical
+(RNG / input timing). It is wired into `packcore.c`, `arcadeport.c`
+(`src/app/williams_run.c`), the Builder and `arcadeport-pack`. Windows package:
+`arcadeport-windows-phase12.zip` (VERSIONINFO 0.12.0.0), not yet run on real
+Windows. Build notes for a fresh box: SDL2 dev files for Linux come from the
+user-space toolroot (`source /workspace/porting-toolkit/phase10/env.sh`, then
+PKG_CONFIG_PATH=$R/usr/lib/x86_64-linux-gnu/pkgconfig, PKG_CONFIG_SYSROOT_DIR=$R,
+CFLAGS=-I$R/usr/include/x86_64-linux-gnu); the MinGW build uses
+`/workspace/porting-toolkit/phase10/mingw-toolroot.cmake`. Next: owner test, then
+the next board family (Atari vector). The Phase 10 and 11 boards are unchanged.
+Sections 1-4 below are older (Phase 7b) and kept for history.
 
 ## 1. Commit history (newest first)
 

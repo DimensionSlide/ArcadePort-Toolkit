@@ -5,6 +5,7 @@
 #include "arcadeport/boards/williams.h"
 #include "arcadeport/boards/atarivec.h"
 #include "arcadeport/boards/cps1.h"
+#include "arcadeport/boards/dkong.h"
 #include <zlib.h>
 
 #define NCPS2 33
@@ -180,11 +181,42 @@ static void c1_init(void) {
     }
 }
 
+/* Nintendo Donkey Kong (Phase 15): table built from the board set list. */
+#define NDK_MAX 32
+static ap_game g_dk_games[NDK_MAX];
+static char g_dk_exe[NDK_MAX][64];
+static int g_dk_n;
+static void dk_init(void) {
+    int i, k;
+    if (g_dk_n) return;
+    g_dk_n = dkong_set_count();
+    if (g_dk_n > NDK_MAX) g_dk_n = NDK_MAX;
+    for (i = 0; i < g_dk_n; i++) {
+        const char *t = dkong_title((dkong_machine)(DKONG_FIRST + i));
+        size_t o = 0;
+        int up = 0;
+        for (k = 0; t[k] && o + 1 < sizeof g_dk_exe[i]; k++) {
+            char c = t[k];
+            if ((c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9')) {
+                if (up && o && g_dk_exe[i][o - 1] != '_') g_dk_exe[i][o++] = '_';
+                up = 0;
+                g_dk_exe[i][o++] = c;
+            } else if (c == '(' || c == ',' || c == ' ' || c == ':') up = 1;
+        }
+        g_dk_exe[i][o] = 0;
+        g_dk_games[i].machine = (leland_machine)(DKONG_FIRST + i);
+        g_dk_games[i].set = dkong_set_name((dkong_machine)(DKONG_FIRST + i));
+        g_dk_games[i].title = dkong_title((dkong_machine)(DKONG_FIRST + i));
+        g_dk_games[i].exe_name = g_dk_exe[i];
+    }
+}
+
 int ap_is_pacman(leland_machine machine) { return pacman_is_machine((int)machine); }
 int ap_is_galaga(leland_machine machine) { return galaga_is_machine((int)machine); }
 int ap_is_williams(leland_machine machine) { return williams_is_machine((int)machine); }
 int ap_is_atarivec(leland_machine machine) { return atarivec_is_machine((int)machine); }
 int ap_is_cps1(leland_machine machine) { return cps1_is_machine((int)machine); }
+int ap_is_dkong(leland_machine machine) { return dkong_is_machine((int)machine); }
 
 const char *ap_board_label(const ap_game *g) {
     if (g && ap_is_cps2(g->machine)) return "Capcom CPS-2";
@@ -193,6 +225,7 @@ const char *ap_board_label(const ap_game *g) {
     if (g && ap_is_williams(g->machine)) return "Williams Gen-1";
     if (g && ap_is_atarivec(g->machine)) return "Atari Vector";
     if (g && ap_is_cps1(g->machine)) return "Capcom CPS-1";
+    if (g && ap_is_dkong(g->machine)) return "Nintendo Donkey Kong";
     return AP_BOARD_FAMILY;
 }
 
@@ -225,6 +258,9 @@ const ap_game *ap_game_for(leland_machine machine) {
     c1_init();
     for (i = 0; i < g_c1_n; i++)
         if ((int)g_c1_games[i].machine == (int)machine) return &g_c1_games[i];
+    dk_init();
+    for (i = 0; i < g_dk_n; i++)
+        if ((int)g_dk_games[i].machine == (int)machine) return &g_dk_games[i];
     return NULL;
 }
 
@@ -250,6 +286,9 @@ const ap_game *ap_game_by_set(const char *set) {
     c1_init();
     for (i = 0; i < g_c1_n; i++)
         if (strcmp(g_c1_games[i].set, set) == 0) return &g_c1_games[i];
+    dk_init();
+    for (i = 0; i < g_dk_n; i++)
+        if (strcmp(g_dk_games[i].set, set) == 0) return &g_dk_games[i];
     return NULL;
 }
 
@@ -687,6 +726,36 @@ void ap_identify_mem(const uint8_t *zip, size_t size, const char *filename, ap_i
                 fmt(out->rom_check, sizeof out->rom_check, "OK - all CPS-1 ROMs present, CRCs match MAME");
                 fmt(out->message, sizeof out->message, "%s is ready to port (Capcom CPS-1).%s%s%s",
                     c1_pick->title, out->also[0] ? "\nOther versions in this zip: " : "", out->also,
+                    nvc > 1 ? "\nPick the version to port." : "");
+                return;
+            }
+        }
+        {
+            /* Nintendo Donkey Kong (Phase 15): Donkey Kong.
+               A zip named like one of its sets (sf2ce.zip) defaults to that set; otherwise the
+               first set that is fully present (parents come first in the table). */
+            const ap_game *dk_pick = NULL;
+            int nvc = 0;
+            dk_init();
+            for (i = 0; i < g_dk_n; i++) {
+                if (!dkong_zip_set_ok((dkong_machine)(DKONG_FIRST + i), zip, size)) continue;
+                nvc++;
+                if (!dk_pick && strcmp(stem, g_dk_games[i].set) == 0) dk_pick = &g_dk_games[i];
+            }
+            for (i = 0; !dk_pick && nvc && i < g_dk_n; i++)
+                if (dkong_zip_set_ok((dkong_machine)(DKONG_FIRST + i), zip, size)) dk_pick = &g_dk_games[i];
+            if (dk_pick) {
+                out->status = AP_ID_OK;
+                out->game = dk_pick;
+                for (i = 0; i < g_dk_n; i++) {
+                    if (&g_dk_games[i] == dk_pick || !dkong_zip_set_ok((dkong_machine)(DKONG_FIRST + i), zip, size)) continue;
+                    if (strlen(out->also) + strlen(g_dk_games[i].set) + 4 > 200) { strncat(out->also, ", ...", sizeof out->also - strlen(out->also) - 1); break; }
+                    if (out->also[0]) strncat(out->also, ", ", sizeof out->also - strlen(out->also) - 1);
+                    strncat(out->also, g_dk_games[i].set, sizeof out->also - strlen(out->also) - 1);
+                }
+                fmt(out->rom_check, sizeof out->rom_check, "OK - all Donkey Kong ROMs present, CRCs match MAME");
+                fmt(out->message, sizeof out->message, "%s is ready to port (Nintendo Donkey Kong).%s%s%s",
+                    dk_pick->title, out->also[0] ? "\nOther versions in this zip: " : "", out->also,
                     nvc > 1 ? "\nPick the version to port." : "");
                 return;
             }
@@ -1276,6 +1345,99 @@ fail:
     return -1;
 }
 
+static int write_readme_dkong(const char *outdir, const ap_game *g, const char *file_name) {
+    char path[1100], stem[256];
+    char *dot;
+    FILE *f;
+    fmt(stem, sizeof stem, "%s", file_name);
+    dot = strrchr(stem, '.');
+    if (dot) *dot = 0;
+    fmt(path, sizeof path, "%s%c%s README.txt", outdir, AP_SEP, stem);
+    f = ap_fopen(path, "wb");
+    if (!f) return -1;
+    fprintf(f,
+            "%s - private standalone copy built with ArcadePort\r\n"
+            "\r\n"
+            "This is a personal copy made from your own MAME zip. It contains the\r\n"
+            "game's ROM data: do not upload or share it.\r\n"
+            "\r\n"
+            "Run %s. It boots straight into the game; no zip is needed.\r\n"
+            "Files it creates next to itself (keep the folder writable):\r\n"
+            "  %s.ini   window size, fullscreen, video/audio/controls settings\r\n"
+            "  %s.log   load report and timing lines\r\n"
+            "\r\n"
+            "Keys, player 1: arrows move, Space = jump, 5 coin, 1 start. Player 2: R F D G move,\r\n"
+            "Q jump, 6 coin, 2 start. Gamepad: D-pad or left stick moves, A = jump, Back = coin,\r\n"
+            "Start = start. Game > Controls... rebinds everything.\r\n"
+            "Drag the window border to resize (it keeps the portrait shape), or press Alt+Enter for fullscreen.\r\n",
+            g->title, file_name, stem, stem);
+    fclose(f);
+    return 0;
+}
+
+static int pack_dkong(const ap_pack_opts *o, const ap_game *g, char *out_path, size_t out_n, char *msg, size_t msg_n) {
+    dkong_t *b;
+    uint8_t *zip;
+    size_t zn = 0;
+    char err[200], path[1100];
+    FILE *exe;
+    long at0, at1;
+    uint32_t size;
+    uint8_t tail[8];
+    zip = ap_read_file(o->zip_path, &zn);
+    if (!zip) { fmt(msg, msg_n, "Could not read %s.", o->zip_path); return -1; }
+    b = dkong_create((dkong_machine)(int)o->machine);
+    if (!b) { free(zip); fmt(msg, msg_n, "Out of memory."); return -1; }
+    if (dkong_load_zip_mem(b, zip, zn, err, sizeof err) != 0) {
+        free(zip); dkong_destroy(b);
+        fmt(msg, msg_n, "The zip could not be loaded: %s.", err);
+        return -1;
+    }
+    free(zip);
+    if (strstr(dkong_load_log(b), "MISMATCH") || strstr(dkong_load_log(b), "MISSING")) {
+        fmt(msg, msg_n, "ROM check failed (a ROM is missing or differs from the MAME set); nothing was written.");
+        dkong_destroy(b);
+        return -1;
+    }
+    if (ap_mkdirs(o->outdir) != 0) {
+        fmt(msg, msg_n, "Could not create or write to the folder %s.", o->outdir);
+        dkong_destroy(b);
+        return -1;
+    }
+    fmt(path, sizeof path, "%s%c%s", o->outdir, AP_SEP, o->file_name);
+    exe = ap_fopen(path, "wb");
+    if (!exe) {
+        fmt(msg, msg_n, "Could not write %s (is it still running?).", path);
+        dkong_destroy(b);
+        return -1;
+    }
+    if (fwrite(o->runtime, 1, o->runtime_size, exe) != o->runtime_size) goto fail;
+    at0 = ftell(exe);
+    if (dkong_write_gamebin(b, exe) != 0) goto fail;
+    at1 = ftell(exe);
+    size = (uint32_t)(at1 - at0);
+    tail[0] = (uint8_t)size; tail[1] = (uint8_t)(size >> 8);
+    tail[2] = (uint8_t)(size >> 16); tail[3] = (uint8_t)(size >> 24);
+    memcpy(tail + 4, "APGX", 4);
+    if (fwrite(tail, 1, 8, exe) != 8) goto fail;
+    if (fclose(exe) != 0) { exe = NULL; goto fail; }
+#ifndef _WIN32
+    chmod(path, 0755);
+#endif
+    write_readme_dkong(o->outdir, g, o->file_name);
+    if (out_path) fmt(out_path, out_n, "%s", path);
+    fmt(msg, msg_n, "Built %s: %s (%lu bytes, game image %u bytes).",
+        g->title, path, (unsigned long)(o->runtime_size + size + 8), size);
+    dkong_destroy(b);
+    return 0;
+fail:
+    if (exe) fclose(exe);
+    remove(path);
+    fmt(msg, msg_n, "Writing %s failed (disk full or no permission?).", path);
+    dkong_destroy(b);
+    return -1;
+}
+
 static int pack_cps2(const ap_pack_opts *o, const ap_game *g, char *out_path, size_t out_n, char *msg, size_t msg_n) {
     cps2_t *b;
     uint8_t *zip;
@@ -1364,6 +1526,9 @@ int ap_pack(const ap_pack_opts *o, char *out_path, size_t out_n, char *msg, size
     if (g && ap_is_cps1(g->machine) && o->runtime && o->runtime_size && o->file_name && o->file_name[0] &&
         !strchr(o->file_name, '/') && !strchr(o->file_name, '\\') && !ap_has_trailer(o->runtime, o->runtime_size))
         return pack_cps1(o, g, out_path, out_n, msg, msg_n);
+    if (g && ap_is_dkong(g->machine) && o->runtime && o->runtime_size && o->file_name && o->file_name[0] &&
+        !strchr(o->file_name, '/') && !strchr(o->file_name, '\\') && !ap_has_trailer(o->runtime, o->runtime_size))
+        return pack_dkong(o, g, out_path, out_n, msg, msg_n);
     if (g && ap_is_atarivec(g->machine) && o->runtime && o->runtime_size && o->file_name && o->file_name[0] &&
         !strchr(o->file_name, '/') && !strchr(o->file_name, '\\') && !ap_has_trailer(o->runtime, o->runtime_size))
         return pack_atarivec(o, g, out_path, out_n, msg, msg_n);
@@ -1499,7 +1664,7 @@ static const ap_game g_cps2_games[] = {
 };
 /* NCPS2 is defined at the top of this file. */
 
-static const ap_game *all_games[NGAMES + NCPS2 + NPM_MAX + NGG_MAX + NWM_MAX + NAV_MAX + NC1_MAX];
+static const ap_game *all_games[NGAMES + NCPS2 + NPM_MAX + NGG_MAX + NWM_MAX + NAV_MAX + NC1_MAX + NDK_MAX];
 
 int ap_is_cps2(leland_machine machine) { return cps2_is_machine((int)machine); }
 
@@ -1517,7 +1682,9 @@ const ap_game *ap_games(int *count) {
     for (i = 0; i < g_av_n; i++) all_games[NGAMES + NCPS2 + g_pm_n + g_gg_n + g_wm_n + i] = &g_av_games[i];
     c1_init();
     for (i = 0; i < g_c1_n; i++) all_games[NGAMES + NCPS2 + g_pm_n + g_gg_n + g_wm_n + g_av_n + i] = &g_c1_games[i];
-    if (count) *count = NGAMES + NCPS2 + g_pm_n + g_gg_n + g_wm_n + g_av_n + g_c1_n;
+    dk_init();
+    for (i = 0; i < g_dk_n; i++) all_games[NGAMES + NCPS2 + g_pm_n + g_gg_n + g_wm_n + g_av_n + g_c1_n + i] = &g_dk_games[i];
+    if (count) *count = NGAMES + NCPS2 + g_pm_n + g_gg_n + g_wm_n + g_av_n + g_c1_n + g_dk_n;
     return all_games[0];
 }
 
@@ -1556,6 +1723,9 @@ int ap_variants_mem(const uint8_t *zip, size_t zn, const ap_game **out, int max)
     c1_init();
     for (i = 0; i < g_c1_n && n < max; i++)
         if (cps1_zip_set_ok((cps1_machine)(CPS1_FIRST + i), zip, zn)) out[n++] = &g_c1_games[i];
+    dk_init();
+    for (i = 0; i < g_dk_n && n < max; i++)
+        if (dkong_zip_set_ok((dkong_machine)(DKONG_FIRST + i), zip, zn)) out[n++] = &g_dk_games[i];
     return n;
 }
 

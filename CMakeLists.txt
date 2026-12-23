@@ -142,6 +142,20 @@ target_include_directories(arcadeport_atarivec PUBLIC ${CMAKE_SOURCE_DIR}/includ
 target_link_libraries(arcadeport_atarivec PUBLIC arcadeport_williams ZLIB::ZLIB m)
 target_compile_options(arcadeport_atarivec PRIVATE -Wall -Wextra)
 
+# Nintendo Donkey Kong (Phase 15): Z80 + original MCS-48 (8035) sound CPU.
+add_library(arcadeport_dkong
+    src/boards/dkong.c
+    src/cpu/i8048.c
+)
+target_include_directories(arcadeport_dkong PUBLIC ${CMAKE_SOURCE_DIR}/include PRIVATE ${CMAKE_SOURCE_DIR}/src/boards)
+target_link_libraries(arcadeport_dkong PUBLIC arcadeport_z80 ZLIB::ZLIB m)
+target_compile_options(arcadeport_dkong PRIVATE -Wall -Wextra)
+foreach(t test_i8048 test_dkong)
+    add_executable(${t} tests/${t}.c)
+    target_link_libraries(${t} PRIVATE arcadeport_dkong)
+    target_compile_options(${t} PRIVATE -Wall -Wextra)
+endforeach()
+
 foreach(t test_m6502 test_pokey test_atarivec)
     add_executable(${t} tests/${t}.c)
     target_link_libraries(${t} PRIVATE arcadeport_atarivec)
@@ -149,7 +163,7 @@ foreach(t test_m6502 test_pokey test_atarivec)
 endforeach()
 
 add_library(arcadeport_packcore src/app/packcore.c)
-target_link_libraries(arcadeport_packcore PUBLIC arcadeport_leland arcadeport_cps2 arcadeport_pacman arcadeport_galaga arcadeport_williams arcadeport_atarivec)
+target_link_libraries(arcadeport_packcore PUBLIC arcadeport_leland arcadeport_cps2 arcadeport_dkong arcadeport_pacman arcadeport_galaga arcadeport_williams arcadeport_atarivec)
 target_compile_options(arcadeport_packcore PRIVATE -Wall -Wextra)
 
 add_executable(test_packcore tests/test_packcore.c)
@@ -190,14 +204,14 @@ add_executable(arcadeport_window src/backend/sdl2/main.c)
     target_include_directories(arcadeport_window PRIVATE ${CMAKE_SOURCE_DIR}/include)
     target_compile_options(arcadeport_window PRIVATE -Wall -Wextra)
 
-    add_executable(arcadeport src/app/arcadeport.c src/app/cps2_run.c src/app/cps1_run.c src/app/pacman_run.c src/app/galaga_run.c src/app/williams_run.c src/app/atarivec_run.c src/app/controls_ui.c)
+    add_executable(arcadeport src/app/arcadeport.c src/app/cps2_run.c src/app/cps1_run.c src/app/dkong_run.c src/app/pacman_run.c src/app/galaga_run.c src/app/williams_run.c src/app/atarivec_run.c src/app/controls_ui.c)
     if(ARCADEPORT_STATIC_SDL2)
         # Fold SDL2 (and libgcc/winpthread) into the exe: no SDL2.dll to ship.
         target_include_directories(arcadeport PRIVATE ${SDL2_STATIC_INCLUDE_DIRS})
         target_compile_options(arcadeport PRIVATE ${SDL2_STATIC_CFLAGS_OTHER})
-        target_link_libraries(arcadeport PRIVATE arcadeport_pacman arcadeport_galaga arcadeport_williams arcadeport_atarivec arcadeport_cps2 arcadeport_leland ${SDL2_STATIC_LDFLAGS} -static -s)
+        target_link_libraries(arcadeport PRIVATE arcadeport_dkong arcadeport_pacman arcadeport_galaga arcadeport_williams arcadeport_atarivec arcadeport_cps2 arcadeport_leland ${SDL2_STATIC_LDFLAGS} -static -s)
     else()
-        target_link_libraries(arcadeport PRIVATE arcadeport_pacman arcadeport_galaga arcadeport_williams arcadeport_atarivec arcadeport_cps2 arcadeport_leland PkgConfig::SDL2)
+        target_link_libraries(arcadeport PRIVATE arcadeport_dkong arcadeport_pacman arcadeport_galaga arcadeport_williams arcadeport_atarivec arcadeport_cps2 arcadeport_leland PkgConfig::SDL2)
     endif()
     target_compile_options(arcadeport PRIVATE -Wall -Wextra)
 
@@ -241,6 +255,8 @@ add_test(NAME williams_board COMMAND test_williams)
 add_test(NAME m6502_unit COMMAND test_m6502)
 add_test(NAME pokey_unit COMMAND test_pokey)
 add_test(NAME atarivec_board COMMAND test_atarivec)
+add_test(NAME i8048_unit COMMAND test_i8048)
+add_test(NAME dkong_board COMMAND test_dkong)
 if(SDL2_FOUND)
     add_test(NAME arcadeport_demo COMMAND arcadeport --demo)
     add_test(NAME ym2151_unit COMMAND test_ym2151)

@@ -2286,33 +2286,69 @@ static void raster_tri_span_untex(model2_3d_t *r, u32 *dst_row, int y, int x0, i
     }
 }
 
-static void raster_tri_span_tex(model2_3d_t *r, u32 *dst_row, int y, int x0, int x1,
-                                float ooz, float uoz, float voz,
-                                float dooz, float duoz, float dvoz,
-                                u32 colorbase, u32 lumabase,
-                                const u32 *sheet, u32 texx, u32 texy,
-                                u32 texw_mask, u32 texh_mask,
-                                int checker, int translucent) {
+static inline void build_tex_lut16(model2_3d_t *r, u32 colorbase, u32 lumabase, u32 lut[16]) {
     u16 c16 = r->mem.palram[(colorbase + 0x1000u) & 0x1fffu] & 0x7fffu;
     const u16 *col_r = &r->mem.colorxlat[0x0000 + (((c16 >>  0) & 0x1fu) << 8)];
     const u16 *col_g = &r->mem.colorxlat[0x2000 + (((c16 >>  5) & 0x1fu) << 8)];
     const u16 *col_b = &r->mem.colorxlat[0x4000 + (((c16 >> 10) & 0x1fu) << 8)];
     const u16 *lumaram = r->mem.lumaram;
     const u8  *gamma = r->gamma_table;
-
-    for (int x = x0; x < x1; x++, ooz += dooz, uoz += duoz, voz += dvoz) {
-        if (checker && (((x ^ y) & 1) == 0)) continue;
-        float inv = (ooz != 0.0f) ? (256.0f / ooz) : 0.0f;
-        int u2 = ((int)(uoz * inv) >> 8) & (int)texw_mask;
-        int v2 = ((int)(voz * inv) >> 8) & (int)texh_mask;
-        u16 t = get_texel(texx, texy, u2, v2, sheet);
-        if (translucent && t == 0x0fu) continue;
-        u32 luma = lumaram[(lumabase + ((u32)t << 3)) & 0x7fffu];
+    for (u32 t = 0; t < 16u; t++) {
+        u32 luma = lumaram[(lumabase + (t << 3)) & 0x7fffu];
         if (luma > 0x3fu) luma = 0x3fu;
         u32 tr = gamma[col_r[luma] & 0xffu];
         u32 tg = gamma[col_g[luma] & 0xffu];
         u32 tb = gamma[col_b[luma] & 0xffu];
-        dst_row[x] = 0xff000000u | (tr << 16) | (tg << 8) | tb;
+        lut[t] = 0xff000000u | (tr << 16) | (tg << 8) | tb;
+    }
+}
+
+static void raster_tri_span_tex(u32 *dst_row, int y, int x0, int x1,
+                                float ooz, float uoz, float voz,
+                                float dooz, float duoz, float dvoz,
+                                const u32 lut[16],
+                                const u32 *sheet, u32 texx, u32 texy,
+                                u32 texw_mask, u32 texh_mask,
+                                int checker, int translucent) {
+    /* 16-pixel affine span subdivision: perspective divide only at segment endpoints */
+    float inv0 = (ooz != 0.0f) ? (65536.0f / ooz) : 0.0f;
+    int32_t u0 = (int32_t)(uoz * inv0);
+    int32_t v0 = (int32_t)(voz * inv0);
+    int x = x0;
+    while (x < x1) {
+        int seg = x1 - x;
+        if (seg > 16) seg = 16;
+        float fseg = (float)seg;
+        ooz += dooz * fseg;
+        uoz += duoz * fseg;
+        voz += dvoz * fseg;
+        float inv1 = (ooz != 0.0f) ? (65536.0f / ooz) : 0.0f;
+        int32_t u1 = (int32_t)(uoz * inv1);
+        int32_t v1 = (int32_t)(voz * inv1);
+        int32_t du = (u1 - u0) / seg;
+        int32_t dv = (v1 - v0) / seg;
+        int32_t cu = u0, cv = v0;
+        int xe = x + seg;
+        if (!checker && !translucent) {
+            for (; x < xe; x++, cu += du, cv += dv) {
+                u16 t = get_texel(texx, texy, (cu >> 16) & (int)texw_mask, (cv >> 16) & (int)texh_mask, sheet);
+                dst_row[x] = lut[t & 0xfu];
+            }
+        } else if (!checker) {
+            for (; x < xe; x++, cu += du, cv += dv) {
+                u16 t = get_texel(texx, texy, (cu >> 16) & (int)texw_mask, (cv >> 16) & (int)texh_mask, sheet);
+                if (t != 0x0fu) dst_row[x] = lut[t & 0xfu];
+            }
+        } else {
+            for (; x < xe; x++, cu += du, cv += dv) {
+                if (((x ^ y) & 1) == 0) continue;
+                u16 t = get_texel(texx, texy, (cu >> 16) & (int)texw_mask, (cv >> 16) & (int)texh_mask, sheet);
+                if (translucent && t == 0x0fu) continue;
+                dst_row[x] = lut[t & 0xfu];
+            }
+        }
+        u0 = u1;
+        v0 = v1;
     }
 }
 
@@ -2389,6 +2425,8 @@ static void render_triangle_c99(model2_3d_t *r, const triangle *tri_in,
     float inv_01 = (h01 > 1e-5f) ? (1.0f / h01) : 0.0f;
     float inv_12 = (h12 > 1e-5f) ? (1.0f / h12) : 0.0f;
 
+    u32 lut[16];
+    if (textured) build_tex_lut16(r, colorbase, lumabase, lut);
     for (int y = y_start; y <= y_end; y++) {
         float fy = (float)y + 0.5f;
         float t02 = (fy - v[0].y) * inv_02;
@@ -2437,10 +2475,10 @@ static void render_triangle_c99(model2_3d_t *r, const triangle *tri_in,
             raster_tri_span_untex(r, dst_row, y, x0, x1, colorbase, checker);
         } else {
             float dx = ((float)x0 + 0.5f) - xa;
-            raster_tri_span_tex(r, dst_row, y, x0, x1,
+            raster_tri_span_tex(dst_row, y, x0, x1,
                                 ooza + dooz * dx, uoza + duoz * dx, voza + dvoz * dx,
                                 dooz, duoz, dvoz,
-                                colorbase, lumabase, sheet, texx, texy,
+                                lut, sheet, texx, texy,
                                 texw_mask, texh_mask, checker, translucent);
         }
     }

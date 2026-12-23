@@ -1,7 +1,12 @@
 # Handoff — ArcadePort Toolkit
 
-**Current state (2026-12-23):** **Phase 18b (Daytona USA, Sega Model 2 Original) — Audit fixes applied; partial MAME 0.276 comparison via imitated I/O board.**
-**Latest Windows release:** `/workspace/porting-toolkit/releases/arcadeport-windows-phase18b.zip` (see `.sha256` beside the zip). Phase 18 and earlier zips untouched.
+**Current state (2026-12-23):** **Phase 18c (CPS-2 D&D graphics; see PROGRESS.md). Earlier: Phase 18b (Daytona USA, Sega Model 2 Original) — Audit fixes applied; partial MAME 0.276 comparison via imitated I/O board.**
+**Latest Windows release:** `/workspace/porting-toolkit/releases/arcadeport-windows-phase18c.zip` (see `.sha256` beside the zip). Phase 18 and earlier zips untouched.
+
+## Phase 18c Summary - CPS-2 D&D Shadow over Mystara
+- Fixed: scroll3 wrapped at 1024 px instead of 2048 px (8eba190). Restores the stage 1 far background (sky/mountains) and the flying-ship deck in the attract demo.
+- Intro music missing: not reproduced on Linux (with/without qsound.zip, packed builds, saved nvram, F5 reset).
+- "Some squares are drawn": open, not reproduced.
 
 ## Phase 18b Summary — Sega Model 2 Original (Daytona USA)
 - **4 official Sega sets** from `daytona.zip`: `daytona` (Rev A), `daytonase` (Special Edition Rev A), `daytona93` (1993), `daytonas` (With Saturn Adverts). 4 community hacks excluded.

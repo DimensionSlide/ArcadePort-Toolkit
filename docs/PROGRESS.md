@@ -3,6 +3,35 @@
 Newest first. Each entry is a date, what was done, what works, what does not
 work yet, and what is next.
 
+## 2026-12-23 - Phase 18c (CPS-2): D&D Shadow over Mystara graphics faults
+
+Owner report on real Windows 10 (ddsom): no music in the intro/attract, missing floor on the flying ship,
+black far background in stage 1 "Descent from the Broken Lands", and "some squares are drawn".
+
+### Done
+- **scroll3 wrap fix (8eba190, src/boards/cps2.c):** scroll3 is 64x64 tiles of 32x32 = 2048x2048 px (MAME cps1_v.cpp tilemap 2),
+  but every scroll layer wrapped at 0x3ff (1024 px). When the scroll3 position passed 1024 px the renderer read the blank part of the map.
+  scroll3 now wraps at 0x7ff; scroll1/scroll2 keep 0x3ff.
+  - Stage 1 opening: far background was black, now shows the sky and mountains (before/after: /workspace/screenshots-phase18c/stage1_before_after.png).
+    Checked by eye against the owner's reference picture and the MAME CPS-2 source; NOT compared with live MAME (MAME coin input did not start a game here).
+  - Flying ship: in the attract demo with the ballista on a wooden deck and blue sky, the deck was black before and is drawn after,
+    matching the MAME 0.276 attract snapshot (/workspace/screenshots-phase18c/ship_demo_mame_old_new.png, ship_demo_old_vs_new.png).
+    The played flying-ship stage itself was not reached.
+  - Regression: ddtod attract closer to MAME 0.276 (sum of best-match diffs 2,766,748 -> 1,555,511, no frame worse);
+    avsp attract best-match sums identical old/new vs MAME; audio identical old/new for avsp, ddtod, ddsom.
+- **Intro music: not reproduced.** Attract audio levels (0.5 s RMS) follow MAME 0.276 -wavwrite for the first ~40 s (intro and title),
+  offset about 1 s. Also checked: no qsound.zip (approximate DSP tables) - sound present, about 1.3x louder; packed standalone
+  Linux builds with and without qsound.zip beside them - same as the plain player; second launch loading the saved ddsom.nv
+  (byte-swapped copy of MAME's default EEPROM) - sound present; F5 reset in a windowed run - silence during reboot, then the intro
+  sound returns. QSound voice volume changes over the first 2700 frames are identical with and without the DSP ROM.
+- **Squares: open.** No stray squares found in the attract demos or scripted stage 1 play.
+
+### Tests
+- 36/36 ctest pass. Windows x64 Release rebuilt; the three shipped exes import only built-in Windows DLLs.
+
+### Not tested
+- Played flying-ship stage, live MAME comparison of stage 1, Windows runtime, listening to audio, ddtod gameplay stages.
+
 ## 2026-12-23 - Phase 18b (Daytona USA, Sega Model 2 Original — Audit fixes & MAME comparison with imitated I/O board)
 
 Follow-up audit pass on **Daytona USA** (4 official Sega sets: `daytona`, `daytonase`, `daytona93`, `daytonas`).

@@ -278,6 +278,18 @@ add_executable(arcadeport_window src/backend/sdl2/main.c)
     endif()
 endif()
 
+
+# Texas Instruments TMS34010 CPU core (Phase 16, Midway T-Unit)
+add_library(arcadeport_tms34010
+    src/cpu/tms34010/tms34010.c
+)
+target_include_directories(arcadeport_tms34010 PUBLIC ${CMAKE_SOURCE_DIR}/include)
+target_compile_options(arcadeport_tms34010 PRIVATE -Wall -Wextra -Wno-unused-parameter -Wno-type-limits -Wno-sign-compare -Wno-unused-function)
+
+add_executable(test_tms34010 tests/test_tms34010.c)
+target_link_libraries(test_tms34010 PRIVATE arcadeport_tms34010)
+target_compile_options(test_tms34010 PRIVATE -Wall -Wextra)
+
 enable_testing()
 add_test(NAME z80_unit COMMAND test_z80)
 add_test(NAME i186_unit COMMAND test_i186)

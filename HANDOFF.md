@@ -6,25 +6,26 @@ rules, layout and build commands. This file is updated when the state
 changes; the section "Phase 7b status" at the end says whether the
 Kaspersky fix has landed.
 
-## 0. Latest state: Phase 13 (Atari vector: Asteroids, Tempest, Star Wars)
+## 0. Latest state: Phase 14 (Capcom CPS-1: Street Fighter II) - Phase 15 in progress
 
-The newest work is in `docs/PROGRESS.md` (top entry, "Phase 13").
-`src/boards/atarivec.c` runs the Atari vector boards with new original cores
-(`src/cpu/m6502.c`, `src/audio/pokey.c`, `src/audio/tms5220.c`, `src/video/avgdvg.c`,
-`src/video/vector.c`, `src/boards/atari_mathbox.c`; Star Wars reuses the Phase 12
-6809): 10 sets from `asteroid.zip`, `tempest.zip`, `starwars.zip` (merged MAME
-0.289 zips are enough). Wired into `packcore.c`, `arcadeport.c`
-(`src/app/atarivec_run.c`), the Builder and `arcadeport-pack`. Windows package:
-`arcadeport-windows-phase13.zip` (VERSIONINFO 0.13.0.0), not yet run on real
-Windows. Verified against MAME visually and by audio level/pattern (vectors are
-not pixel-comparable). Build notes for a fresh box: Linux SDL2 dev files come from the
-user-space toolroot (`source /workspace/porting-toolkit/phase11/env.sh`, then
-PKG_CONFIG_PATH=$R/usr/lib/x86_64-linux-gnu/pkgconfig, PKG_CONFIG_SYSROOT_DIR=$R,
-CMAKE_C_FLAGS=-I$R/usr/include/x86_64-linux-gnu); for the MinGW build unset
-PKG_CONFIG_SYSROOT_DIR, set PKG_CONFIG_PATH to the win-sdl SDL2 mingw pkgconfig dir
-and use `/workspace/porting-toolkit/phase10/mingw-toolroot.cmake`. Next: owner test, then
-Capcom CPS-1 + Donkey Kong / Space Invaders / Frogger / Centipede, then Midway Y/T Unit,
-Simpsons (GX) and Daytona USA (Model 2). Phase 10-12 boards are unchanged.
+The newest work is in `docs/PROGRESS.md` (top entries). **Supported boards and games now:**
+Leland (Super Off-Road, Track-Pak), CPS-2 (Alien vs. Predator x6, D&D Tower of Doom / Shadow over
+Mystara), Namco Pac-Man (Pac-Man, Puck Man, Ms. Pac-Man), Namco Galaga (Galaga, Dig Dug), Williams
+Gen-1 (Defender, Joust, Robotron: 2084), Atari vector (Asteroids, Tempest, Star Wars) and
+**Capcom CPS-1 (Phase 14): sf2 (World 910522) + sf2ug, sf2ce (World 920513) + 8 revisions, sf2hf
+(World 921209) + 2 revisions = 14 sets** from `sf2.zip`, `sf2ce.zip`, `sf2hf.zip`. The other
+revisions of the original sf2 (US/Japan sf2u*, sf2j*, sf2e ...) are **not supported**.
+`src/boards/cps1.c`, `src/audio/ym2151.c`, `src/audio/okim6295.c`, `src/app/cps1_run.c`,
+shared `src/boards/m68k_bus.c` (also used by CPS-2; CPS-2 avsp/ddsom re-checked byte-identical).
+Known difference: **sf2hf fights differ from MAME (3.5k-52k px of 86,016) and the cause is unknown**
+(the 12 MHz clock bug was fixed; title/select/VS now match); sf2 / sf2ce match MAME in the compared
+frames. Not run on real Windows 10: Phases 12-14 packages. Build notes for a fresh box: Linux SDL2
+dev files come from the user-space toolroot (`source /workspace/porting-toolkit/phase11/env.sh`,
+then PKG_CONFIG_PATH=$R/usr/lib/x86_64-linux-gnu/pkgconfig, PKG_CONFIG_SYSROOT_DIR=$R,
+CMAKE_C_FLAGS=-I$R/usr/include/x86_64-linux-gnu); for the MinGW build unset PKG_CONFIG_SYSROOT_DIR,
+set PKG_CONFIG_PATH to the win-sdl SDL2 mingw pkgconfig dir and use
+`/workspace/porting-toolkit/phase10/mingw-toolroot.cmake`. Next: Phase 15 (Donkey Kong, Space Invaders,
+Frogger, Centipede), then Midway Y/T Unit, The Simpsons (GX) and Daytona USA (Model 2).
 Sections 1-4 below are older (Phase 7b) and kept for history.
 
 ## 1. Commit history (newest first)

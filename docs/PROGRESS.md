@@ -3,6 +3,75 @@
 Newest first. Each entry is a date, what was done, what works, what does not
 work yet, and what is next.
 
+## 2026-12-23 - Phase 14 (Board family #6): Capcom CPS-1 (Street Fighter II, Champion Edition, Hyper Fighting)
+
+### Done
+
+- **New board** `src/boards/cps1.c` / `include/arcadeport/boards/cps1.h` (+ generated
+  `cps1_sets.inc`: names, offsets, sizes, CRC-32s and the 68000 clock only; generator
+  `tools/gen_cps1_sets.py`). Musashi 68000 (shared with CPS-2 through the new
+  `src/boards/m68k_bus.c`), Z80 sound CPU, original `src/audio/ym2151.c` (YM2151 FM) and
+  `src/audio/okim6295.c` (OKI MSM6295 ADPCM), CPS-A/B video.
+- **14 sets** from the merged MAME 0.289 zips `sf2.zip`, `sf2ce.zip`, `sf2hf.zip`:
+  sf2 (World 910522) + sf2ug; sf2ce (World 920513) + sf2ceea/ec/ja/jb/jc/ua/ub/uc;
+  sf2hf (World 921209) + sf2hfj/sf2hfu. **Not supported:** the other revisions of the original
+  sf2 (sf2e, sf2ua..ud, sf2j*, sf2ud and so on) - the US and Japan revisions of the original
+  Street Fighter II are not in the table, only sf2 (World) and sf2ug (USA rev. G).
+- Runtime `src/app/cps1_run.c`: 4:3 window, menus, Controls dialog with six buttons for two
+  players (keys and pads), stereo 44.1 kHz audio, headless `--frames/--script/--dump-frames/--dump-wav`
+  (script names lp mp hp lk mk hk or b1..b6, plus coin start up down left right service).
+  packcore / Builder / `arcadeport-pack` integration. `arcadeport --help` now prints usage and exits.
+- Version 0.14.0.0.
+
+### Follow-up fixes after the first Phase 14 commit
+
+- **68000 clock per set.** The board ran every set at 10 MHz. MAME's machine config has
+  sf2 = 10 MHz and sf2ce / sf2hf (and all their revisions) = 12 MHz. The generator now reads the
+  clock from the machine config and `cps1_frame()` uses it. sf2hf before: first differing frames
+  were on the select/VS screens (244 px at frame 1240, 5129 px at 1400); after: 0 px on title,
+  select and VS up to frame 1400.
+- **CPS-2 regression after the m68k_bus refactor** (previous check was a static frame). avsp and
+  ddsom, old binary (Phase 13 build) against new, coin + start + character select + 7000 frames of
+  scripted play, 118 dumped frames each: **118/118 byte-identical frames for both games and
+  byte-identical WAV (20,705,124 bytes)**; 101 (avsp) / 107 (ddsom) distinct frames among the 118, so the
+  frames are moving gameplay, not a static screen.
+- **Input wiring**: new `tests/test_cps1.c::test_wiring` (no ROM needed) checks every input of both
+  players against the words MAME 0.276 shows when each input is held (probe: `phase14/lua/ports.lua`):
+  directions and punches in 0x800000-0x800006, the six kicks in CPS-B word 0x800176, coins/starts in
+  0x800018. All 6 buttons of P1 and P2 (and directions, coins, starts) match for sf2, sf2ce, sf2hf.
+  Not tested: real keyboard / gamepad events through SDL (headless run only).
+- **Credits**: with one coin the title screen starts a game in MAME and in ArcadePort (sf2, frames 900-1700,
+  0 differing pixels in all 9 compared frames). The README sentence "Start needs two credits at the title
+  screen" was wrong and was removed.
+
+### Verified
+
+- Against MAME 0.276 (same coin/start/lp scripts, frame-matched within +-8 frames, 384x224 = 86,016 px,
+  channel difference > 24 counted): sf2ce title through character select, VS and fight (frames 1000-3000, 37
+  frames): 0 differing pixels in 35, 202 px at frame 1900, 656 px at 2600. sf2 one-coin run: 0 px in 9 frames.
+  **sf2hf: 0 px up to frame 1400 (title, select, VS); fights differ: 3,563 px at 1480, 4,753 at 1560,
+  47,575 at 1640, 3,888 at 1720, 34,133 at 1800, 52,386 at 1880, 9,179 at 1960, 32,408 at 2040, 11,602 at
+  2120, 38,378 at 2200, 35,419 at 2280, 9,224 at 2360, 19,205 at 2440, 7,203 at 2520, 8,311 at 2600.**
+  Before the clock fix sf2hf fights differed by 24k-63k px.
+- Audio: previous helper measured SF2 output at about half of MAME's level (not re-measured here).
+
+### What does not work yet / known differences
+
+- **sf2hf fights still differ from MAME and the cause is unknown.** It is not the 68000 clock any more
+  (fixed above) and the drift starts only after the fight begins. Not shown: whether it is the sprite
+  engine, the Z80/68000 interleaving, or input timing. Do not call it "timing" or "RNG" without a test.
+- The original sf2 revisions other than sf2 (World) and sf2ug (USA) are unsupported.
+- Not run on real Windows 10. Real key/pad input untested.
+- Corrections to earlier phases (from the previous helper's re-check): in Phase 12 only Joust matched MAME
+  in every compared attract frame, Defender had 7 px differences in a later frame and Robotron's cycling
+  colours drift after about 25 s; gameplay is not pixel-identical in any Williams game. In Phase 13 the Tempest
+  spinner was not compared against MAME.
+
+### Next
+
+Phase 15: Donkey Kong, Space Invaders, Frogger, Centipede (see the Phase 15 entry once it exists), then
+Midway Y/T Unit, The Simpsons, Daytona USA.
+
 ## 2026-12-23 - Phase 13 (Board family #5): Atari vector (Asteroids, Tempest, Star Wars)
 
 ### Done

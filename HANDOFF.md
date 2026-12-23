@@ -6,7 +6,7 @@ rules, layout and build commands. This file is updated when the state
 changes; the section "Phase 7b status" at the end says whether the
 Kaspersky fix has landed.
 
-## 0. Latest state: Phase 15 (Donkey Kong, Space Invaders and Frogger done; Centipede NOT started)
+## 0. Latest state: Phase 15 (Donkey Kong, Space Invaders, Frogger and Centipede done; Phase 15 complete)
 
 The newest work is in `docs/PROGRESS.md` (top entries). **Supported boards and games now:**
 Leland (Super Off-Road, Track-Pak), CPS-2 (Alien vs. Predator x6, D&D Tower of Doom / Shadow over
@@ -25,8 +25,15 @@ dev files come from the user-space toolroot (`source /workspace/porting-toolkit/
 then PKG_CONFIG_PATH=$R/usr/lib/x86_64-linux-gnu/pkgconfig, PKG_CONFIG_SYSROOT_DIR=$R,
 CMAKE_C_FLAGS=-I$R/usr/include/x86_64-linux-gnu); for the MinGW build unset PKG_CONFIG_SYSROOT_DIR,
 set PKG_CONFIG_PATH to the win-sdl SDL2 mingw pkgconfig dir and use
-`/workspace/porting-toolkit/phase10/mingw-toolroot.cmake`. Next: Phase 15 (Centipede), then Midway Y/T Unit, The Simpsons (GX) and Daytona USA (Model 2).
-**Frogger (Phase 15, done):** konami Frogger, 4 sets (frogger, froggers1-3); video 0 px vs MAME in 61 of 61 snapshots, work RAM identical in 3286 of 3300 frames
+`/workspace/porting-toolkit/phase10/mingw-toolroot.cmake`. Next: Midway Y/T Unit, The Simpsons (GX) and Daytona USA (Model 2).
+**Centipede (Phase 15, done):** Atari Centipede, 4 sets (centiped rev 4, centiped3, centiped2, centiped1). Left out on purpose: the Japan set (different ROM layout, no trackball), the bootlegs (centipdb, centipdb2, caterplr, millpac, magworm, magworma), the Dux hack (centipdd) and the other games of the same driver (Millipede, Warlords, Maze Invaders, Bulls Eye Darts, Multipede). Files: src/boards/centiped.c (+centiped_sets.inc, tools/gen_centiped_sets.py), src/app/centiped_run.c,
+tests/test_centiped.c; the shared POKEY gained opt-in pokey_hold_reset() (SKCTL=0 at power-on like MAME; default unchanged). Keys: arrows = trackball, Space or a mouse button = fire, 5 coin, 1 start, P2 R F D G / Q / 6 / 2;
+pad: stick or d-pad + A, Back = coin, Start; mouse movement over the window = trackball (0.5 count per pixel). High scores: <exe>.nv next to the exe (EAROM image, saved every second and at exit).
+MAME comparison (3000 frames, 60 snapshots every 50; tools outside the repo in /workspace/porting-toolkit/phase15/: run_c.sh, mref_c.lua, genscript_c.py, cmp_c.py, cmpram_c.py, sbs_c.py, audio2.py): with the POKEY RANDOM reads logged by our run (AP_RNDLOG)
+replayed in MAME (RNDFILE), 37 of 60 snapshots identical, 898 px differ in total (same at >24 and at zero tolerance), work RAM identical in 2998 of 2999 frames (frame 2 differs in stack bytes 1f2-1f5 only).
+Without the replay MAME and this port diverge from frame 2 (0 of 60 snapshots identical, 92,561 px) because two POKEY RANDOM reads in the first two frames differ - cause unknown after several attempts (power-on SKCTL=0 and read-timing fixes
+made frame 1 identical). Remaining pixel diffs are sprites at the first scanline / right edge, cause unknown. Audio: gain 3.5 fitted (RMS 0.96-1.05x MAME), brighter than MAME (centroid about 1.25x), cause unknown.
+**Frogger (Phase 15, done):** konami Frogger, 4 sets (frogger, froggers1-3); video 0 px vs MAME in 61 of 61 snapshots (also with zero colour tolerance, re-checked in the Centipede session), work RAM identical in 3286 of 3300 frames
 (the other 14 differ by 1 in byte 0x3c5, cause unknown); audio RMS 0.94-1.05x MAME, envelope correlation 0.997, but the tone is duller than MAME (one 6 kHz filter vs MAME's netlist filters).
 Not tested: a frog reaching a home bay, sets froggers1-3 vs MAME, cocktail/P2, DIPs, Windows exe. Key findings: MAME starts in vblank (frame here = lines 240..263 then 0..239);
 8255 reset = control 0x9b; NMI +11 and IRQ +13 T-states are added by the board, not the Z80 core; `z80_t.exact_idx_timing` (exact DD/FD register-form timing) is ON ONLY FOR FROGGER because

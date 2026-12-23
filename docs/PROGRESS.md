@@ -3,9 +3,50 @@
 Newest first. Each entry is a date, what was done, what works, what does not
 work yet, and what is next.
 
+## 2026-12-23 - Phase 15 (Board family #10): Atari Centipede (centiped) - Phase 15 complete
+
+Last game of Phase 15. The reference was MAME 0.276 (src/mame/atari/centiped.cpp and centiped_v.cpp, BSD-3-Clause, read for the hardware facts; the 6502 and POKEY cores are this repo's own).
+
+### Done
+
+- **New board** src/boards/centiped.c / include/arcadeport/boards/centiped.h (+ generated centiped_sets.inc, generator tools/gen_centiped_sets.py): 6502 at 1.512 MHz, one POKEY, 1 KB RAM, 8x8 tile
+  playfield and 16 8x16 sprites, palette RAM, 32V interrupt timer (IRQ every 16 lines, video drawn in 16-line bands like MAME's partial updates), watchdog (8 vblanks), ER2055 EAROM, trackball
+  counters per axis, 256x240 native picture shown as 240x256 portrait. The zip loader matches ROMs by CRC + size so merged zips work.
+- **4 sets**: centiped (revision 4), centiped3, centiped2, centiped1 (Atari, same hardware). Left out on purpose: the Japan set (different ROM layout, no trackball), the bootlegs (centipdb, centipdb2, caterplr, millpac, magworm, magworma), the Dux hack (centipdd) and the other games of the same driver (Millipede, Warlords, Maze Invaders, Bulls Eye Darts, Multipede).
+- Runtime src/app/centiped_run.c (menu bar, scaling, CRT effect, ini), **Controls dialog** with Trackball up/down/left/right, Fire, Coin, Start; keys: arrows = trackball, Space or either mouse button = fire, 5 coin, 1 start,
+  P2 R F D G / Q / 6 coin / 2 start; pad: left stick or d-pad, A = fire, Back = coin, Start; mouse motion over the window = trackball (0.5 count per pixel). packcore / Builder / arcadeport-pack integration
+  (a packed exe boots headless, tested), tests/test_centiped.c (ctest centiped_board), machine ids from 480.
+- **High scores:** the EAROM image (64 bytes) is loaded from and saved to <exe name>.nv next to the exe (saved every second and at exit); it survives a reset in the unit test. Headless runs (--frames) do not load or save it.
+- **Shared POKEY core:** new opt-in pokey_hold_reset() (SKCTL = 0 at power-on, like MAME, so the poly counters wait for the game's first SKCTL write). Only Centipede calls it; other boards unchanged.
+  The RANDOM read is also made "stale by one access" like MAME (board-side model).
+- Test hooks: AP_RAMDUMP=<file> (work RAM 0000-03ff every frame) and AP_RNDLOG=<file> (POKEY RANDOM values read), used only for the comparison.
+
+### Against MAME 0.276 (same scripted input, 3000 frames: attract, coin, start, moves in all four directions, fire, a lost life seen (spare-life icons 2 -> 1), score 1222 -> 3042, high score 16543 shown)
+
+- **Replay run (MAME fed the POKEY RANDOM values our run read, otherwise identical input): 37 of 60 snapshots identical (frames 50-3000 every 50), 898 px differ in total at the >24 threshold and also 898 px with ZERO colour tolerance.**
+  Work RAM 0000-03ff every frame: **2998 of 2999 frames identical**; the other (frame 2) differs in stack bytes 1f2-1f5 only.
+- **Natural run (no replay): 0 of 60 snapshots identical, 92,561 px at both tolerances; work RAM identical in 6 of 2999 frames.** The first difference is in frame 2: two POKEY RANDOM ($100A) reads in the first two
+  frames return different values (cause unknown; fixed so far: MAME's SKCTL = 0 power-on state, read timing inside the instruction, the stale-by-one-access read, which made frame 1 identical). The game uses RANDOM for enemy behaviour, so the runs drift apart.
+  The replay hook is only a test device: it shows that CPU, video and the trackball / fire / coin paths agree when RANDOM agrees.
+- Remaining pixel differences in the replay run are small sprite differences at the first scanline / right edge (for example 4 px in native row 0); cause unknown (not fixed after one look).
+- **Audio** (MAME 48 kHz vs ours 44.1 kHz): MAME's POKEY output goes through an opamp low pass (3.3k / 0.01 uF, 4823 Hz), modelled here; gain fitted to 3.5: RMS per 200-frame window after removing DC **0.96-1.05x MAME**, peak 18.7k vs MAME 20.4k (DC removed), no clipping;
+  20 ms envelope correlation 0.83 (MAME's DC left in; 0.58 with DC removed from both - MAME has no DC blocker, ours does). Spectral centroid is about 1.25x MAME's (for example 1064 vs 816 Hz). Cause unknown.
+- Screenshot of real gameplay frames (frames 1000 and 2000, MAME left, difference mask middle, ours right): /workspace/screenshots-phase15/centiped_mame_left_ours_right.png (outside the repo).
+
+### Not tested / approximated
+
+- Player 2 and cocktail flip, DIP switches (defaults only), a real gamepad, a real mouse (the scripted run drives the trackball with key-style steps), clicking the Controls dialog, running the Windows exe (cross-built only), sets centiped3/2/1 against MAME (the loader identifies them).
+- High-score entry and the EAROM file round trip were tested only by the unit test, not by a live high-score entry compared with MAME.
+- The audio gain is fitted, not derived.
+
+### Next
+
+- Find the two differing POKEY RANDOM reads in the first frames (then the natural run should match), the first-scanline sprite pixels, and the brighter tone.
+- Midway Y/T Unit, The Simpsons (GX), Daytona USA (Model 2).
+
 ## 2026-12-23 - Phase 15 (Board family #9): Konami Frogger (frogger)
 
-Third game of Phase 15. **Not done: centiped.zip (not started).**
+Third game of Phase 15. (Centipede, the last one, was done afterwards; see the entry above.)
 
 ### Done
 
@@ -26,7 +67,7 @@ Third game of Phase 15. **Not done: centiped.zip (not started).**
 
 ### Against MAME 0.276 (same scripted input, 3300 frames: attract, coin, start, random hops: road traffic, river logs/turtles, deaths, GAME OVER, score 00040 -> 00070 seen)
 
-- **Video: 61 of 61 snapshots (frames 300-3300 every 50) are 0 px different** (threshold: channel difference > 24). Both frames in the saved
+- **Video: 61 of 61 snapshots (frames 300-3300 every 50) are 0 px different** (threshold: channel difference > 24; re-checked in the Centipede session with ZERO colour tolerance: also 61 of 61 and 0 px, against the stored Frogger run dumps). Both frames in the saved
   screenshot `/workspace/screenshots-phase15/frogger_mame_left_ours_right.png` (600 and 900) are identical.
 - **Work RAM** 0x8000-0x87df at every vblank: **3286 of 3300 frames identical**. The 14 others (frames 1005, 1016, 1018 ... 1058) differ in
   **one byte, 0x3c5, by exactly 1**; cause unknown, no visible effect in the snapshots. Stack bytes 0x7e0-0x7ff were excluded.

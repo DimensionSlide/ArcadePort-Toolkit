@@ -25,7 +25,7 @@ enum { MAIN_SIZE = 0x2000, GFX1_SIZE = 0x1000 }; /* program ROM is 2000-3fff */
 #define CYC_FRAME (CPU_HZ / 60) /* 25200 */
 #define AUDIO_RING 16384
 #define WATCHDOG_FRAMES 8
-#define CENTIPED_GAIN 1.0
+#define CENTIPED_GAIN 3.5 /* fitted to MAME 0.276 (RMS ratio over 2600 frames); MAME models the opamp stage as a 5 V reference, exact scaling unknown */
 
 /* ER2055 control bits (as in MAME's er2055 device) */
 enum { E_CK = 1, E_C1 = 2, E_C2 = 4, E_CS1 = 8, E_CS2 = 16 };

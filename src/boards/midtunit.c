@@ -756,12 +756,16 @@ static void trace_hook(void *ctx, uint32_t pc, uint16_t op)
 
 static void render_scanline(midtunit_t *b, int y)
 {
-    if (y < VIS_Y0 || y >= VIS_Y1) return;
     tms34010_display_params_t p;
     tms34010_get_display_params(&b->cpu, &p);
 
-    uint32_t *dst = &b->fb[(y - VIS_Y0) * MIDTUNIT_W];
-    if (!p.enabled) {
+    /* Match MAME tms340x0 dynamic visarea: [heblnk..hsblnk-1] x [veblnk..vsblnk-1] */
+    int vis_y0 = (p.veblnk > 0 && p.vsblnk > p.veblnk) ? p.veblnk : VIS_Y0;
+    int row = y - vis_y0;
+    if (row < 0 || row >= MIDTUNIT_H) return;
+
+    uint32_t *dst = &b->fb[row * MIDTUNIT_W];
+    if (!p.enabled || y >= p.vsblnk) {
         for (int x = 0; x < MIDTUNIT_W; x++)
             dst[x] = 0xff000000u;
         return;
@@ -769,15 +773,17 @@ static void render_scanline(midtunit_t *b, int y)
 
     const uint16_t *src = &b->vram[(p.rowaddr << 9) & 0x3fe00u];
     int coladdr = p.coladdr << 1;
+    int vis_x0 = (p.hsblnk > p.heblnk) ? p.heblnk : VIS_X0;
     int he = p.heblnk;
     int hs = p.hsblnk;
 
-    for (int x = VIS_X0; x < VIS_X1; x++) {
+    for (int i = 0; i < MIDTUNIT_W; i++) {
+        int x = vis_x0 + i;
         if (x < he || x >= hs) {
-            dst[x - VIS_X0] = 0xff000000u;
+            dst[i] = 0xff000000u;
         } else {
             uint16_t pen = src[(coladdr + (x - he)) & 0x1ff] & 0x7fffu;
-            dst[x - VIS_X0] = b->pal_argb[pen];
+            dst[i] = b->pal_argb[pen];
         }
     }
 }
@@ -938,7 +944,7 @@ void midtunit_frame(midtunit_t *b)
     double cyc_acc = 0.0;
 
     for (int y = 0; y < VTOTAL_LINES; y++) {
-        tms34010_scanline_tick(&b->cpu, y);
+        tms34010_scanline_begin(&b->cpu, y);
 
         cyc_acc += cpl;
         int rem = (int)cyc_acc;
@@ -963,6 +969,7 @@ void midtunit_frame(midtunit_t *b)
         }
 
         render_scanline(b, y);
+        tms34010_scanline_end(&b->cpu, y);
         adpcm_step_scanline(b);
     }
 

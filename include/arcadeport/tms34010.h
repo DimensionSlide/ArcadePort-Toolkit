@@ -165,6 +165,8 @@ void tms34010_trigger_internal_int(tms34010_t *cpu, uint16_t mask);
 
 /* Scanline tick: updates VCOUNT, fires DI if VCOUNT == DPYINT, updates DPYADR.
  * Call once per scanline vcount (0..VTOTAL) before running that scanline's cycles. */
+void tms34010_scanline_begin(tms34010_t *cpu, int vcount);
+void tms34010_scanline_end(tms34010_t *cpu, int vcount);
 void tms34010_scanline_tick(tms34010_t *cpu, int vcount);
 
 /* Fill display parameters for the current scanline (matches MAME get_display_params). */

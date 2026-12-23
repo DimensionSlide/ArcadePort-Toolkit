@@ -596,11 +596,10 @@ int tms34010_run(tms34010_t *cpu, int cycles)
     return ran;
 }
 
-void tms34010_scanline_tick(tms34010_t *cpu, int vcount)
+void tms34010_scanline_begin(tms34010_t *cpu, int vcount)
 {
     int enabled = IOREG(REG_DPYCTL) & 0x8000;
     int vsblnk = IOREG(REG_VSBLNK);
-    int veblnk = IOREG(REG_VEBLNK);
 
     cpu->hpos_cycles = 0;
     IOREG(REG_VCOUNT) = (uint16_t)vcount;
@@ -611,7 +610,15 @@ void tms34010_scanline_tick(tms34010_t *cpu, int vcount)
 
     if (vcount == vsblnk) {
         IOREG(REG_DPYADR) = IOREG(REG_DPYSTRT);
-    } else if (vcount >= veblnk && vcount < vsblnk) {
+    }
+}
+
+void tms34010_scanline_end(tms34010_t *cpu, int vcount)
+{
+    int vsblnk = IOREG(REG_VSBLNK);
+    int veblnk = IOREG(REG_VEBLNK);
+
+    if (vcount >= veblnk && vcount < vsblnk) {
         uint16_t dpyadr = IOREG(REG_DPYADR);
         if ((dpyadr & 3) == 0)
             dpyadr = (uint16_t)(((dpyadr & 0xfffc) - (IOREG(REG_DPYCTL) & 0x03fc)) | (IOREG(REG_DPYSTRT) & 0x0003));
@@ -619,6 +626,12 @@ void tms34010_scanline_tick(tms34010_t *cpu, int vcount)
             dpyadr = (uint16_t)((dpyadr & 0xfffc) | ((dpyadr - 1) & 3));
         IOREG(REG_DPYADR) = dpyadr;
     }
+}
+
+void tms34010_scanline_tick(tms34010_t *cpu, int vcount)
+{
+    tms34010_scanline_begin(cpu, vcount);
+    tms34010_scanline_end(cpu, vcount);
 }
 
 void tms34010_get_display_params(const tms34010_t *cpu, tms34010_display_params_t *params)

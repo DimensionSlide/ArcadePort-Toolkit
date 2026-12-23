@@ -621,6 +621,9 @@ int centiped_app_run(int argc, char **argv, const uint8_t *overlay, size_t overl
         int dump_step = getenv("AP_DUMP_STEP") ? atoi(getenv("AP_DUMP_STEP")) : 60;
         /* test hook: AP_RAMDUMP=<file> writes work RAM 0000-03ff as it was at each vertical blank, one hex line per frame */
         FILE *ramf = getenv("AP_RAMDUMP") ? fopen(getenv("AP_RAMDUMP"), "w") : NULL;
+        /* test hook: AP_RNDLOG=<file> logs every POKEY RANDOM read (used to replay the same values in a MAME run) */
+        FILE *rndf = getenv("AP_RNDLOG") ? fopen(getenv("AP_RNDLOG"), "wb") : NULL;
+        if (rndf) centiped_set_rndlog(rndf);
         for (f = 0; f < nframes; f++) {
             centiped_controls c;
             int n;
@@ -645,6 +648,7 @@ int centiped_app_run(int argc, char **argv, const uint8_t *overlay, size_t overl
             }
         }
         if (ramf) fclose(ramf);
+        if (rndf) { centiped_set_rndlog(NULL); fclose(rndf); }
         if (wav) { rewind(wav); wav_header(wav, total); fclose(wav); }
         printf("centiped %s frames %d audio %lu\n", centiped_set_name(centiped_machine_id(b)), nframes, total);
         centiped_destroy(b);

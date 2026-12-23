@@ -11,6 +11,9 @@
 #include <string.h>
 #include <zlib.h>
 
+static FILE *g_rndlog; /* test hook: every value the game reads from POKEY's RANDOM register, one byte each */
+void centiped_set_rndlog(FILE *f) { g_rndlog = f; }
+
 typedef struct cp_rom { const char *name; uint8_t region; uint16_t off, size; uint32_t crc; } cp_rom;
 typedef struct cp_set { const char *set, *parent, *title; int first, count; } cp_set;
 #include "centiped_sets.inc"
@@ -55,6 +58,7 @@ struct centiped {
     pokey_t *pokey;
     uint64_t pk_last;
     int loaded;
+    uint8_t cur_op;               /* opcode being executed (for the POKEY access cycle) */
     int64_t cyc;
     unsigned long frames;
     uint8_t outlatch;
@@ -191,12 +195,12 @@ int centiped_zip_variants(const uint8_t *zip, size_t zn, int *ids, int max) {
 
 static void decode_gfx(centiped_t *b) {
     int c, x, y;
-    /* tiles: two planes, the first half of the ROM is the high bit */
+    /* tiles: two planes, the first half of the ROM is the LOW bit (checked against MAME screenshots: text and mushrooms) */
     for (c = 0; c < 256; c++)
         for (y = 0; y < 8; y++)
             for (x = 0; x < 8; x++) {
                 int p0 = (b->gfx1[c * 8 + y] >> (7 - x)) & 1, p1 = (b->gfx1[0x800 + c * 8 + y] >> (7 - x)) & 1;
-                b->tiles[c * 64 + y * 8 + x] = (uint8_t)(p0 * 2 + p1);
+                b->tiles[c * 64 + y * 8 + x] = (uint8_t)(p1 * 2 + p0);
             }
     /* sprites 8x16: planes {second half, first half}; the second half is the high bit */
     for (c = 0; c < 128; c++)
@@ -237,6 +241,34 @@ void centiped_set_nvram(centiped_t *b, const uint8_t *data, size_t n) { if (n ==
 
 /* ------------------------------------------------------------ memory map */
 
+/* The 6502 core counts an instruction's cycles when it finishes, but POKEY's free-running poly counters (RANDOM) must be
+   read at the cycle of the access itself. Estimate the cycle (0-based, inside the instruction) at which an absolute-address
+   access happens from the opcode: abs / abs,X / abs,Y / (zp),Y accesses happen on the instruction's last cycle. */
+static int access_offset(centiped_t *b, int is_write) {
+    uint8_t op = b->cur_op;
+    int cc = op & 3, bbb = (op >> 2) & 7;
+    if (cc == 1) {                       /* ALU group and STA */
+        switch (bbb) {
+        case 3: return 3;                /* abs */
+        case 4: return op == 0x91 ? 5 : 4; /* (zp),Y */
+        case 0: return 5;                /* (zp,X) */
+        case 6: case 7: return op == 0x99 || op == 0x9d ? 4 : 3; /* abs,Y / abs,X */
+        default: return 2;
+        }
+    }
+    if (bbb == 3) {                      /* abs forms of the other groups: LDX LDY STX STY BIT CPX CPY JMP, shifts and INC / DEC */
+        if (cc == 2 && ((op >> 5) != 4 && (op >> 5) != 5)) return is_write ? 5 : 3; /* read-modify-write: read on 4, write on 5 / 6 */
+        return 3;
+    }
+    if (bbb == 7) return 3;
+    return 2;
+}
+
+static void pk_sync_at(centiped_t *b, int off) {
+    uint64_t now = b->cpu.cycles + (uint64_t)off;
+    if (now > b->pk_last) { pokey_run(b->pokey, (int)(now - b->pk_last)); b->pk_last = now; }
+}
+
 static void pk_sync(centiped_t *b) {
     uint64_t now = b->cpu.cycles;
     if (now > b->pk_last) { pokey_run(b->pokey, (int)(now - b->pk_last)); b->pk_last = now; }
@@ -265,7 +297,14 @@ static uint8_t rd_mem(centiped_t *b, uint16_t a) {
     if (a == 0xc01) return b->in1;
     if (a == 0xc02) return trackball(b, 1, 0);
     if (a == 0xc03) return b->in3;
-    if (a >= 0x1000 && a < 0x1010) { pk_sync(b); return pokey_read(b->pokey, a & 15); }
+    if (a >= 0x1000 && a < 0x1010) {
+        /* MAME's POKEY read handler only forces a scheduler sync: the value returned is the chip's state at the previous
+           access (the sync point), and the chip catches up to this access afterwards. */
+        uint8_t v = pokey_read(b->pokey, a & 15);
+        pk_sync_at(b, access_offset(b, 0));
+        if ((a & 15) == 10 && g_rndlog) fputc(v, g_rndlog); /* test hook, see centiped_set_rndlog() */
+        return v;
+    }
     if (a >= 0x1700 && a < 0x1740) return b->e_data;
     if (a >= 0x2000) return b->main[a - 0x2000];
     return 0;
@@ -302,7 +341,7 @@ static void wr_mem(centiped_t *b, uint16_t a, uint8_t d) {
     if (a < 0x400) { b->ram[a] = d; return; }
     if (a < 0x7c0) { b->vram[a - 0x400] = d; return; }
     if (a < 0x800) { b->sram[a - 0x7c0] = d; return; }
-    if (a >= 0x1000 && a < 0x1010) { pk_sync(b); pokey_write(b->pokey, a & 15, d); return; }
+    if (a >= 0x1000 && a < 0x1010) { pk_sync_at(b, access_offset(b, 1)); pokey_write(b->pokey, a & 15, d); return; }
     if (a >= 0x1400 && a < 0x1410) { b->pal[a & 15] = d; return; }
     if (a >= 0x1600 && a < 0x1640) { b->e_addr = (uint8_t)(a & 0x3f); b->e_data = d; return; }
     if (a == 0x1680) { earom_control(b, d); return; }
@@ -352,6 +391,7 @@ void centiped_reset(centiped_t *b) {
     b->rd = b->wr = b->count = 0; b->lp = 0;
     if (b->pokey) pokey_destroy(b->pokey);
     b->pokey = pokey_create(CPU_HZ, audio_rate);
+    pokey_hold_reset(b->pokey);
     memset(&b->cpu, 0, sizeof b->cpu);
     m6502_init(&b->cpu, &bus);
     m6502_reset(&b->cpu);
@@ -481,7 +521,9 @@ static void mix_pokey(centiped_t *b) {
 
 static void run_to(centiped_t *b, int64_t target) {
     while (b->cyc < target) {
-        int t = m6502_step(&b->cpu);
+        int t;
+        b->cur_op = rd_mem(b, b->cpu.pc); /* ROM / RAM only: a side-effect-free peek in practice (code never runs from I/O) */
+        t = m6502_step(&b->cpu);
         b->cyc += t > 0 ? t : 2;
     }
 }

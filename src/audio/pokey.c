@@ -92,6 +92,14 @@ void pokey_reset(pokey_t *p) {
     reset_poly(p);
 }
 
+/* Opt-in power-on state used by the Centipede board: like MAME's pokey, SKCTL starts at 0 (poly counters held in reset)
+   until the game writes it. The default (SKCTL = 3, counters running from power-on) is unchanged for every other board. */
+void pokey_hold_reset(pokey_t *p) {
+    p->skctl = 0;
+    p->pre28 = p->pre114 = 0;
+    reset_poly(p);
+}
+
 static int period(const pokey_t *p, int ch) {
     int hi;
     switch (ch) {

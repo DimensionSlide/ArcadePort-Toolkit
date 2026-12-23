@@ -73,6 +73,7 @@ uint8_t centiped_peek(centiped_t *b, uint16_t addr);
 uint8_t centiped_peek_ram(const centiped_t *b, uint16_t addr); /* work RAM 0000-03ff at the start of the last vertical blank */
 unsigned long centiped_frames_run(const centiped_t *b);
 unsigned long centiped_watchdog_resets(const centiped_t *b);
+void centiped_set_rndlog(FILE *f); /* test hook: logs each value read from POKEY's RANDOM register (one byte per read) */
 
 #ifdef __cplusplus
 }

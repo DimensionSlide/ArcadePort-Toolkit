@@ -22,6 +22,7 @@ typedef int (*pokey_pot_fn)(void *ctx, int pot);
 pokey_t *pokey_create(int clock_hz, int sample_rate);
 void pokey_destroy(pokey_t *p);
 void pokey_reset(pokey_t *p);
+void pokey_hold_reset(pokey_t *p); /* opt-in: SKCTL = 0 (poly counters held in reset) until the game writes it, like MAME */
 void pokey_set_pot(pokey_t *p, pokey_pot_fn fn, void *ctx);
 void pokey_set_sample_rate(pokey_t *p, int sample_rate);
 

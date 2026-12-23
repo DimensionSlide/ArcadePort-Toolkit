@@ -1,5 +1,43 @@
 # Handoff — ArcadePort Toolkit
 
+**Current state (2026-12-23):** **Phase 18 (Daytona USA, Sega Model 2 Original) — Stages 0 & 1 COMPLETE**; Stage 2 (Intel i960KB core + boot) in progress.
+**Latest Windows release:** `/workspace/porting-toolkit/releases/arcadeport-windows-phase17.zip` (Phase 17, accepted; do NOT overwrite).
+
+## Phase 18 Hardware Confirmed from MAME 0.276 Source (All BSD-3-Clause)
+All reference files in `/workspace/porting-toolkit/phase18/ref/` verified **BSD-3-Clause**:
+- **Main CPU:** Intel **i960KB** @ **25 MHz** (`i960.cpp/.h`, Farfetch'd & R. Belmont)
+- **Geometry Coprocessor (TGP):** Fujitsu **MB86234** @ **16 MHz** + 2x 32-bit FIFOs (`mb86233.cpp/.h`, Olivier Galibert) + 256 KB lookup tables (`opr-14742a.45`, `opr-14743a.46`)
+- **Video:** **496x384** visible (656x424 total, dotclock 32 MHz / 2 = 16 MHz -> **57.524160 Hz**)
+  - 2D tilemaps: Sega System 24 Tilemap Generator (`segaic24.cpp/.h`, Olivier Galibert, 4 layers, 8192 palette entries)
+  - 3D rasterizer: Sega Model 2 textured/shaded quad rasterizer (`model2_v.cpp`, `model2rd.ipp`, R. Belmont, Olivier Galibert, ElSemi, Angelo Salese)
+- **Sound Board:** **Sega Model 1 Sound Board** (`segam1audio.cpp/.h`, R. Belmont) — **M68000 @ 10 MHz** (reuse existing Musashi M68000 in `third_party/musashi/`) + **2x Sega 315-5560 MultiPCM** @ 10 MHz (`multipcm.cpp/.h`, Miguel Angel Horna) + **YM3438** @ 8 MHz, linked to i960 via i8251 UART @ 31.25 kHz MIDI rate. (No SCSP and no DSB MPEG board on original Daytona USA.)
+- **I/O Board:** Sega Model 1 I/O Board (`model1io.cpp/.h`, Dirk Best) — Z80 @ 4 MHz + MB8421 2 KB dual-port RAM + 93C45 EEPROM + M6253 ADC (steering, gas, brake).
+  - **MISSING DEVICE ROM:** `model1io.zip` (`epr-14869c.25`, `epr-14869b.25`, `epr-14869.25`, 65,536 bytes each) is NOT present in `/workspace/private-roms/`. MAME 0.276 refuses to launch `daytona` without `epr-14869c.25`. ArcadePort can HLE the `dpram` I/O protocol (or run real Z80 if `model1io.zip` is supplied), while MAME side-by-side comparison requires `model1io.zip`.
+- **Backup NVRAM:** `backup1` (default all `0xFF`, saved as `.nv`).
+- **Out of scope:** `m2comm` (linked cabinet play — single cabinet only) and `drivecpu` (force-feedback motor PCB, disconnected in MAME).
+
+## Phase 18 Supported & Excluded Sets (`src/boards/daytona_sets.inc`)
+- **Supported (4 official Sega sets, 100% of ROMs present & CRC+size verified in `daytona.zip`):**
+  - `daytona` — Daytona USA (Revision A) (1994, parent, 30/30 ROMs matched)
+  - `daytonase` — Daytona USA Special Edition (Revision A) (1994, 30/30 ROMs matched)
+  - `daytona93` — Daytona USA (1993, 29/29 ROMs matched)
+  - `daytonas` — Daytona USA (With Saturn Adverts) (1994, 29/29 ROMs matched)
+- **Excluded (4 Kyle Hodgetts hacks):** `daytonat`, `daytonata`, `daytonam` (also missing `pic.bin` NO GOOD DUMP), `daytonagtx`.
+
+## Phase 18 Stage Plan
+- [x] Stage 0: Source & license audit (all BSD-3-Clause), hardware list
+- [x] Stage 1: Official 4-set CRC+size table (`tools/gen_model2_sets.py`, `src/boards/daytona_sets.inc`)
+- [ ] Stage 2: Pure C99 Intel i960KB CPU core (`src/cpu/i960.c`, `i960_unit` ctest) + Model 2 boot & Work RAM / self-test check
+- [ ] Stage 3: MB86234 TGP coprocessor + Model 2 3D rasterizer + System 24 2D tilemaps
+- [ ] Stage 4: Sega Model 1 sound board (M68000 + 2x MultiPCM + YM3438 + i8251 UART)
+- [ ] Stage 5: Gameplay verification (coin, course, transmission, driving, steering, gas, brake, gears, views)
+- [ ] Stage 6: Headless speed >= 57.524 Hz with margin on 1 thread
+- [ ] Stage 7: Windows runtime, packcore, Controls (wheel + triggers), .nv, clean first launch
+- [ ] Stage 8: Full ctest + packed Linux boot + regressions (simpsons 22/58, mk2 25/50, nbajam 24/45, mk 19/48)
+- [ ] Stage 9: Windows release zip `arcadeport-windows-phase18.zip`
+
+---
+
 **Current state (2026-12-23):** **Phase 17 (The Simpsons, Konami GX072) COMPLETE** and pushed on `origin/main`.
 **Latest Windows release:** `/workspace/porting-toolkit/releases/arcadeport-windows-phase17.zip` (3,208,127 bytes, SHA-256 `40289c4e95856bf4adf572cd6009ebfd66fff8075b0f38fd4568fd5cd1f45d12`, built-in Windows DLLs only, zero ROM data; earlier phase15/16/16b/16c zips preserved).
 **Tests:** `ctest` **32/32 passed** (including `konami_cpu_unit`, `simpsons_board`, `adsp2105_unit`, `midtunit_board`, `zexdoc`, `zexall`). Regressions verified: `mk2` 25/50, `nbajam` 24/45, `mk` 19/48; standalone Linux `TheSimpsons4PlayersWorldSet1` packed and headless-booted cleanly.
@@ -298,26 +336,3 @@ still only loads Leland zips.
 
 
 ## Phase 8c status (2026-12-22)
-
-Phase 8c: Controls dialog player tabs now show `P1`-`P4` (tab items are
-inserted with `TCM_INSERTITEMW`), and the Builder static labels use
-`SS_NOPREFIX` so `&` in game names is shown literally.
-Release zip (ROM-free): `/workspace/porting-toolkit/releases/arcadeport-windows-phase8c.zip`.
-Open items are unchanged from Phase 8b.
-
-
-## Phase 9 status (2026-12-22)
-
-Phase 9: opt-in **No Spell-Pause** for ddtod / ddsom (default off). Options
-menu entry (only for those games), saved as `no_spell_pause=` in the .ini,
-CLI `--no-spell-pause`. It patches only the in-memory decrypted opcode image
-(see `spell_find_sites()` in `src/boards/cps2.c` and docs/PROGRESS.md for the
-mechanism); ROMs are never modified. API: `cps2_set_no_spell_pause`,
-`cps2_no_spell_pause`, `cps2_spell_sites`, `cps2_spell_flag`. VERSIONINFO 0.9.0.0.
-Verified headless on Linux (OFF vs ON); owner test on Windows 10 pending.
-Release zip (ROM-free): `/workspace/porting-toolkit/releases/arcadeport-windows-phase9.zip`.
-No GitHub Release is published yet; wait for the owner's test result.
-Open: connected-controller picker per player. The Controls dialog labels
-button 3 "Magic/Item" and button 4 "Select", but in ddsom (Magic-User)
-button 4 cast the Fire Ball and button 3 opened the spell ring, so those two
-labels may be swapped (verify against MAME's ddsom input labels).

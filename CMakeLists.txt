@@ -302,6 +302,14 @@ target_link_libraries(test_konami_cpu PRIVATE arcadeport_konami_cpu)
 target_compile_options(test_konami_cpu PRIVATE -Wall -Wextra)
 add_test(NAME konami_cpu_unit COMMAND test_konami_cpu)
 
+add_library(arcadeport_simpsons
+    src/boards/simpsons.c
+    src/audio/k053260.c
+)
+target_include_directories(arcadeport_simpsons PUBLIC ${CMAKE_SOURCE_DIR}/include)
+target_link_libraries(arcadeport_simpsons PUBLIC arcadeport_konami_cpu arcadeport_z80 arcadeport_cps2 ZLIB::ZLIB m)
+target_compile_options(arcadeport_simpsons PRIVATE -Wall -Wextra)
+
 # Texas Instruments TMS34010 CPU core (Phase 16, Midway T-Unit)
 add_library(arcadeport_tms34010
     src/cpu/tms34010/tms34010.c

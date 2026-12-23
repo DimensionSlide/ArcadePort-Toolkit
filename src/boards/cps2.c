@@ -1389,8 +1389,11 @@ static void layer_line(cps2_t *b, int layer, int sy, int flip) {
             int row = (py + scry) & 0x3ff;
             scrx += b->gfxram[(other + (uint32_t)((row + otheroffs) & 0x3ff)) % GFXRAM_WORDS /* 0x18000 is not a power of two, so -1 is not a valid mask */];
         }
-        wx = (px + scrx) & 0x3ff;
-        wy = (py + scry) & 0x3ff;
+        /* scroll3 is 64x64 tiles of 32x32 = 2048x2048 px (MAME tilemap2),
+           so it wraps at 0x7ff; scroll1/scroll2 maps are 1024 px (0x3ff). */
+        int wmask = (layer == 2) ? 0x7ff : 0x3ff;
+        wx = (px + scrx) & wmask;
+        wy = (py + scry) & wmask;
         tx = wx / size;
         ty = wy / size;
         if (layer == 0) idx = (ty & 0x1f) + ((tx & 0x3f) << 5) + ((ty & 0x20) << 6);

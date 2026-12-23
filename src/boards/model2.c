@@ -928,7 +928,7 @@ static uint16_t m2_w32_internal(model2_t *b, uint32_t addr, uint32_t data, uint3
     }
     if (addr >= 0x12800000u && addr < 0x12820000u) {
         uint32_t idx = ((addr - 0x12800000u) >> 2) & 0x7fffu;
-        if (mask & 0xffffu) b->lumaram[idx] = (uint16_t)(data & 0xffffu);
+        if (mask & 0xffffu) b->lumaram[idx] = (uint16_t)((b->lumaram[idx] & ~(uint16_t)mask) | (uint16_t)(data & mask));
         return I960_FLAG_BURST;
     }
     return 0;
@@ -955,43 +955,103 @@ static void bus_w16(void *ctx, uint32_t a, uint16_t v) {
 static void bus_w32(void *ctx, uint32_t a, uint32_t v) { m2_w32_internal((model2_t *)ctx, a & ~3u, v, 0xffffffffu); }
 static uint16_t bus_w32_flags(void *ctx, uint32_t a, uint32_t v) { return m2_w32_internal((model2_t *)ctx, a & ~3u, v, 0xffffffffu); }
 
-/* ---- System 24 2D Tilemap Renderer (segaic24.cpp: 0x5000 hscr/vscr, 0x4000 line scroll) ---- */
+/* ---- System 24 2D Tilemap Renderer (faithful to MAME segaic24.cpp::draw_common) ---- */
+static inline void draw_s24_span(model2_t *b, int layer_idx, int tpri,
+                                 int y, int x0, int x1, int hs, int vs,
+                                 const uint16_t *mrow, int win) {
+    if (x0 < 0) x0 = 0;
+    if (x1 > MODEL2_W) x1 = MODEL2_W;
+    if (x0 >= x1) return;
+    int base_off = layer_idx * 0x1000;
+    int sy = (y + vs) & 511;
+    int ty = sy >> 3;
+    int py = sy & 7;
+    uint32_t *dst = &b->pixels[y * MODEL2_W];
+    for (int x = x0; x < x1; x++) {
+        if (mrow) {
+            uint16_t mw = mrow[x >> 7];
+            if (win) mw = (uint16_t)~mw;
+            if (mw & (0x8000u >> ((x & 127) >> 3))) continue;
+        }
+        int sx = (x - hs) & 511;
+        int tx = sx >> 3;
+        int px = sx & 7;
+        uint16_t tv = b->tile_ram[base_off + ty * 64 + tx];
+        int cat = (tv & 0x8000u) ? 1 : 0;
+        if (cat != tpri) continue;
+        uint32_t code = tv & 0x3fffu;
+        uint32_t pal  = (tv >> 7) & 0xffu;
+        uint16_t w = b->char_ram[code * 16u + py * 2u + (px >> 2)];
+        uint32_t pix = (w >> (12 - (px & 3) * 4)) & 15u;
+        if (pix == 0) continue;
+        dst[x] = b->pal_rgb[(pal * 16u + pix) & 8191u];
+    }
+}
+
 static void draw_s24_layer(model2_t *b, int layer_idx, int tpri) {
     uint16_t hscr_r = b->tile_ram[0x5000 + layer_idx];
     uint16_t vscr_r = b->tile_ram[0x5004 + layer_idx];
+    uint16_t ctrl   = b->tile_ram[0x5004 + (layer_idx & 2)];
     if (vscr_r & 0x8000u) return; /* bit 15 = layer disable */
-    int base_off = layer_idx * 0x1000;
+
+    if (ctrl & 0x6000u) {
+        /* Special window/scroll modes (MAME segaic24.cpp:365-451) */
+        if (layer_idx & 1) return;
+        int mode = (ctrl & 0x6000u) >> 13;
+        int vs = (int)(vscr_r & 0x1ffu);
+        if (hscr_r & 0x8000u) {
+            const uint16_t *hscrtb = &b->tile_ram[0x4000 + layer_idx * 0x200];
+            if (mode == 1) {
+                int v = (int)((uint16_t)(-(int)vscr_r) & 0x1ffu);
+                int base_l = layer_idx;
+                if (!(((uint16_t)(-(int)vscr_r)) & 0x200u)) base_l ^= 1;
+                for (int y = 0; y < MODEL2_H; y++) {
+                    int l1 = (y >= v) ? (base_l ^ 1) : base_l;
+                    int h = (int)(hscrtb[y] & 0x1ffu);
+                    draw_s24_span(b, l1, tpri, y, 0, MODEL2_W, h, vs, NULL, 0);
+                }
+            } else { /* mode 2 or 3 */
+                for (int y = 0; y < MODEL2_H; y++) {
+                    uint16_t hr = hscrtb[y];
+                    int h = (int)(hr & 0x1ffu);
+                    int l1 = layer_idx;
+                    if (!(hr & 0x200u)) l1 ^= 1;
+                    draw_s24_span(b, l1,     tpri, y, 0, h,        h, vs, NULL, 0);
+                    draw_s24_span(b, l1 ^ 1, tpri, y, h, MODEL2_W, h, vs, NULL, 0);
+                }
+            }
+        } else {
+            int hs = (int)(hscr_r & 0x1ffu);
+            if (mode == 1) {
+                int v = (int)((uint16_t)(-(int)vscr_r) & 0x1ffu);
+                int base_l = layer_idx;
+                if (!(((uint16_t)(-(int)vscr_r)) & 0x200u)) base_l ^= 1;
+                for (int y = 0; y < MODEL2_H; y++) {
+                    int l1 = (y >= v) ? (base_l ^ 1) : base_l;
+                    draw_s24_span(b, l1, tpri, y, 0, MODEL2_W, hs, vs, NULL, 0);
+                }
+            } else { /* mode 2 or 3 */
+                int h = (int)(hscr_r & 0x1ffu);
+                int base_l = layer_idx;
+                if (!(hscr_r & 0x200u)) base_l ^= 1;
+                for (int y = 0; y < MODEL2_H; y++) {
+                    draw_s24_span(b, base_l,     tpri, y, 0, h,        hs, vs, NULL, 0);
+                    draw_s24_span(b, base_l ^ 1, tpri, y, h, MODEL2_W, hs, vs, NULL, 0);
+                }
+            }
+        }
+        return;
+    }
+
     int hscr = (int)(hscr_r & 0x1ffu);
     int vscr = (int)(vscr_r & 0x1ffu);
     const uint16_t *hscrtb = (hscr_r & 0x8000u) ? &b->tile_ram[0x4000 + layer_idx * 0x200] : NULL;
-
     const uint16_t *mask_base = &b->tile_ram[(layer_idx & 2) ? 0x6800 : 0x6000];
     int win = layer_idx & 1;
 
     for (int y = 0; y < MODEL2_H; y++) {
         int hs = hscrtb ? (int)(hscrtb[y] & 0x1ffu) : hscr;
-        int sy = (y + vscr) & 511;
-        int ty = sy >> 3;
-        int py = sy & 7;
-        const uint16_t *mrow = mask_base + y * 4;
-        uint32_t *dst = &b->pixels[y * MODEL2_W];
-        for (int x = 0; x < MODEL2_W; x++) {
-            uint16_t mw = mrow[x >> 7];
-            if (win) mw = (uint16_t)~mw;
-            if (mw & (0x8000u >> ((x & 127) >> 3))) continue;
-            int sx = (x - hs) & 511;
-            int tx = sx >> 3;
-            int px = sx & 7;
-            uint16_t tv = b->tile_ram[base_off + ty * 64 + tx];
-            int cat = (tv & 0x8000u) ? 1 : 0;
-            if (cat != tpri) continue;
-            uint32_t code = tv & 0x3fffu;
-            uint32_t pal  = (tv >> 7) & 0xffu;
-            uint16_t w = b->char_ram[code * 16u + py * 2u + (px >> 2)];
-            uint32_t pix = (w >> (12 - (px & 3) * 4)) & 15u;
-            if (pix == 0) continue;
-            dst[x] = b->pal_rgb[(pal * 16u + pix) & 8191u];
-        }
+        draw_s24_span(b, layer_idx, tpri, y, 0, MODEL2_W, hs, vscr, mask_base + y * 4, win);
     }
 }
 

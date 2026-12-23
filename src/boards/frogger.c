@@ -499,7 +499,7 @@ static void push_sample(frogger_t *b, double v) {
     if (b->count < AUDIO_RING) { b->ring[b->wr] = (int16_t)s; b->wr = (b->wr + 1) % AUDIO_RING; b->count++; }
 }
 
-#define AY_GAIN 2.4 /* output units (1.0 = 30000) for all three channels at full volume; fitted against MAME, see PROGRESS */
+#define AY_GAIN 8.2 /* output units (1.0 = 30000) for all three channels at full volume; fitted against MAME, see PROGRESS */
 
 static void audio_tick(frogger_t *b) { /* one AY step: clock / 8 */
     double dt = 1.0 / (SND_CLOCK / 8.0), v = ay8910_tick(&b->ay, 1) / 383.0 * AY_GAIN * (3.0 / 3.0);

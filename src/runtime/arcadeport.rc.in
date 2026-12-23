@@ -2,8 +2,8 @@
 #include <winver.h>
 
 VS_VERSION_INFO VERSIONINFO
- FILEVERSION 0,10,0,0
- PRODUCTVERSION 0,10,0,0
+ FILEVERSION 0,11,0,0
+ PRODUCTVERSION 0,11,0,0
  FILEFLAGSMASK 0x3fL
  FILEFLAGS 0x0L
  FILEOS VOS_NT_WINDOWS32
@@ -16,12 +16,12 @@ BEGIN
         BEGIN
             VALUE "CompanyName", "DimensionSlide"
             VALUE "FileDescription", "ArcadePort runtime - plays your own MAME arcade zips and standalone ports"
-            VALUE "FileVersion", "0.10.0.0"
+            VALUE "FileVersion", "0.11.0.0"
             VALUE "InternalName", "arcadeport"
             VALUE "LegalCopyright", "Copyright (c) DimensionSlide. MIT License."
             VALUE "OriginalFilename", "arcadeport.exe"
             VALUE "ProductName", "ArcadePort Toolkit"
-            VALUE "ProductVersion", "0.10.0.0"
+            VALUE "ProductVersion", "0.11.0.0"
         END
     END
     BLOCK "VarFileInfo"

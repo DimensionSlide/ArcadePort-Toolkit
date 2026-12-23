@@ -542,6 +542,7 @@ static int exec_base(z80_t *c, uint8_t op, int idx) {
         return 11;
     }
     if (x == 0 && z == 2) {
+        int cyc = 7;
         if (p == 0 && q == 0) {
             wr(c, BC(c), c->a);
             c->wz = (uint16_t)((c->a << 8) | ((BC(c) + 1) & 0xff));
@@ -555,24 +556,28 @@ static int exec_base(z80_t *c, uint8_t op, int idx) {
             c->a = rd(c, DE(c));
             c->wz = (uint16_t)(DE(c) + 1);
         } else if (p == 2 && q == 0) {
+            cyc = 16;
             uint16_t nn = fetch16(c);
             write16(c, nn, pair_hl(c, reg_idx));
             c->wz = (uint16_t)(nn + 1);
         } else if (p == 2 && q == 1) {
+            cyc = 16;
             uint16_t nn = fetch16(c);
             set_pair_hl(c, reg_idx, read16(c, nn));
             c->wz = (uint16_t)(nn + 1);
         } else if (q == 0) {
+            cyc = 13;
             uint16_t nn = fetch16(c);
             wr(c, nn, c->a);
             c->wz = (uint16_t)((c->a << 8) | ((nn + 1) & 0xff));
         } else {
+            cyc = 13;
             uint16_t nn = fetch16(c);
             c->a = rd(c, nn);
             c->wz = (uint16_t)(nn + 1);
         }
         c->q = 0;
-        return 13;
+        return cyc;
     }
     if (x == 0 && z == 3) {
         uint16_t v = get_rp(c, reg_idx, p);

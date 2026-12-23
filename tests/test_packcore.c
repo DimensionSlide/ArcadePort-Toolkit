@@ -141,6 +141,10 @@ int main(void) {
     expect(n >= 36 + 40 && ap_game_by_set("offroadt") && ap_game_by_set("pacman") && ap_game_by_set("mspacman") &&
            ap_board_label(ap_game_by_set("pacman")) && !strcmp(ap_board_label(ap_game_by_set("pacman")), "Namco Pac-Man") &&
            ap_is_pacman(ap_game_by_set("mspacman")->machine) && !ap_game_by_set("dino"), "game table");
+    expect(ap_game_by_set("galaga") && ap_game_by_set("digdug") && ap_is_galaga(ap_game_by_set("digdug")->machine) &&
+           !ap_is_galaga(ap_game_by_set("pacman")->machine) &&
+           !strcmp(ap_board_label(ap_game_by_set("galaga")), "Namco Galaga") &&
+           ap_game_for(ap_game_by_set("galagamk")->machine) == ap_game_by_set("galagamk"), "Galaga / Dig Dug game table");
     {
         /* Real puckman.zip / mspacman.zip (only when ARCADEPORT_TEST_ROMS is set):
            the default set, the family list and the fast scan. */
@@ -162,6 +166,44 @@ int main(void) {
             snprintf(pth, sizeof pth, "%s/mspacman.zip", dir);
             ap_identify_file(pth, &pid);
             expect(pid.status == AP_ID_OK && pid.game && !strcmp(pid.game->set, "mspacman"), "mspacman.zip identifies as Ms. Pac-Man by default");
+            snprintf(pth, sizeof pth, "%s/galaga.zip", dir);
+            t0 = clock();
+            ap_identify_file(pth, &pid);
+            ms = (double)(clock() - t0) * 1000.0 / CLOCKS_PER_SEC;
+            expect(pid.status == AP_ID_OK && pid.game && !strcmp(pid.game->set, "galaga"), "galaga.zip identifies as Galaga (rev. B) by default");
+            expect(strstr(pid.also, "galagamk") != NULL, "galaga.zip lists the other Galaga sets");
+            expect(ms < 20.0 + 40.0, "galaga.zip identify (file read + scan) is fast");
+            expect(ap_variants_file(pth, vv, 64) >= 5, "galaga.zip has 5 versions");
+            snprintf(pth, sizeof pth, "%s/digdug.zip", dir);
+            ap_identify_file(pth, &pid);
+            expect(pid.status == AP_ID_OK && pid.game && !strcmp(pid.game->set, "digdug"), "digdug.zip identifies as Dig Dug (rev 2) by default");
+            expect(ap_variants_file(pth, vv, 64) >= 4, "digdug.zip has 4+ versions");
+            {
+                /* Packing: a fake runtime + the real zip gives an APGX trailer; no zip, no output. */
+                ap_pack_opts po;
+                uint8_t rtf[16] = "MZfake-runtime";
+                char outp[1100], msg2[400], outdir[1100];
+                FILE *chk;
+                snprintf(outdir, sizeof outdir, "%s/ap_test_galaga_out", getenv("TMPDIR") && getenv("TMPDIR")[0] ? getenv("TMPDIR") : "/tmp");
+                memset(&po, 0, sizeof po);
+                po.zip_path = pth;
+                po.machine = ap_game_by_set("digdug")->machine;
+                po.outdir = outdir;
+                po.file_name = "DigDugTest.exe";
+                po.runtime = rtf;
+                po.runtime_size = sizeof rtf;
+                expect(ap_pack(&po, outp, sizeof outp, msg2, sizeof msg2) == 0, "Dig Dug packs into a standalone image");
+                chk = fopen(outp, "rb");
+                if (chk) {
+                    uint8_t tail[8];
+                    long sz;
+                    fseek(chk, 0, SEEK_END); sz = ftell(chk);
+                    fseek(chk, sz - 8, SEEK_SET);
+                    expect(fread(tail, 1, 8, chk) == 8 && !memcmp(tail + 4, "APGX", 4) && sz > 60000 && sz < 400000, "standalone image has an APGX trailer and a sane size");
+                    fclose(chk);
+                    remove(outp);
+                } else expect(0, "standalone image exists");
+            }
         }
     }
     if (failures) {

@@ -6,16 +6,19 @@ rules, layout and build commands. This file is updated when the state
 changes; the section "Phase 7b status" at the end says whether the
 Kaspersky fix has landed.
 
-## 0. Latest state: Phase 10 (Namco Pac-Man board)
+## 0. Latest state: Phase 11 (Namco Galaga board: Galaga, Dig Dug)
 
-The newest work is in `docs/PROGRESS.md` (top entry, "Phase 10"). In short:
-`src/boards/pacman.c` (+ `src/audio/namco_wsg.c`) runs Pac-Man, Puck Man and
-Ms. Pac-Man families (44 sets from `puckman.zip` and `mspacman.zip`), matches
-MAME 0.276 pixel for pixel in attract and maze start, and is wired into
-`packcore.c`, `arcadeport.c` (`src/app/pacman_run.c`), the Builder and
-`arcadeport-pack`. Windows package: `arcadeport-windows-phase10.zip` (VERSIONINFO
-0.10.0.0). Not yet run on real Windows. Next: Galaga (step B). Sections 1-4
-below are older (Phase 7b) and kept for history.
+The newest work is in `docs/PROGRESS.md` (top entry, "Phase 11").
+`src/boards/galaga.c` runs the triple-Z80 Namco board with behavioural 06XX /
+51XX / 53XX / 54XX chips (no device zips needed): Galaga (5 sets from
+`galaga.zip`) and Dig Dug (5 sets from `digdug.zip`), pixel-identical to MAME
+0.276 in attract and (nearly) in play, audio correlation 0.98 / 0.9994. It is
+wired into `packcore.c`, `arcadeport.c` (`src/app/galaga_run.c`), the Builder
+and `arcadeport-pack`. The shared Z80 core got a cycle-count fix (`LD (DE),A`
+and friends). Windows package: `arcadeport-windows-phase11.zip` (VERSIONINFO
+0.11.0.0), not yet run on real Windows. Next: owner test, then the next board
+family. The Phase 10 board (Pac-Man family, 44 sets) is unchanged and still
+matches MAME. Sections 1-4 below are older (Phase 7b) and kept for history.
 
 ## 1. Commit history (newest first)
 

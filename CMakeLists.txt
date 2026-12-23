@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.16)
-project(ArcadePort VERSION 0.10.0 LANGUAGES C)
+project(ArcadePort VERSION 0.11.0 LANGUAGES C)
 
 set(CMAKE_C_STANDARD 99)
 set(CMAKE_C_STANDARD_REQUIRED ON)
@@ -90,8 +90,22 @@ add_executable(test_pacman tests/test_pacman.c)
 target_link_libraries(test_pacman PRIVATE arcadeport_pacman)
 target_compile_options(test_pacman PRIVATE -Wall -Wextra)
 
+# Namco Galaga triple-Z80 board (Phase 11): Galaga and Dig Dug, with the same
+# Namco WSG module plus behavioural 06XX/51XX/53XX/54XX chips.
+add_library(arcadeport_galaga
+    src/boards/galaga.c
+    src/audio/namco_wsg.c
+)
+target_include_directories(arcadeport_galaga PUBLIC ${CMAKE_SOURCE_DIR}/include PRIVATE ${CMAKE_SOURCE_DIR}/src/boards)
+target_link_libraries(arcadeport_galaga PUBLIC arcadeport_z80 ZLIB::ZLIB m)
+target_compile_options(arcadeport_galaga PRIVATE -Wall -Wextra)
+
+add_executable(test_galaga tests/test_galaga.c)
+target_link_libraries(test_galaga PRIVATE arcadeport_galaga)
+target_compile_options(test_galaga PRIVATE -Wall -Wextra)
+
 add_library(arcadeport_packcore src/app/packcore.c)
-target_link_libraries(arcadeport_packcore PUBLIC arcadeport_leland arcadeport_cps2 arcadeport_pacman)
+target_link_libraries(arcadeport_packcore PUBLIC arcadeport_leland arcadeport_cps2 arcadeport_pacman arcadeport_galaga)
 target_compile_options(arcadeport_packcore PRIVATE -Wall -Wextra)
 
 add_executable(test_packcore tests/test_packcore.c)
@@ -120,19 +134,19 @@ add_executable(arcadeport_window src/backend/sdl2/main.c)
     target_include_directories(arcadeport_window PRIVATE ${CMAKE_SOURCE_DIR}/include)
     target_compile_options(arcadeport_window PRIVATE -Wall -Wextra)
 
-    add_executable(arcadeport src/app/arcadeport.c src/app/cps2_run.c src/app/pacman_run.c src/app/controls_ui.c)
+    add_executable(arcadeport src/app/arcadeport.c src/app/cps2_run.c src/app/pacman_run.c src/app/galaga_run.c src/app/controls_ui.c)
     if(ARCADEPORT_STATIC_SDL2)
         # Fold SDL2 (and libgcc/winpthread) into the exe: no SDL2.dll to ship.
         target_include_directories(arcadeport PRIVATE ${SDL2_STATIC_INCLUDE_DIRS})
         target_compile_options(arcadeport PRIVATE ${SDL2_STATIC_CFLAGS_OTHER})
-        target_link_libraries(arcadeport PRIVATE arcadeport_pacman arcadeport_cps2 arcadeport_leland ${SDL2_STATIC_LDFLAGS} -static -s)
+        target_link_libraries(arcadeport PRIVATE arcadeport_pacman arcadeport_galaga arcadeport_cps2 arcadeport_leland ${SDL2_STATIC_LDFLAGS} -static -s)
     else()
-        target_link_libraries(arcadeport PRIVATE arcadeport_pacman arcadeport_cps2 arcadeport_leland PkgConfig::SDL2)
+        target_link_libraries(arcadeport PRIVATE arcadeport_pacman arcadeport_galaga arcadeport_cps2 arcadeport_leland PkgConfig::SDL2)
     endif()
     target_compile_options(arcadeport PRIVATE -Wall -Wextra)
 
     if(WIN32)
-        # Windows VERSIONINFO (CompanyName DimensionSlide, version 0.10.0.0)
+        # Windows VERSIONINFO (CompanyName DimensionSlide, version 0.11.0.0)
         # on the runtime. Standalone ports are a copy of this exe with the
         # game image appended, so they carry the same metadata.
         enable_language(RC)
@@ -164,6 +178,7 @@ add_test(NAME i186_unit COMMAND test_i186)
 add_test(NAME leland_board COMMAND test_leland)
 add_test(NAME packcore COMMAND test_packcore)
 add_test(NAME pacman_board COMMAND test_pacman)
+add_test(NAME galaga_board COMMAND test_galaga)
 if(SDL2_FOUND)
     add_test(NAME arcadeport_demo COMMAND arcadeport --demo)
 endif()

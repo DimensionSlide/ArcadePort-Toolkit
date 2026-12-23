@@ -73,7 +73,8 @@ int ap_pack(const ap_pack_opts *o, char *out_path, size_t out_n, char *msg, size
 int ap_variants_file(const char *path_utf8, const ap_game **out, int max);
 int ap_is_cps2(leland_machine machine);
 int ap_is_pacman(leland_machine machine);
-/* Board name for the Builder: "Namco Pac-Man", "Capcom CPS-2" or the Leland family. */
+int ap_is_galaga(leland_machine machine);
+/* Board name for the Builder: "Namco Pac-Man", "Namco Galaga", "Capcom CPS-2" or the Leland family. */
 const char *ap_board_label(const ap_game *g);
 
 /* Per-system compatibility table (tools/make_compat.py output, deflate). */

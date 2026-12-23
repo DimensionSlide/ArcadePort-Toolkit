@@ -3,6 +3,111 @@
 Newest first. Each entry is a date, what was done, what works, what does not
 work yet, and what is next.
 
+## 2026-12-22 - Phase 11 (Board family #3, step B): Namco Galaga triple-Z80 board
+
+### Done
+
+- **New board** `src/boards/galaga.c` / `include/arcadeport/boards/galaga.h`
+  (+ generated `galaga_sets.inc`: names, offsets, sizes and CRC-32s only, no
+  ROM data). Three Z80s at 3.072 MHz (main, sub, sound) share the RAM; a frame
+  is 50,688 cycles, the CPUs are interleaved in 256-cycle slices, the main and
+  sub CPUs get their vblank IRQ (gated by the 74LS259 latch) and the sound CPU
+  its two NMIs per frame. Reuses `namco_wsg.c` (WSG gain 0.5625 like MAME) and
+  the portrait 224x288 pipeline.
+- **Custom I/O chips as behavioural (HLE) models** (no `namco51/53/54.zip`
+  needed at run time; the device zips may sit beside the game zip and are ignored):
+  - 06XX bus controller (`$7000/$7100`): chip selects, read/write bit and the
+    NMI divider (`(1 << (ctrl >> 5)) * 64` cycles, first pulse of a read
+    suppressed) that clocks the byte transfers.
+  - 51XX coin / credit / joystick: coinage command, credit mode, the 8-way
+    remap table of Dig Dug, delayed fire-edge bit, the "0xff until the first
+    start" quirk. The chip's own microcontroller watches the coin and start
+    buttons all the time, so credits are counted once per frame, not only when
+    the main CPU asks.
+  - 53XX (Dig Dug): returns the two DIP banks.
+  - 54XX (Galaga): two low-pass-filtered noise voices (about 330 Hz / 190 Hz,
+    time constants 0.85 s / 1.05 s, 2.75 s long) mixed with the WSG: the power-on
+    burst and the player explosion.
+  - Behaviour of the 51XX/53XX/54XX was measured by logging the 06XX traffic of
+    MAME's MCU-ROM run against scripted inputs, then written as small clean state
+    machines.
+- **Video**
+  - Galaga: 36x28 tilemap, 64 sprites with double width/height, the 05XX
+    starfield (16-bit LFSR with the scroll and set-select latches, per-frame
+    advance of 22*256 + x offset before and 10*256 after the visible area),
+    colour PROMs.
+  - Dig Dug: background playfield (4 KB ROM + colour select), text layer, 64
+    sprites, PROMs, ER2055 EAROM state machine (kept in memory only).
+- **Sets** (MAME 0.289 merged zips, found by CRC-32 + size anywhere in the
+  archive, fast Central Directory scan, about 1 ms): `galaga.zip` gives
+  galaga (Namco rev. B, default), galagao, galagamw, galagamk, galagamf;
+  `digdug.zip` gives digdug (rev 2, default), digdug1, digdugat, digdugat1 and
+  digsid (10 sets in total, see `galaga_sets.inc`). Dropping only galaga.zip or
+  digdug.zip never fails.
+- **Integration**: `src/app/galaga_run.c` (adapted from the Pac-Man runtime:
+  portrait window, menu bar, integer scale, CRT effect, Alt+Enter, drag and
+  drop, Version Selector in `arcadeport.c`), `packcore.c` (identify, variants,
+  standalone APG1/APGX image of about 79 KB per game, README), Builder text,
+  `arcadeport-pack`. Controls (Input > Controls... shows only what the game
+  uses): Galaga Left, Right, Fire, Coin, Start; Dig Dug Up, Down, Left, Right,
+  Pump, Coin, Start. P1 arrows + Ctrl (fire/pump) 5 1; P2 R F D G + A 6 2;
+  pads D-pad or stick, A = fire/pump, Back = coin, Start.
+- **Z80 core fix (shared)**: `LD (BC),A`, `LD A,(BC)`, `LD (DE),A`, `LD A,(DE)`
+  returned 13 cycles instead of 7 (and `LD (nn),HL` / `LD HL,(nn)` 13 instead
+  of 16). The Galaga boot self-test is made of such loops and ran 6 % slow
+  (first custom-chip transfer at frame 756 instead of MAME's 712). With the fix
+  the boot timeline matches MAME. Pac-Man still 0 pixels different from MAME at
+  frame 719; zexdoc/zexall unchanged.
+- **Checked against MAME 0.276** (native Debian build driven by a Lua script
+  under Xvfb; same inputs; MAME applies Lua inputs at vblank and its 51XX
+  reacts about two frames later, so the scripted presses for Galaga are
+  shifted +2 frames on our side)
+  - Galaga attract: 0 of 64,512 pixels differ at 7 snapshots from frame 900 to
+    3000 (starfield, demo play, scroll changes included).
+  - Galaga wave 1 (coin 1000, start 1100, move and fire): 0 pixels differ at
+    frames 900 and 1300; 96 pixels at 1500-1900 (the player ship is a few pixels
+    off because of input timing; enemies, score, starfield, HUD identical).
+  - Dig Dug attract: 0 pixels differ at 7 snapshots from frame 300 to 3300.
+    Dig Dug round 1 (coin, start, dig, pump): 0 pixels differ at frames 1000,
+    1300, 2000, 2300; 101 pixels at 1700 (one Fygar is one animation frame off).
+  - Audio (MAME wav vs ours, 0.5 s RMS windows): Galaga correlation 0.98,
+    Dig Dug 0.9994; WSG parts match within a few percent, the 54XX bursts match
+    in level and decay (power-on burst RMS 5.6k vs 5.6k, explosion 10.9k vs 9.2k);
+    peak 28.7k, no clipping.
+  - Screenshots in `/workspace/screenshots-phase11/`: `galaga_wave1.png`,
+    `digdug_round1.png` and `..._mame_left_ours_right.png` comparison sheets.
+- **Tests**: `test_galaga` (set table, junk zip handling, and, with
+  `ARCADEPORT_TEST_ROMS`, boot + coin + start + picture + audio (no clipping)
+  for every set of both zips, scan under 20 ms, determinism), `test_packcore`
+  extended (Galaga/Dig Dug identify, variants, standalone pack). Linux ctest
+  12/12 pass with the ROM folder set, zexdoc and zexall included.
+- **Windows build**: cross-compiled with mingw-w64 (static SDL2), VERSIONINFO
+  0.11.0.0. `objdump -p` DLL lists (all built-in Windows DLLs):
+  `arcadeport.exe` ADVAPI32, COMCTL32, GDI32, IMM32, KERNEL32, msvcrt, ole32,
+  OLEAUT32, SETUPAPI, SHELL32, USER32, VERSION, WINMM; `arcadeport-pack.exe`
+  KERNEL32, msvcrt; `ArcadePortBuilder.exe` COMCTL32, comdlg32, GDI32,
+  KERNEL32, msvcrt, ole32, SHELL32, USER32. No zlib1.dll, SDL2.dll, libgcc,
+  libwinpthread or libstdc++. ROM-free release zip:
+  `/workspace/porting-toolkit/releases/arcadeport-windows-phase11.zip`.
+- Privacy cleanup: three old first-name mentions in this file were replaced by
+  neutral wording.
+
+### What does not work yet
+
+- The Windows exes were cross-built, not run (no Wine on this box): the menus,
+  Controls dialog, resize lock and Builder are untested on Windows.
+- Galaga ship position differs by a few pixels from MAME when inputs are
+  scripted, because the real 51XX runs its own program and polls at its own
+  pace; the 54XX model is an approximation (level and decay measured, exact
+  waveform is not).
+- Not done: flip-screen (cocktail), service/test mode, persistent Dig Dug high
+  scores (EAROM is kept in memory only), Galaga's Namco 05XX/06XX at gate level.
+
+### Next
+
+- Owner test on Windows 10 (Galaga and Dig Dug drop-in, Builder port, controls).
+- Next board family from the owner's list.
+
 ## 2026-12-22 - Phase 10 (Board family #3, step A): Namco Pac-Man board
 
 ### Done
@@ -587,7 +692,7 @@ flawlessly in gameplay**.
 
 ### Next
 
-- Owner to retest with the FPS display on and send arcadeport.log.
+- The owner is to retest with the FPS display on and send arcadeport.log.
 
 ## 2026-12-15 — Phase 4d: sound board emulated, audio matches MAME
 
@@ -631,7 +736,7 @@ flawlessly in gameplay**.
 
 ### Next
 
-- Owner to retest sound on Windows; then wheel and pedal feel.
+- The owner is to retest sound on Windows; then wheel and pedal feel.
 
 ## 2026-12-15 — Phase 4c: track background fixed, headless input script
 
@@ -668,7 +773,7 @@ flawlessly in gameplay**.
 
 ### Next
 
-- Owner to retest `arcadeport-windows-phase4c.zip`.
+- The owner is to retest `arcadeport-windows-phase4c.zip`.
 - Sound, then control feel.
 
 ## 2026-12-15 — Phase 4b, step 4: checked against MAME, Windows build

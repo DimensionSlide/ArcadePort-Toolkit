@@ -732,11 +732,16 @@ static uint16_t m2_w32_internal(model2_t *b, uint32_t addr, uint32_t data, uint3
         uint32_t off = addr & 0x3ffcu;
         if (off < 0x1000u) {
             uint32_t fn = (off >> 4) & 0x3fu;
-            if ((off & 0xfu) == 0 && (data & 0x80000000u)) {
-                b->bufferram[(b->geo_write_addr & 0x1fffcu) >> 2] = data;
+            if (data & 0x80000000u) {
+                uint32_t r = (data & 0x800fffffu) | (fn << 23);
+                b->bufferram[(b->geo_write_addr & 0x1fffcu) >> 2] = r;
                 b->geo_write_addr += 4;
             } else if ((off & 0xfu) == 0) {
-                b->bufferram[(b->geo_write_addr & 0x1fffcu) >> 2] = (fn << 23) | (data & 0x7fffffu);
+                uint32_t r = (data & 0x000fffffu) | (fn << 23);
+                if (fn == 1u) {
+                    r |= ((off >> 10) & 3u) << 29; /* Eye Mode / center_sel (MAME model2.cpp:895) */
+                }
+                b->bufferram[(b->geo_write_addr & 0x1fffcu) >> 2] = r;
                 b->geo_write_addr += 4;
             }
         } else if (off == 0x1008u) b->geo_write_addr = data & 0xfffffu;

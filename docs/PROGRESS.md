@@ -43,7 +43,7 @@ Second game of Phase 15. **Not done: frogger.zip, centiped.zip** (see the entrie
   occurred in the compared run), and every sound shape beyond what is listed above; waveform-level matching of each effect was not done.
 - Bugs found and fixed on the way: picture rotation (180 degrees off), input timing (latched at line 224), the vblank RAM dump hook.
 
-- Package: `/workspace/porting-toolkit/releases/arcadeport-windows-phase15.zip` is rebuilt at the end of the run; see the newest entry above this one for its hash.
+- Package: `/workspace/porting-toolkit/releases/arcadeport-windows-phase15.zip` rebuilt from commit ba72f51 (ROM-free: 3 exes, README.txt, compat.zz; SHA-256 cac9e5b176816c6d44fd9669babf29539d7a6bf807f5e2a234667114e9c799bc, 2,656,420 bytes; system DLL imports only: arcadeport.exe ADVAPI32 COMCTL32 GDI32 IMM32 KERNEL32 msvcrt ole32 OLEAUT32 SETUPAPI SHELL32 USER32 VERSION WINMM, arcadeport-pack.exe KERNEL32 msvcrt, Builder COMCTL32 comdlg32 GDI32 KERNEL32 msvcrt ole32 SHELL32 USER32). The earlier Donkey-Kong-only zip is kept as arcadeport-windows-phase15.dk-only.zip.bak. The Windows exes were cross-built only; not run on Windows.
 - Tests: ctest 25/25 (new: i8080_unit, invaders_board). `arcadeport-pack` on invaders.zip identifies all 6 sets and each packed exe boots headless on Linux.
 
 ### Not tested

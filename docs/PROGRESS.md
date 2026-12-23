@@ -3,6 +3,62 @@
 Newest first. Each entry is a date, what was done, what works, what does not
 work yet, and what is next.
 
+## 2026-12-23 - Phase 13 (Board family #5): Atari vector (Asteroids, Tempest, Star Wars)
+
+### Done
+
+- **New original cores** (written from public hardware documentation, no GPL emulator code):
+  `src/cpu/m6502.c` (NMOS 6502 incl. decimal mode; Star Wars reuses the Phase 12
+  `m6809.c`), `src/audio/pokey.c` (POKEY: 4 channels, poly counters, high-pass,
+  pots/keyboard random), `src/audio/tms5220.c` (TMS5220 speech for Star Wars; the
+  constant LPC tables in `tms5220_tables.inc` come from the BSD-3-Clause MAME
+  device, see `third_party/tms5220/NOTICE.txt`), `src/video/avgdvg.c` (Atari DVG
+  for Asteroids and the Analog Vector Generator for Tempest / Star Wars),
+  `src/boards/atari_mathbox.c` (Tempest math box and the Star Wars matrix
+  processor) and `src/video/vector.c` (HD vector renderer: anti-aliased glowing
+  lines, 1024x768, Tempest 768x1024 rotated).
+- **New board** `src/boards/atarivec.c` / `include/arcadeport/boards/atarivec.h`
+  (+ generated `atarivec_sets.inc`: names, offsets, sizes, CRC-32s only;
+  generator `tools/gen_atarivec_sets.py`). **10 sets**: Asteroids (asteroid,
+  asteroid1), Tempest (tempest, tempest1r, tempest1, tempest2, tempest3), Star Wars
+  (starwars, starwars1, starwarso). Merged MAME 0.289 zips `asteroid.zip`,
+  `tempest.zip`, `starwars.zip` are enough; no BIOS or device zip.
+- **Runtime / packer / Builder**: `src/app/atarivec_run.c` (resizable window, menus,
+  Controls dialog, mouse/stick spinner and yoke, EAROM/NOVRAM `.nv`, mono 44.1 kHz
+  audio, headless `--frames/--script/--dump-frames/--dump-wav`), `packcore.c`
+  (identify, version list, APGX packing; "Atari Vector" board name).
+  Headless script names: coin start start2 fire thrust hyper left right,
+  spinl spinr zap (Tempest), stickl stickr stickup stickdown (Star Wars).
+- Tests: `test_m6502`, `test_pokey`, `test_atarivec` (synthetic data only; ROM
+  checks run when ARCADEPORT_TEST_ROMS is set). Version 0.13.0.0.
+
+### Verified
+
+- Linux ctest: 18/18 pass (z80, i186, leland, packcore, pacman, galaga, m6809, m6800,
+  williams, m6502, pokey, atarivec, arcadeport_demo, i186_emit, analyze_fixture,
+  emit, zexdoc, zexall), zero compiler warnings (Linux and MinGW).
+- All 10 sets boot headless and draw vectors; `arcadeport-pack` packs Asteroids.
+- Against MAME 0.289 (same coin/start/fire scripts, 1450 / 1450 / 1400 frames):
+  scenes, scores, HUD text and Star Wars' attract table match; vector pictures are
+  not pixel-comparable (MAME draws 1-px lines, ArcadePort draws glowing HD lines),
+  and gameplay frames differ in timing/RNG. Audio: no clipping, same loud/silent
+  pattern and similar per-second RMS as MAME (Star Wars speech/laser/explosion
+  windows line up second by second). Side-by-sides:
+  `/workspace/screenshots-phase13/{asteroid,tempest,starwars}_mame_left_ours_right.png`.
+- MinGW-w64 static build: the three exes import only built-in Windows DLLs.
+  Package `arcadeport-windows-phase13.zip`.
+
+### Not done / caveats
+
+- Not yet run on real Windows. The 6502 core is covered by synthetic unit tests;
+  the Klaus Dormann functional test is not part of ctest (the test file is not in the repo).
+- Tempest and Star Wars analog inputs are keyboard/mouse/stick approximations.
+
+### Next
+
+- Owner test; then Capcom CPS-1 + the 8-bit boards (Street Fighter II, Donkey Kong,
+  Space Invaders, Frogger, Centipede), Midway Y/T Unit, Konami GX and Sega Model 2.
+
 ## 2026-12-23 - Phase 12 (Board family #4): Williams Gen-1 (Defender, Joust, Robotron: 2084)
 
 ### Done

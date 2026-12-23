@@ -6,23 +6,25 @@ rules, layout and build commands. This file is updated when the state
 changes; the section "Phase 7b status" at the end says whether the
 Kaspersky fix has landed.
 
-## 0. Latest state: Phase 12 (Williams Gen-1 board: Defender, Joust, Robotron: 2084)
+## 0. Latest state: Phase 13 (Atari vector: Asteroids, Tempest, Star Wars)
 
-The newest work is in `docs/PROGRESS.md` (top entry, "Phase 12").
-`src/boards/williams.c` runs the Williams board with two new original CPU cores
-(`src/cpu/m6809.c`, `src/cpu/m6800.c`): 17 sets from `defender.zip`, `joust.zip`,
-`robotron.zip` (merged MAME 0.289 zips are enough). Attract is pixel-identical
-to MAME for Joust and Defender and for Robotron up to about frame 1500 (later
-only its colour-cycle phase differs); gameplay is close but not pixel-identical
-(RNG / input timing). It is wired into `packcore.c`, `arcadeport.c`
-(`src/app/williams_run.c`), the Builder and `arcadeport-pack`. Windows package:
-`arcadeport-windows-phase12.zip` (VERSIONINFO 0.12.0.0), not yet run on real
-Windows. Build notes for a fresh box: SDL2 dev files for Linux come from the
-user-space toolroot (`source /workspace/porting-toolkit/phase10/env.sh`, then
+The newest work is in `docs/PROGRESS.md` (top entry, "Phase 13").
+`src/boards/atarivec.c` runs the Atari vector boards with new original cores
+(`src/cpu/m6502.c`, `src/audio/pokey.c`, `src/audio/tms5220.c`, `src/video/avgdvg.c`,
+`src/video/vector.c`, `src/boards/atari_mathbox.c`; Star Wars reuses the Phase 12
+6809): 10 sets from `asteroid.zip`, `tempest.zip`, `starwars.zip` (merged MAME
+0.289 zips are enough). Wired into `packcore.c`, `arcadeport.c`
+(`src/app/atarivec_run.c`), the Builder and `arcadeport-pack`. Windows package:
+`arcadeport-windows-phase13.zip` (VERSIONINFO 0.13.0.0), not yet run on real
+Windows. Verified against MAME visually and by audio level/pattern (vectors are
+not pixel-comparable). Build notes for a fresh box: Linux SDL2 dev files come from the
+user-space toolroot (`source /workspace/porting-toolkit/phase11/env.sh`, then
 PKG_CONFIG_PATH=$R/usr/lib/x86_64-linux-gnu/pkgconfig, PKG_CONFIG_SYSROOT_DIR=$R,
-CFLAGS=-I$R/usr/include/x86_64-linux-gnu); the MinGW build uses
-`/workspace/porting-toolkit/phase10/mingw-toolroot.cmake`. Next: owner test, then
-the next board family (Atari vector). The Phase 10 and 11 boards are unchanged.
+CMAKE_C_FLAGS=-I$R/usr/include/x86_64-linux-gnu); for the MinGW build unset
+PKG_CONFIG_SYSROOT_DIR, set PKG_CONFIG_PATH to the win-sdl SDL2 mingw pkgconfig dir
+and use `/workspace/porting-toolkit/phase10/mingw-toolroot.cmake`. Next: owner test, then
+Capcom CPS-1 + Donkey Kong / Space Invaders / Frogger / Centipede, then Midway Y/T Unit,
+Simpsons (GX) and Daytona USA (Model 2). Phase 10-12 boards are unchanged.
 Sections 1-4 below are older (Phase 7b) and kept for history.
 
 ## 1. Commit history (newest first)

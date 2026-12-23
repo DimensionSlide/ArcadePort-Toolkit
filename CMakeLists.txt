@@ -305,6 +305,11 @@ if (NOT MSVC)
     target_link_libraries(arcadeport_mb86233 PUBLIC m)
 endif()
 
+add_library(arcadeport_model2 src/boards/model2.c)
+target_include_directories(arcadeport_model2 PUBLIC ${CMAKE_SOURCE_DIR}/include)
+target_link_libraries(arcadeport_model2 PUBLIC arcadeport_i960 arcadeport_mb86233 ZLIB::ZLIB m)
+target_compile_options(arcadeport_model2 PRIVATE -Wall -Wextra -Wno-unused-parameter)
+
 add_library(arcadeport_konami_cpu
     src/cpu/konami_cpu.c
 )
@@ -385,6 +390,10 @@ add_test(NAME i960_unit COMMAND test_i960)
 add_executable(test_mb86233 tests/test_mb86233.c)
 target_link_libraries(test_mb86233 PRIVATE arcadeport_mb86233)
 add_test(NAME mb86233_unit COMMAND test_mb86233)
+
+add_executable(test_model2 tests/test_model2.c)
+target_link_libraries(test_model2 PRIVATE arcadeport_model2)
+add_test(NAME model2_board COMMAND test_model2)
 add_test(NAME simpsons_board COMMAND test_simpsons)
 if(SDL2_FOUND)
     add_test(NAME arcadeport_demo COMMAND arcadeport --demo)

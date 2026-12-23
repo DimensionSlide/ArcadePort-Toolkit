@@ -20,7 +20,7 @@ extern "C" {
 enum {
     MIDTUNIT_W = 400,
     MIDTUNIT_H = 254,
-    MIDTUNIT_PLAYERS = 2,
+    MIDTUNIT_PLAYERS = 4,
     MIDTUNIT_BUTTONS = 6,
     MIDTUNIT_NV_SIZE = 0x4000 /* 16 KB CMOS NVRAM (8192 x 16-bit words) */
 };
@@ -36,14 +36,17 @@ const char *midtunit_set_name(midtunit_machine m);
 const char *midtunit_parent_name(midtunit_machine m);
 const char *midtunit_title(midtunit_machine m);
 int midtunit_machine_by_set(const char *set); /* 0 if unknown */
+int midtunit_is_nbajam(midtunit_machine m);
+int midtunit_num_players(midtunit_machine m);
 
 typedef struct midtunit midtunit_t;
 
 typedef struct midtunit_controls {
-    int up[2], down[2], left[2], right[2];
-    /* 0: High Punch, 1: Block, 2: High Kick, 3: Low Punch, 4: Low Kick, 5: Block 2 */
-    int btn[2][6];
-    int coin[2], start[2];
+    int up[4], down[4], left[4], right[4];
+    /* MK: 0=High Punch, 1=Block, 2=High Kick, 3=Low Punch, 4=Low Kick, 5=Block 2
+       NBA Jam: 0=Shoot/Block, 1=Pass/Steal, 2=Turbo */
+    int btn[4][6];
+    int coin[4], start[4];
     int service;
 } midtunit_controls;
 

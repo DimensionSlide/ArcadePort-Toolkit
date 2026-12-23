@@ -337,6 +337,45 @@ static void m2_irq_ack_w(model2_t *b, uint32_t data) {
     }
 }
 
+
+static void model1io_hle_sync(model2_t *b) {
+    /* Model 1 I/O board DPRAM HLE (unverified against MAME until model1io.zip is present):
+       IN0=dpram[0x08] (active-low), IN1=dpram[0x09], IN2=dpram[0x0a],
+       ADC0..3=dpram[0x1a..0x1d] (steer, accel, brake), cmd=0x20, status=0x21. */
+    uint8_t in0 = 0xffu;
+    if (b->ctrl.coin)    in0 &= ~0x01u;
+    if (b->ctrl.test)    in0 &= ~0x04u;
+    if (b->ctrl.service) in0 &= ~0x08u;
+    if (b->ctrl.start)   in0 &= ~0x10u;
+    if (b->ctrl.vr[0])   in0 &= ~0x20u;
+    if (b->ctrl.vr[1])   in0 &= ~0x40u;
+    if (b->ctrl.vr[2])   in0 &= ~0x80u;
+
+    /* Daytona gearbox encoding (model2.cpp daytona_gearbox_r):
+       0(N)=0x70, 1=0x50, 2=0x60, 3=0x10, 4=0x20 */
+    static const uint8_t gear_bits[5] = { 0x70u, 0x50u, 0x60u, 0x10u, 0x20u };
+    int g = (b->ctrl.gear >= 0 && b->ctrl.gear <= 4) ? b->ctrl.gear : 0;
+    uint8_t in1 = (uint8_t)(0x8fu | gear_bits[g]);
+    if (b->ctrl.vr[3]) in1 &= ~0x01u;
+
+    /* Verified from Daytona USA 0x21d960:
+       dpram[0x08]=IN0, dpram[0x09]=IN1, dpram[0x0a]=IN2, dpram[0x0e]=board SW4..SW7 (all active-low).
+       ADC channels steer/accel/brake mirrored in dpram[0x00..0x03] & [0x10..0x13]. */
+    b->dpram[0x00] = b->ctrl.steer;
+    b->dpram[0x01] = b->ctrl.accel;
+    b->dpram[0x02] = b->ctrl.brake;
+    b->dpram[0x03] = 0x00u;
+    b->dpram[0x08] = in0;
+    b->dpram[0x09] = in1;
+    b->dpram[0x0a] = 0xffu;
+    b->dpram[0x0b] = 0xffu;
+    uint8_t sw = 0xffu;
+    if (b->ctrl.test)    sw &= ~0x04u;
+    if (b->ctrl.service) sw &= ~0x08u;
+    b->dpram[0x0e] = sw;
+    b->dpram[0x21] = 0x40u;
+}
+
 static uint32_t m2_r32_internal(model2_t *b, uint32_t addr, uint16_t *flags) {
     if (flags) *flags = 0;
     if (addr < 0x00200000u) {
@@ -425,7 +464,7 @@ static uint32_t m2_r32_internal(model2_t *b, uint32_t addr, uint16_t *flags) {
     if (addr >= 0x01a00000u && addr < 0x01a20000u) {
         uint32_t lo = addr & 0xffffu;
         if (lo < 0x4000u) return rd32le(b->comm_share + (lo & 0x3ffcu));
-        if (lo == 0x4000u) return (uint32_t)b->comm_cn | ((uint32_t)b->comm_fg << 16);
+        if (lo == 0x4000u) return (uint32_t)(b->comm_cn | 0xfeu) | ((uint32_t)(b->comm_fg | 0xfeu) << 16);
         return 0;
     }
     if (addr >= 0x01c00000u && addr < 0x01c01000u) {
@@ -624,7 +663,7 @@ static uint16_t m2_w32_internal(model2_t *b, uint32_t addr, uint32_t data, uint3
             uint32_t cur = rd32le(b->comm_share + off);
             wr32le(b->comm_share + off, (cur & ~mask) | (data & mask));
         } else if (lo == 0x4000u) {
-            if (mask & 0xffu) b->comm_cn = (uint8_t)data;
+        if (lo == 0x4000u) { if (mask & 0xffu) { b->comm_cn = (uint8_t)(data & 1u); if (b->comm_cn) { memset(b->comm_share, 0, sizeof(b->comm_share)); b->comm_share[0] = 0xffu; } } if (mask & 0xff0000u) b->comm_fg = (uint8_t)((data >> 16) & 1u); }
             if (mask & 0xff0000u) b->comm_fg = (uint8_t)(data >> 16);
         }
         return I960_FLAG_BURST;
@@ -635,7 +674,7 @@ static uint16_t m2_w32_internal(model2_t *b, uint32_t addr, uint32_t data, uint3
             uint8_t v = (uint8_t)data;
             b->dpram[off & 0x7ffu] = v;
             /* Minimal model1io DPRAM HLE (unverified against MAME until model1io.zip is present) */
-            if ((off & 0x7ffu) == 0x20u && v == 3u) b->dpram[0x20u] = 0x05u;
+            if ((off & 0x7ffu) == 0x20u) { b->dpram[0x20u] = 0x00u; model1io_hle_sync(b); } /* model1io HLE: cmd done */
         }
         if (mask & 0xff0000u) b->dpram[(off + 1) & 0x7ffu] = (uint8_t)(data >> 16);
         return 0;
@@ -713,13 +752,20 @@ static void draw_s24_layer(model2_t *b, int layer_idx, int tpri) {
     int vscr = (int)(vscr_r & 0x1ffu);
     const uint16_t *hscrtb = (hscr_r & 0x8000u) ? &b->tile_ram[0x4000 + layer_idx * 0x200] : NULL;
 
+    const uint16_t *mask_base = &b->tile_ram[(layer_idx & 2) ? 0x6800 : 0x6000];
+    int win = layer_idx & 1;
+
     for (int y = 0; y < MODEL2_H; y++) {
         int hs = hscrtb ? (int)(hscrtb[y] & 0x1ffu) : hscr;
         int sy = (y + vscr) & 511;
         int ty = sy >> 3;
         int py = sy & 7;
+        const uint16_t *mrow = mask_base + y * 4;
         uint32_t *dst = &b->pixels[y * MODEL2_W];
         for (int x = 0; x < MODEL2_W; x++) {
+            uint16_t mw = mrow[x >> 7];
+            if (win) mw = (uint16_t)~mw;
+            if (mw & (0x8000u >> ((x & 127) >> 3))) continue;
             int sx = (x - hs) & 511;
             int tx = sx >> 3;
             int px = sx & 7;
@@ -854,8 +900,9 @@ void model2_reset(model2_t *b) {
     b->tgp_halted = 1;
     b->main_halted = 0;
     memset(b->dpram, 0, sizeof(b->dpram));
-    b->dpram[0x20] = 0x05; /* model1io HLE: I/O board ready */
-    b->dpram[0x21] = 0x00;
+    b->dpram[0x20] = 0x00; /* model1io HLE: idle */
+    b->dpram[0x21] = 0x40; /* model1io HLE: ready (bit 6) */
+    model1io_hle_sync(b);
     b->frames_run = 0;
     i960_reset(&b->maincpu);
     mb86233_reset(&b->tgp);

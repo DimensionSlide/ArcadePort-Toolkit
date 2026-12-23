@@ -44,6 +44,7 @@ typedef struct z80 {
     uint8_t nmi;
     uint8_t irq_vec;     /* IM 2 vector low byte supplied by the device (Phase 10) */
     uint8_t irq_vec_set; /* 0: the historic 0xff low byte is used */
+    uint8_t exact_idx_timing; /* 1: count the DD/FD prefix T-states of IX/IY register forms; the board sets it after z80_reset (Frogger) */
     const z80_bus *bus;
 } z80_t;
 

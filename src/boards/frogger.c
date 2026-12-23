@@ -38,6 +38,7 @@ struct frogger {
     uint8_t vram[0x400];          /* a800-abff (mirrored) */
     uint8_t oram[0x100];          /* b000-b0ff (mirrored): column scroll/colour, sprites */
     uint8_t ram_vb[0x800];
+    uint16_t pc_vb;               /* main CPU program counter at the start of vertical blank (test hook) */
     uint8_t srm[0x400];           /* sound RAM 4000-43ff */
     uint8_t in0, in1, in2;        /* ports as the game sees them (active low) */
     uint8_t pend0, pend1, pend2;  /* ports waiting for the next vertical blank */
@@ -354,7 +355,11 @@ static uint8_t bus_in(void *ctx, uint16_t port) { (void)ctx; (void)port; return 
 static void bus_out(void *ctx, uint16_t port, uint8_t d) { (void)ctx; (void)port; (void)d; }
 
 uint8_t frogger_peek(frogger_t *b, uint16_t addr) { return rd_mem(b, addr); }
-uint8_t frogger_peek_vblank(const frogger_t *b, uint16_t addr) { return (addr >= 0x8000 && addr < 0x8800) ? b->ram_vb[addr - 0x8000] : 0; }
+uint8_t frogger_peek_vblank(const frogger_t *b, uint16_t addr) {
+    if (addr == 0x9000) return (uint8_t)b->pc_vb; /* test hook: PC at vblank, low and high byte */
+    if (addr == 0x9001) return (uint8_t)(b->pc_vb >> 8);
+    return (addr >= 0x8000 && addr < 0x8800) ? b->ram_vb[addr - 0x8000] : 0;
+}
 uint32_t frogger_pc(const frogger_t *b) { return b->cpu.pc; }
 unsigned long frogger_frames_run(const frogger_t *b) { return b->frames; }
 
@@ -399,11 +404,12 @@ static void sout(void *ctx, uint16_t port, uint8_t d) {
 void frogger_reset(frogger_t *b) {
     b->bus.read = bus_read; b->bus.write = bus_write; b->bus.in = bus_in; b->bus.out = bus_out; b->bus.ctx = b;
     b->sbus.read = srd; b->sbus.write = swr; b->sbus.in = sin_; b->sbus.out = sout; b->sbus.ctx = b;
-    memset(&b->cpu, 0, sizeof b->cpu); b->cpu.bus = &b->bus; z80_reset(&b->cpu);
-    memset(&b->scpu, 0, sizeof b->scpu); b->scpu.bus = &b->sbus; z80_reset(&b->scpu);
+    memset(&b->cpu, 0, sizeof b->cpu); b->cpu.bus = &b->bus; z80_reset(&b->cpu); b->cpu.exact_idx_timing = 1;
+    memset(&b->scpu, 0, sizeof b->scpu); b->scpu.bus = &b->sbus; z80_reset(&b->scpu); b->scpu.exact_idx_timing = 1;
     memset(b->ram, 0, sizeof b->ram); memset(b->vram, 0, sizeof b->vram); memset(b->oram, 0, sizeof b->oram);
     memset(b->srm, 0, sizeof b->srm); memset(b->ram_vb, 0, sizeof b->ram_vb);
     memset(b->ppi, 0, sizeof b->ppi);
+    b->ppi[0].ctrl = b->ppi[1].ctrl = 0x9b; /* 8255 reset state: mode 0, every port an input */
     b->in0 = b->pend0 = 0xff; b->in1 = b->pend1 = 0xfc; b->in2 = b->pend2 = 0xf1; /* 3 lives, 1 coin / 1 credit, upright */
     b->irq_en = b->nmi_line = b->flipx = b->flipy = 0;
     b->latch = b->sctl = 0; b->sirq_pending = 0;
@@ -448,7 +454,7 @@ static void draw_line(frogger_t *b, int y) { /* y = raw scanline 16..239 */
     for (x = 0; x < 256; x++) {
         int col = x >> 3;
         int scroll = (uint8_t)((b->oram[col * 2] >> 4) | (b->oram[col * 2] << 4)); /* nibbles swapped entering the adder */
-        int ty = (y - scroll) & 255;
+        int ty = (y + scroll) & 255;
         int attr = b->oram[col * 2 + 1] & 7;
         int color = ((attr >> 1) & 3) | ((attr << 2) & 4);
         int pen = b->tiles[b->vram[(ty >> 3) * 32 + col] * 64 + (ty & 7) * 8 + (x & 7)];
@@ -534,7 +540,7 @@ static void sound_run(frogger_t *b) { /* one scanline of the sound CPU */
         if (b->scpu.irq && b->scpu.iff1 && !b->scpu.ei_delay) take = 1;
         t = z80_step(&b->scpu);
         if (t <= 0) t = 4;
-        if (take) b->scpu.irq = 0;
+        if (take) { b->scpu.irq = 0; t += 13; } /* accepting a maskable interrupt (IM 1) costs 13 T-states that the core does not count */
         b->scyc += t;
         b->sbudget -= t;
         b->ay_div += t;
@@ -552,19 +558,24 @@ static void run_to(frogger_t *b, int64_t target) {
 }
 
 void frogger_frame(frogger_t *b) {
-    int line;
+    int i;
     if (!b->loaded) return;
-    for (line = 0; line < 264; line++) {
-        if (line == 240) { /* start of vertical blank: MAME's frame callback reads the inputs here */
-            b->in0 = b->pend0; b->in1 = b->pend1; b->in2 = b->pend2;
+    /* MAME starts the screen in vertical blank, so the CPU's time zero is the start of vblank (line 240) and a frame
+       here runs lines 240..263 and then 0..239. */
+    for (i = 0; i < 264; i++) {
+        int line = (i + 240) % 264;
+        if (i == 0) { /* start of vertical blank */
             memcpy(b->ram_vb, b->ram, sizeof b->ram_vb);
-            present(b);
-            if (b->irq_en && !b->nmi_line) { b->nmi_line = 1; b->cpu.nmi = 1; }
+            b->pc_vb = b->cpu.pc;
+            if (b->irq_en && !b->nmi_line) { b->nmi_line = 1; b->cpu.nmi = 1; b->cyc += 11; } /* the CPU core does not count the 11 T-states of accepting an NMI */
         }
         if (line >= 16 && line < 240) draw_line(b, line); /* drawn before the CPU runs this line, like MAME's partial updates */
-        run_to(b, b->frame_base + (int64_t)(line + 1) * CYC_LINE);
+        run_to(b, b->frame_base + (int64_t)(i + 1) * CYC_LINE);
         sound_run(b);
     }
+    present(b);
+    /* the next vertical blank begins here: MAME's frame callback reads the inputs now (as they stood during this frame) */
+    b->in0 = b->pend0; b->in1 = b->pend1; b->in2 = b->pend2;
     b->frame_base += CYC_FRAME;
     b->frames++;
 }

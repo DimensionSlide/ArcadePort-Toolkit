@@ -841,7 +841,8 @@ int z80_step(z80_t *c) {
         cycles = exec_base(c, op, idx);
         used = before;
     }
-    if (prefixes && !used) cycles += 4 * prefixes;
+    /* exact_idx_timing: the 4 T-states of a DD/FD prefix are also counted when the opcode touches IX/IY itself and not (IX+d) (INC IX, PUSH IX, LD IX,nn ...) */
+    if (prefixes && !(used && (!c->exact_idx_timing || op == 0xcb || (op != 0xed && opcode_has_hl_mem(op))))) cycles += 4 * prefixes;
     else if (prefixes > 1 && used) cycles += 4 * (prefixes - 1);
     /* DI clears iff. A pending EI must not turn it back on. */
     if (op == 0xf3) {

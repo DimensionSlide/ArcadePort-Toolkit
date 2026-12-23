@@ -582,7 +582,7 @@ int frogger_app_run(int argc, char **argv, const uint8_t *overlay, size_t overla
         }
         if (wavpath) { wav = fopen(wavpath, "wb"); if (wav) wav_header(wav, 0); }
         int dump_step = getenv("AP_DUMP_STEP") ? atoi(getenv("AP_DUMP_STEP")) : 60;
-        /* test hook: AP_RAMDUMP=<file> writes main RAM 8000-80ff as it was at each vertical blank, one hex line per frame */
+        /* test hook: AP_RAMDUMP=<file> writes main RAM 8000-87ff as it was at each vertical blank, one hex line per frame */
         FILE *ramf = getenv("AP_RAMDUMP") ? fopen(getenv("AP_RAMDUMP"), "w") : NULL;
         for (f = 0; f < nframes; f++) {
             frogger_controls c;
@@ -593,7 +593,8 @@ int frogger_app_run(int argc, char **argv, const uint8_t *overlay, size_t overla
             if (ramf) {
                 int a;
                 fprintf(ramf, "%d ", f + 1);
-                for (a = 0; a < 0x100; a++) fprintf(ramf, "%02x", frogger_peek_vblank(b, (uint16_t)(0x8000 + a)));
+                for (a = 0; a < 0x800; a++) fprintf(ramf, "%02x", frogger_peek_vblank(b, (uint16_t)(0x8000 + a)));
+                fprintf(ramf, "%02x%02x", frogger_peek_vblank(b, 0x9001), frogger_peek_vblank(b, 0x9000));
                 fputc(10, ramf);
             }
             n = frogger_audio_avail(b);

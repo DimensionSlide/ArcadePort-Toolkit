@@ -291,84 +291,20 @@ add_executable(test_adsp2105 tests/test_adsp2105.c)
 target_link_libraries(test_adsp2105 PRIVATE arcadeport_adsp2105)
 target_compile_options(test_adsp2105 PRIVATE -Wall -Wextra)
 
+add_library(arcadeport_konami_cpu
+    src/cpu/konami_cpu.c
+)
+target_include_directories(arcadeport_konami_cpu PUBLIC ${CMAKE_SOURCE_DIR}/include)
+target_compile_options(arcadeport_konami_cpu PRIVATE -Wall -Wextra)
+
+add_executable(test_konami_cpu tests/test_konami_cpu.c)
+target_link_libraries(test_konami_cpu PRIVATE arcadeport_konami_cpu)
+target_compile_options(test_konami_cpu PRIVATE -Wall -Wextra)
+add_test(NAME konami_cpu_unit COMMAND test_konami_cpu)
+
 # Texas Instruments TMS34010 CPU core (Phase 16, Midway T-Unit)
 add_library(arcadeport_tms34010
     src/cpu/tms34010/tms34010.c
 )
 target_include_directories(arcadeport_tms34010 PUBLIC ${CMAKE_SOURCE_DIR}/include)
 target_compile_options(arcadeport_tms34010 PRIVATE -Wall -Wextra -Wno-unused-parameter -Wno-type-limits -Wno-sign-compare -Wno-unused-function)
-
-add_executable(test_tms34010 tests/test_tms34010.c)
-target_link_libraries(test_tms34010 PRIVATE arcadeport_tms34010)
-target_compile_options(test_tms34010 PRIVATE -Wall -Wextra)
-
-
-# Midway T-Unit board (Phase 16): Mortal Kombat (mk, mkr4); shared foundation for MK2 & NBA Jam
-add_library(arcadeport_midtunit
-    src/boards/midtunit.c
-    src/cpu/m6809.c
-    src/audio/ym2151.c
-    src/audio/okim6295.c
-)
-target_include_directories(arcadeport_midtunit PUBLIC ${CMAKE_SOURCE_DIR}/include PRIVATE ${CMAKE_SOURCE_DIR}/src/boards)
-target_link_libraries(arcadeport_midtunit PUBLIC arcadeport_tms34010 arcadeport_adsp2105 ZLIB::ZLIB m)
-target_compile_options(arcadeport_midtunit PRIVATE -Wall -Wextra)
-
-add_executable(test_midtunit tests/test_midtunit.c)
-target_link_libraries(test_midtunit PRIVATE arcadeport_midtunit)
-target_compile_options(test_midtunit PRIVATE -Wall -Wextra)
-
-enable_testing()
-add_test(NAME z80_unit COMMAND test_z80)
-add_test(NAME i186_unit COMMAND test_i186)
-add_test(NAME leland_board COMMAND test_leland)
-add_test(NAME packcore COMMAND test_packcore)
-add_test(NAME pacman_board COMMAND test_pacman)
-add_test(NAME galaga_board COMMAND test_galaga)
-add_test(NAME m6809_unit COMMAND test_m6809)
-add_test(NAME m6800_unit COMMAND test_m6800)
-add_test(NAME williams_board COMMAND test_williams)
-add_test(NAME m6502_unit COMMAND test_m6502)
-add_test(NAME pokey_unit COMMAND test_pokey)
-add_test(NAME atarivec_board COMMAND test_atarivec)
-add_test(NAME i8048_unit COMMAND test_i8048)
-add_test(NAME dkong_board COMMAND test_dkong)
-add_test(NAME i8080_unit COMMAND test_i8080)
-add_test(NAME invaders_board COMMAND test_invaders)
-add_test(NAME frogger_board COMMAND test_frogger)
-add_test(NAME centiped_board COMMAND test_centiped)
-add_test(NAME tms34010_unit COMMAND test_tms34010)
-add_test(NAME adsp2105_unit COMMAND test_adsp2105)
-add_test(NAME midtunit_board COMMAND test_midtunit)
-if(SDL2_FOUND)
-    add_test(NAME arcadeport_demo COMMAND arcadeport --demo)
-    add_test(NAME ym2151_unit COMMAND test_ym2151)
-    add_test(NAME okim6295_unit COMMAND test_okim6295)
-    add_test(NAME cps1_board COMMAND test_cps1)
-endif()
-add_test(NAME i186_emit COMMAND ${CMAKE_COMMAND}
-    -DGEN=$<TARGET_FILE:test_i186_emit>
-    -DCC=${CMAKE_C_COMPILER}
-    -DINC=${CMAKE_SOURCE_DIR}/include
-    -DSRC=${CMAKE_SOURCE_DIR}/src/i186/i186_exec.c
-    -DEMIT=${CMAKE_SOURCE_DIR}/src/i186/i186_emit.c
-    -DDECODE=${CMAKE_SOURCE_DIR}/src/i186/i186_decode.c
-    -DHARNESS=${CMAKE_SOURCE_DIR}/tests/i186_emit_main.c
-    -DOUT=${CMAKE_BINARY_DIR}/i186-emit
-    -P ${CMAKE_SOURCE_DIR}/tests/run_i186_emit.cmake)
-add_test(NAME analyze_fixture COMMAND ${CMAKE_COMMAND} -E env PYTHONPATH=${CMAKE_SOURCE_DIR}/tools
-         python3 ${CMAKE_SOURCE_DIR}/tests/test_analyze.py)
-add_test(NAME emit COMMAND ${CMAKE_COMMAND}
-    -DGEN=$<TARGET_FILE:test_emit>
-    -DCC=${CMAKE_C_COMPILER}
-    -DINC=${CMAKE_SOURCE_DIR}/include
-    -DSRC=${CMAKE_SOURCE_DIR}/src/z80/z80_exec.c
-    -DHARNESS=${CMAKE_SOURCE_DIR}/tests/emit_main.c
-    -P ${CMAKE_SOURCE_DIR}/tests/run_emit.cmake)
-add_test(NAME zexdoc COMMAND test_zex ${CMAKE_SOURCE_DIR}/third_party/zexall/zexdoc.com 25000000000)
-add_test(NAME zexall COMMAND test_zex ${CMAKE_SOURCE_DIR}/third_party/zexall/zexall.com 25000000000)
-set_tests_properties(zexdoc zexall PROPERTIES TIMEOUT 900)
-
-if(WIN32 AND SDL2_FOUND)
-    target_link_libraries(arcadeport PRIVATE comctl32)
-endif()

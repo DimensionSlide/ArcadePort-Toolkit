@@ -3,7 +3,26 @@
 Newest first. Each entry is a date, what was done, what works, what does not
 work yet, and what is next.
 
-## 2026-12-23 - Phase 18 (Sega Model 2 Original, COMPLETE — unverified vs MAME pending model1io.zip): Daytona USA
+## 2026-12-23 - Phase 18b (Daytona USA, Sega Model 2 Original — Audit fixes & MAME comparison with imitated I/O board)
+
+Follow-up audit pass on **Daytona USA** (4 official Sega sets: `daytona`, `daytonase`, `daytona93`, `daytonas`).
+
+### Done
+
+- **Per-set SINGLE-cabinet default NVRAM (`faf8c0d`):** Genuine per-set Test Mode headers for `daytona` (ver `0x02`), `daytonase` (ver `0x03`, checksum `d8 36`), `daytonas` (ver `0x04`, checksum `6e a5`), and blank factory init for `daytona93`. All 4 sets proven from fresh start (no `.nv`) through attract -> coin (3 coins for `daytona93`) -> start -> course select -> car select -> live track.
+- **TRAFFIC mini-map alignment (`53896ba`):** Fixed missing `geo_w` Eye Mode/`center_sel` bits (`src/boards/model2.c`) and changed `draw_triangle`/`clip_polygon` (`src/boards/model2_3d.c`) from `1/(1+pz)` to true `1/pz` perspective (near clip `0.1f`). TRAFFIC radar now aligns inside the 2D brackets.
+- **Top-of-frame olive/brown strip (`cd983ea`):** Implemented Sega System 24 special window/scroll modes (`ctrl & 0x6000`) in `draw_s24_layer` plus partial-mask `COMBINE_DATA` on `lumaram`. Strip is gone in attract and live race frames.
+- **Speed & in-race audio (Linux x64 Release `-O3 -DNDEBUG`, single-threaded):** **192.62 fps** over 1800 frames (attract + menus + race, 9.34 s) and **168.53 fps** over 600 live-race frames (`f=1201..1800`, 3.56 s; native 57.524 Hz). In-race audio (`f=1201..1800`, 44.1 kHz stereo): 459,980 stereo frames (10.430 s), 100.00% active (`|s| > 16`), RMS L=8524.6 / R=8599.9 (-11.66 dBFS), peak 32768 (0.00 dBFS), 236 clipped frames (0.05%).
+- **MAME 0.276 comparison (with an imitated I/O board):** Real `model1io.zip` is still absent. In a scratch directory outside the repo, MAME 0.276 was run with a zero-filled placeholder `model1io.zip` (`epr-14869.25`, `epr-14869b.25`, `epr-14869c.25`) and a Lua script supplying DPRAM I/O values and inputs. At attract frame 240, `palram` (16,384 B), `colorxlat` (49,152 B), and `lumaram` (65,536 B) matched MAME 100.000% byte-for-byte (0 diff bytes across 131,072 B), and road RGB stats matched (`avg=(174.2,170.9,164.9)` MAME vs `(173.0,168.4,160.6)` ours). Live-race MAME frames 2600 and 2900 were visually checked; the race was not compared frame by frame.
+- **Verification & Windows release:** **36/36 ctests** pass; packed Linux binaries built and booted (300 frames) for all 4 Daytona sets; `simpsons` and `mk2` regressions pass (180 frames each); Windows x64 Release binaries rebuilt, DLL-checked (built-in Windows DLLs only), and packaged into `/workspace/porting-toolkit/releases/arcadeport-windows-phase18b.zip` (leaving `phase18.zip` untouched).
+
+### Known Limits / Untested
+
+- **Road appearance:** Matches MAME 0.276 (run with an imitated I/O board), tables identical at frame 240, but both look whiter than a reference picture of the game; MAME's own source says the luma/texel combination is not fully known.
+- **Course map under TRAFFIC:** Not shown in our races or in the MAME race pictures; it is in one reference picture; why is unknown.
+- **Untested:** Full multi-lap race / finish, manual 4-speed gears, VR1-VR4 view buttons, Windows runtime/GUI/controls, and human listening of audio (only PCM stats measured). Official MAME comparison still requires real `model1io.zip`.
+
+## 2026-12-23 - Phase 18 (Sega Model 2 Original — initial bring-up, unverified vs MAME pending model1io.zip): Daytona USA
 
 Added **Daytona USA** (all 4 official Sega Model 2 Original sets from `daytona.zip`: `daytona`, `daytonase`, `daytona93`, `daytonas`; 4 community hacks excluded) with pure C99 **Intel i960KB** (@ 25 MHz), **Fujitsu MB86234 TGP** (@ 16 MHz), **Model 2 3D Geometry Engine & textured quad rasterizer**, **Sega System 24** 2D tilemaps (496x384 @ 57.524 Hz), and **Sega Model 1 Sound Board** (M68000 @ 10 MHz + 2x 28-voice **Sega 315-5560 MultiPCM** stereo 44.1 kHz + YM3438 timers).
 
@@ -15,7 +34,7 @@ Added **Daytona USA** (all 4 official Sega Model 2 Original sets from `daytona.z
 
 ### Known Limits / Pending
 
-- **Unverified against MAME 0.276:** `model1io.zip` (`epr-14869c.25`) was not available in `/workspace/private-roms/`, so MAME 0.276 could not launch `daytona`. Model 1 I/O DPRAM uses HLE imitation until `model1io.zip` is supplied for MAME cross-verification.
+- **Unverified against MAME 0.276:** `model1io.zip` (`epr-14869c.25`) was not available in `/workspace/private-roms/` during initial bring-up. Model 1 I/O DPRAM uses HLE imitation until `model1io.zip` is supplied for MAME cross-verification.
 - Not tested on Windows hardware (GUI, real wheel/gamepad/keyboard, Windows audio playback) or full multi-lap races on `daytonase`/`daytonas`.
 
 ## 2026-12-23 - Phase 17 (Konami GX072, COMPLETE): The Simpsons

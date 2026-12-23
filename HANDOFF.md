@@ -1,24 +1,26 @@
 # Handoff — ArcadePort Toolkit
 
-**Current state (2026-12-23):** **Phase 18 (Daytona USA, Sega Model 2 Original) — COMPLETE (unverified against MAME 0.276 pending `model1io.zip`).**
-**Latest Windows release:** `/workspace/porting-toolkit/releases/arcadeport-windows-phase18.zip` (3,358,570 bytes, SHA-256 `4479e60a7a9113e5192efb69877c93f2f4df022942b29c4e8e32ad21b08d3e9a`). Phase 17 zip untouched.
+**Current state (2026-12-23):** **Phase 18b (Daytona USA, Sega Model 2 Original) — Audit fixes applied; partial MAME 0.276 comparison via imitated I/O board.**
+**Latest Windows release:** `/workspace/porting-toolkit/releases/arcadeport-windows-phase18b.zip` (see `.sha256` beside the zip). Phase 18 and earlier zips untouched.
 
-## Phase 18 Summary — Sega Model 2 Original (Daytona USA)
+## Phase 18b Summary — Sega Model 2 Original (Daytona USA)
 - **4 official Sega sets** from `daytona.zip`: `daytona` (Rev A), `daytonase` (Special Edition Rev A), `daytona93` (1993), `daytonas` (With Saturn Adverts). 4 community hacks excluded.
-- **Pure C99 cores (all BSD-3-Clause MAME 0.276 references):**
+- **Pure C99 cores (BSD-3-Clause MAME 0.276 references):**
   - Intel **i960KB** @ 25 MHz (`src/cpu/i960.c`, `i960_unit`)
   - Fujitsu **MB86234** TGP coprocessor @ 16 MHz (`src/cpu/mb86233.c`, `mb86233_unit`)
-  - **Model 2 3D Geometry Engine + Textured Quad/Triangle Rasterizer** (`src/boards/model2_3d.c`) with 16-px affine span subdivision & per-triangle 16-entry LUT
-  - **Sega System 24** 4-layer 2D tilemaps + xBGR555 palette (`src/boards/model2.c`, 496x384 @ 57.524 Hz)
+  - **Model 2 3D Geometry Engine + Textured Quad/Triangle Rasterizer** (`src/boards/model2_3d.c`) with true `1/pz` perspective (near clip `0.1f`), `geo_w` Eye Mode/`center_sel` bits, 16-px affine span subdivision, and per-triangle 16-entry LUT
+  - **Sega System 24** 4-layer 2D tilemaps with full special window/scroll modes (`ctrl & 0x6000`) + xBGR555 palette (`src/boards/model2.c`, 496x384 @ 57.524 Hz)
   - **Sega Model 1 Sound Board** (`segam1audio`): Motorola M68000 @ 10 MHz + 2x Sega 315-5560 **MultiPCM** (56 voices, stereo 44.1 kHz, `src/audio/multipcm.c`, `multipcm_unit`) + YM3438 timers
-  - **Runtime & Packer:** `src/app/model2_run.c`, `src/app/arcadeport.c`, `src/app/packcore.c`; first-run clean single-cabinet NVRAM header (`LINK ID: SINGLE`) + 16 KB `.nv` persistence; analog wheel/trigger/pedal + keyboard + VR1-VR4 + 4-speed shifter.
-- **Verified on Linux x64:**
-  - All **36/36 ctests** pass.
-  - **131.4 fps** single-threaded (`-O3` Release) during live 3D attract + full stereo MultiPCM audio (2.28x arcade 57.524 fps).
-  - Full gameplay verified: Coin -> Start -> Circuit Select -> Mission Select -> Rolling Start -> Live 3D Racing (289 km/h) + stereo audio (peak 20739, RMS 1806.4, zero clipping).
-  - Standalone packer verified: `arcadeport-pack` builds 20 MB standalone `DaytonaUSARevisionA` executable that boots cleanly with zero external zip.
-  - Regressions verified: `simpsons` and `mk2` boot cleanly via `arcadeport`.
-  - Windows x64 Release binaries cross-compiled cleanly (`arcadeport.exe`, `arcadeport-pack.exe`, `ArcadePortBuilder.exe`).
-- **Open / Pending Verification:**
-  - **UNVERIFIED AGAINST MAME 0.276:** `model1io.zip` (`epr-14869c.25`) was not in `/workspace/private-roms/`, so MAME 0.276 could not launch `daytona`. Model 1 I/O board DPRAM is currently handled via high-level imitation (HLE). Once `model1io.zip` arrives, run MAME 0.276 frame/RAM/audio comparison and verify/refine I/O board behavior.
-  - Windows GUI, real gamepad/wheel/keyboard input, Windows audio playback, and full multi-lap races on `daytonase`/`daytonas` not yet tested.
+  - **Runtime & Packer:** `src/app/model2_run.c`, `src/app/arcadeport.c`, `src/app/packcore.c`; per-set SINGLE-cabinet default NVRAM (`daytona`, `daytonase`, `daytonas`, blank factory init for `daytona93`) + 16 KB `.nv` persistence; analog wheel/trigger/pedal + keyboard + VR1-VR4 + 4-speed shifter.
+- **Phase 18b Audit Fixes (Linux x64 Release `-O3 -DNDEBUG`, single-threaded):**
+  - **Per-set SINGLE-cabinet NVRAM:** All 4 sets boot cleanly from fresh start (no `.nv`) through attract -> coin (3 coins for `daytona93`) -> start -> course select -> car select -> live track.
+  - **TRAFFIC radar alignment:** Fixed `geo_w` `center_sel`/Eye Mode bits and switched projection to true `1/pz` perspective; TRAFFIC radar now sits centered inside the 2D brackets.
+  - **Top-of-frame olive/brown strip:** Fixed System 24 special window/scroll modes (`ctrl & 0x6000`); strip is gone in attract and live race frames.
+  - **Speed & in-race audio:** **192.62 fps** over 1800 frames (attract + menus + race, 9.34 s) and **168.53 fps** over 600 live-race frames (`f=1201..1800`, 3.56 s; arcade native 57.524 Hz). In-race audio (`f=1201..1800`, 44.1 kHz stereo): 459,980 stereo frames (10.430 s), 100.00% active (`|s| > 16`), RMS L=8524.6 / R=8599.9 (-11.66 dBFS), peak 32768 (0.00 dBFS), 236 clipped frames (0.05%). Audio has not been listened to.
+  - **Tests & regressions:** **36/36 ctests** pass; packed Linux executables built and booted to 3D attract (300 frames) for all 4 Daytona sets; `simpsons` and `mk2` regressions pass (180 frames each); Windows x64 Release binaries rebuilt and DLL-checked (built-in Windows DLLs only).
+- **MAME 0.276 comparison (with an imitated I/O board) & open visual notes:**
+  - Real `model1io.zip` is not present in `/workspace/private-roms/`. In a scratch folder outside the repo, MAME 0.276 was run with a zero-filled placeholder `model1io.zip` (`epr-14869.25`, `epr-14869b.25`, `epr-14869c.25`) and a Lua script supplying DPRAM I/O values and inputs.
+  - **Frames compared:** Attract frame 240 was compared byte-for-byte on `palram` (16,384/16,384 B identical), `colorxlat` (49,152/49,152 B identical), and `lumaram` (65,536/65,536 B identical; 0 diff bytes across 131,072 B) plus road pixel stats (`avg=(174.2,170.9,164.9)` MAME vs `(173.0,168.4,160.6)` ours). Live-race MAME frames 2600 and 2900 were visually checked; the race was not compared frame by frame.
+  - **Road appearance:** Matches MAME 0.276 (run with an imitated I/O board), tables identical at frame 240, but both look whiter than a reference picture of the game; MAME's own source says the luma/texel combination is not fully known.
+  - **Course map under TRAFFIC:** Not shown in our races or in the MAME race pictures; it is in one reference picture; why is unknown.
+- **Untested / Pending:** No full multi-lap race or race finish tested; manual 4-speed gears, VR1-VR4 view buttons, Windows runtime/GUI/controls, and human listening of audio are untested; official MAME comparison requires real `model1io.zip`.

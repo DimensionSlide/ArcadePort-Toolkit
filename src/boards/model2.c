@@ -3,6 +3,7 @@
    (R. Belmont, Olivier Galibert, ElSemi, Angelo Salese). */
 
 #include "arcadeport/boards/model2.h"
+#include "arcadeport/boards/model2_3d.h"
 #include "arcadeport/i960.h"
 #include "arcadeport/mb86233.h"
 #include <stdio.h>
@@ -152,6 +153,10 @@ struct model2 {
     uint8_t  dpram[0x800];
     uint8_t  comm_share[0x4000];
     uint8_t  comm_cn, comm_fg;
+
+    /* 3D Geometry Engine & Rasterizer */
+    model2_3d_t *gpu;
+    uint32_t last_tris;
 
     /* Controls & output */
     model2_controls ctrl;
@@ -499,13 +504,13 @@ static uint32_t m2_r32_internal(model2_t *b, uint32_t addr, uint16_t *flags) {
     }
     if (addr >= 0x12000000u && addr < 0x12400000u) {
         if (flags) *flags = I960_FLAG_BURST;
-        uint32_t idx = ((addr - 0x12000000u) & 0x1ffffcu) >> 1;
-        return (uint32_t)b->textureram0[idx] | ((uint32_t)b->textureram0[idx + 1] << 16);
+        uint32_t idx = (addr - 0x12000000u) >> 2;
+        return (uint32_t)b->textureram0[idx & 0xfffffu];
     }
     if (addr >= 0x12400000u && addr < 0x12800000u) {
         if (flags) *flags = I960_FLAG_BURST;
-        uint32_t idx = ((addr - 0x12400000u) & 0x1ffffcu) >> 1;
-        return (uint32_t)b->textureram1[idx] | ((uint32_t)b->textureram1[idx + 1] << 16);
+        uint32_t idx = (addr - 0x12400000u) >> 2;
+        return (uint32_t)b->textureram1[idx & 0xfffffu];
     }
     if (addr >= 0x12800000u && addr < 0x12820000u) {
         if (flags) *flags = I960_FLAG_BURST;
@@ -539,8 +544,8 @@ static uint16_t m2_w32_internal(model2_t *b, uint32_t addr, uint32_t data, uint3
                 b->bufferram[(b->geo_write_addr & 0x1fffcu) >> 2] = (fn << 23) | (data & 0x7fffffu);
                 b->geo_write_addr += 4;
             }
-        } else if (off == 0x2008u) b->geo_write_addr = data;
-        else if (off == 0x3008u) b->geo_read_addr = data;
+        } else if (off == 0x1008u) b->geo_write_addr = data & 0xfffffu;
+        else if (off == 0x3008u) b->geo_read_addr = data & 0xfffffu;
         return 0;
     }
     if (addr >= 0x00804000u && addr < 0x00808000u) {
@@ -628,6 +633,10 @@ static uint16_t m2_w32_internal(model2_t *b, uint32_t addr, uint32_t data, uint3
             uint32_t idx = (lo & 0xfffcu) >> 1;
             if (mask & 0x0000ffffu) b->tile_ram[idx] = (uint16_t)((b->tile_ram[idx] & ~(uint16_t)mask) | (uint16_t)(data & mask));
             if (mask & 0xffff0000u) b->tile_ram[idx + 1] = (uint16_t)((b->tile_ram[idx + 1] & ~(uint16_t)(mask >> 16)) | (uint16_t)((data & mask) >> 16));
+        } else if (lo == 0x00040000u && (mask & 0xffffu)) {
+            if (b->gpu) model2_3d_set_xoffset(b->gpu, (int16_t)(84 + (int16_t)(data & 0xffffu)));
+        } else if (lo == 0x00060000u && (mask & 0xffffu)) {
+            if (b->gpu) model2_3d_set_yoffset(b->gpu, (int16_t)(130 + (int16_t)(data & 0xffffu)));
         } else if (lo >= 0x00080000u) {
             uint32_t idx = ((lo - 0x00080000u) & 0x7fffcu) >> 1;
             if (mask & 0x0000ffffu) b->char_ram[idx] = (uint16_t)((b->char_ram[idx] & ~(uint16_t)mask) | (uint16_t)(data & mask));
@@ -655,7 +664,7 @@ static uint16_t m2_w32_internal(model2_t *b, uint32_t addr, uint32_t data, uint3
         if (mask & 0xffff0000u) b->colorxlat[idx + 1] = (uint16_t)((b->colorxlat[idx + 1] & ~(uint16_t)(mask >> 16)) | (uint16_t)((data & mask) >> 16));
         return I960_FLAG_BURST;
     }
-    if (addr == 0x0181c000u) { b->zclip = data; return 0; }
+    if (addr == 0x0181c000u) { b->zclip = data; if (b->gpu) model2_3d_set_zclip(b->gpu, data); return 0; }
     if (addr >= 0x01a00000u && addr < 0x01a20000u) {
         uint32_t lo = addr & 0xffffu;
         if (lo < 0x4000u) {
@@ -705,12 +714,12 @@ static uint16_t m2_w32_internal(model2_t *b, uint32_t addr, uint32_t data, uint3
     }
     if (addr >= 0x12000000u && addr < 0x12400000u) {
         uint32_t idx = ((addr - 0x12000000u) & 0x1ffffcu) >> 2;
-        b->textureram0[idx] = (uint16_t)(data & 0xffffu);
+        if (mask & 0xffffu) b->textureram0[idx] = (uint16_t)(data & 0xffffu);
         return I960_FLAG_BURST;
     }
     if (addr >= 0x12400000u && addr < 0x12800000u) {
         uint32_t idx = ((addr - 0x12400000u) & 0x1ffffcu) >> 2;
-        b->textureram1[idx] = (uint16_t)(data & 0xffffu);
+        if (mask & 0xffffu) b->textureram1[idx] = (uint16_t)(data & 0xffffu);
         return I960_FLAG_BURST;
     }
     if (addr >= 0x12800000u && addr < 0x12820000u) {
@@ -786,7 +795,7 @@ static void render_frame(model2_t *b) {
     uint32_t bg = b->pal_rgb[0] ? b->pal_rgb[0] : 0xff000000u;
     for (int i = 0; i < MODEL2_W * MODEL2_H; i++) b->pixels[i] = bg;
     for (int l = 3; l >= 0; l--) draw_s24_layer(b, l, 0);
-    /* Stage 3b will draw the Model 2 3D rasterizer here! */
+    if (b->gpu) b->last_tris = model2_3d_render_frame(b->gpu, b->geo_read_addr, b->pixels, MODEL2_W, MODEL2_H);
     for (int l = 3; l >= 0; l--) draw_s24_layer(b, l, 1);
 }
 
@@ -873,6 +882,20 @@ model2_t *model2_create(model2_machine m) {
     mb86233_bus tbus = { b, tgp_prog_r, tgp_data_r, tgp_data_w,
                          tgp_io_r, tgp_io_w, tgp_rf_r, tgp_rf_w };
     mb86233_init(&b->tgp, &tbus);
+    {
+        model2_3d_mem_t mem;
+        mem.bufferram      = b->bufferram;
+        mem.polygons_rom   = (const uint32_t *)b->rom[M2_REG_POLYGONS];
+        mem.polygons_bytes = g_reg_sizes[M2_REG_POLYGONS];
+        mem.textures_rom   = (const uint16_t *)b->rom[M2_REG_TEXTURES];
+        mem.textures_bytes = g_reg_sizes[M2_REG_TEXTURES];
+        mem.textureram0    = (const uint32_t *)b->textureram0;
+        mem.textureram1    = (const uint32_t *)b->textureram1;
+        mem.palram         = b->palram;
+        mem.colorxlat      = b->colorxlat;
+        mem.lumaram        = b->lumaram;
+        b->gpu = model2_3d_create(&mem);
+    }
     return b;
 }
 
@@ -882,6 +905,7 @@ void model2_destroy(model2_t *b) {
     free(b->textureram0);
     free(b->textureram1);
     free(b->fbvramA);
+    if (b->gpu) model2_3d_destroy(b->gpu);
     free(b->fbvramB);
     free(b);
 }
@@ -906,6 +930,7 @@ void model2_reset(model2_t *b) {
     b->frames_run = 0;
     i960_reset(&b->maincpu);
     mb86233_reset(&b->tgp);
+    if (b->gpu) model2_3d_reset(b->gpu);
 }
 
 model2_machine model2_machine_id(const model2_t *b) { return b->machine; }

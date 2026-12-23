@@ -305,7 +305,8 @@ if (NOT MSVC)
     target_link_libraries(arcadeport_mb86233 PUBLIC m)
 endif()
 
-add_library(arcadeport_model2 src/boards/model2.c)
+add_library(arcadeport_model2 src/boards/model2.c
+    src/boards/model2_3d.c)
 target_include_directories(arcadeport_model2 PUBLIC ${CMAKE_SOURCE_DIR}/include)
 target_link_libraries(arcadeport_model2 PUBLIC arcadeport_i960 arcadeport_mb86233 ZLIB::ZLIB m)
 target_compile_options(arcadeport_model2 PRIVATE -Wall -Wextra -Wno-unused-parameter)

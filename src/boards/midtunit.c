@@ -334,7 +334,7 @@ static void adpcm_step_scanline(midtunit_t *b)
     /* Mix YM2151 (0.10), AD7524 DAC (0.10), OKI6295 (0.15) */
     int ym_mono = (b->ym_last_l + b->ym_last_r) / 2;
     int dac_s = ((int)b->dac_val - 128) * 128; /* +-16384 */
-    double mixed = ym_mono * 0.28 + b->oki_last * 0.55 + dac_s * 0.35;
+    double mixed = ym_mono * 0.20 + b->oki_last * 0.37 + dac_s * 0.24;
     if (mixed > 32767.0) mixed = 32767.0;
     if (mixed < -32768.0) mixed = -32768.0;
     int16_t s = (int16_t)mixed;

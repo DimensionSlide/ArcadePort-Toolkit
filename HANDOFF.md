@@ -6,12 +6,13 @@ rules, layout and build commands. This file is updated when the state
 changes; the section "Phase 7b status" at the end says whether the
 Kaspersky fix has landed.
 
-## 0. Latest state: Phase 14 (Capcom CPS-1: Street Fighter II) - Phase 15 in progress
+## 0. Latest state: Phase 15 (Nintendo Donkey Kong done; Space Invaders, Frogger, Centipede NOT started)
 
 The newest work is in `docs/PROGRESS.md` (top entries). **Supported boards and games now:**
 Leland (Super Off-Road, Track-Pak), CPS-2 (Alien vs. Predator x6, D&D Tower of Doom / Shadow over
 Mystara), Namco Pac-Man (Pac-Man, Puck Man, Ms. Pac-Man), Namco Galaga (Galaga, Dig Dug), Williams
-Gen-1 (Defender, Joust, Robotron: 2084), Atari vector (Asteroids, Tempest, Star Wars) and
+Gen-1 (Defender, Joust, Robotron: 2084), Atari vector (Asteroids, Tempest, Star Wars), **Nintendo Donkey Kong (Phase 15: dkong.zip, 5 sets;
+video 0 px vs MAME in 32 of 49 level-1 snapshots, barrel/ape timing differs later, cause unknown; effects approximated)** and
 **Capcom CPS-1 (Phase 14): sf2 (World 910522) + sf2ug, sf2ce (World 920513) + 8 revisions, sf2hf
 (World 921209) + 2 revisions = 14 sets** from `sf2.zip`, `sf2ce.zip`, `sf2hf.zip`. The other
 revisions of the original sf2 (US/Japan sf2u*, sf2j*, sf2e ...) are **not supported**.

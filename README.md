@@ -22,6 +22,7 @@ What works, what does not, and what comes next is in [docs/PROGRESS.md](docs/PRO
 | Williams Gen-1 | Defender, Joust, Robotron: 2084 |
 | Atari vector | Asteroids, Tempest, Star Wars |
 | Capcom CPS-1 (Phase 14) | Street Fighter II: The World Warrior (sf2 World + sf2ug USA rev. G), Champion Edition (sf2ce + 8 revisions), Hyper Fighting (sf2hf + 2 revisions). Other revisions of the original sf2 (US/Japan) are not supported. Known difference: sf2hf fights are not identical to MAME (cause unknown). |
+| Nintendo Donkey Kong (Phase 15) | Donkey Kong (dkong.zip: 5 sets). Video matched MAME in 32 of 49 level-1 snapshots, the rest differ in barrel/ape timing (cause unknown); music via the real 8035, walk/jump/boom effects are approximations. |
 
 Details and verification numbers: [docs/PROGRESS.md](docs/PROGRESS.md).
 

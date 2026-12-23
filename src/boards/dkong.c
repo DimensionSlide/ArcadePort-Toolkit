@@ -52,6 +52,11 @@ struct dkong {
     int16_t ring[AUDIO_RING];
     int rd, wr, count;
     double acc, accn;            /* DAC integration inside the current output sample */
+    double lp_x1, lp_x2, lp_y1, lp_y2, hp_x, hp_y, hq_x, hq_y; /* output filters: 1.9 kHz Sallen-Key low pass, 34 Hz coupling high pass */
+    uint8_t prev6h;
+    double boom_gain;            /* 1.0, or louder for the power-on thump */
+    double rc;                   /* signal-decay capacitor state, 1.0 = charged */
+    int mcu_over;                /* MCU cycles run past the end of the previous scanline */
     double mcu_pos;              /* MCU cycles consumed in the audio timeline */
     double fx_t[5];              /* effect clocks, <0 = idle */
     uint32_t noise;
@@ -255,7 +260,7 @@ static void dma_run(dkong_t *b) {
     int n = (b->dma16[3] & 0x3fff) + 1, i;
     if (n > 0x400) n = 0x400;
     for (i = 0; i < n; i++) wr_mem(b, (uint16_t)(dst + i), rd_mem(b, (uint16_t)(src + i), 0));
-    b->cyc += n * 3; /* the Z80 is held while the 8257 owns the bus */
+    b->cyc += n * 8; /* the Z80 is held while the 8257 owns the bus: 8 clocks per byte (a read and a write cycle of 4 clocks each); measured best of 3/4/6/8, see PROGRESS */
 }
 
 /* ------------------------------------------------------------ memory map */
@@ -352,6 +357,9 @@ void dkong_reset(dkong_t *b) {
     b->acc = b->accn = 0; b->mcu_pos = 0;
     for (i = 0; i < 5; i++) b->fx_t[i] = -1;
     b->noise = 0x1234567;
+    b->mcu_over = 0; b->prev6h = 0; b->rc = 1.0;
+    b->lp_x1 = b->lp_x2 = b->lp_y1 = b->lp_y2 = b->hp_x = b->hp_y = b->hq_x = b->hq_y = 0;
+    b->fx_t[2] = 0; b->boom_gain = 1.6; /* the board thumps once at power-on (seen in MAME) */
 }
 
 /* ------------------------------------------------------------ input */
@@ -436,6 +444,24 @@ static void push_sample(dkong_t *b, double v) {
 
 /* Approximations of the three discrete effects (walk, jump, boom) and the two spare triggers.
    t = seconds since the trigger. */
+/* The board's amplifier: DAC -> 2-pole low pass (5.6k/5.6k, 22n/10n = 1916 Hz, Q 0.74) -> AC coupling
+   (1k + 4.7uF = 34 Hz, then ~32 Hz), which removes the DAC's DC level. */
+#define DAC_GAIN 0.00784 /* output units (1.0 = 30000) per DAC step */
+static double out_filter(dkong_t *b, double x) {
+    double w0 = 2.0 * DK_PI * 1916.0 / b->audio_rate, q = 0.74, al = sin(w0) / (2.0 * q), c = cos(w0);
+    double b0 = (1 - c) / 2, b1 = 1 - c, b2 = (1 - c) / 2, a0 = 1 + al, a1 = -2 * c, a2 = 1 - al;
+    double y = (b0 * x + b1 * b->lp_x1 + b2 * b->lp_x2 - a1 * b->lp_y1 - a2 * b->lp_y2) / a0, hy, k;
+    b->lp_x2 = b->lp_x1; b->lp_x1 = x; b->lp_y2 = b->lp_y1; b->lp_y1 = y;
+    k = 1.0 / (1.0 + 2.0 * DK_PI * 34.0 / b->audio_rate);
+    hy = k * (b->hp_y + y - b->hp_x);
+    b->hp_x = y; b->hp_y = hy;
+    /* second coupling stage: 150 ohm * 33 uF (the amplifier's input network, ~32 Hz) */
+    k = 1.0 / (1.0 + 2.0 * DK_PI * 32.0 / b->audio_rate);
+    y = k * (b->hq_y + hy - b->hq_x);
+    b->hq_x = hy; b->hq_y = y;
+    return y;
+}
+
 static double effects(dkong_t *b, double dt) {
     double out = 0;
     int i;
@@ -452,10 +478,9 @@ static double effects(dkong_t *b, double dt) {
             if (t > 0.24) { b->fx_t[i] = -1; break; }
             out += 0.10 * sin(2 * DK_PI * f * t) * (1 - t / 0.24);
             break; }
-        case 2: { /* boom: low noise burst */
-            if (t > 0.45) { b->fx_t[i] = -1; break; }
-            b->noise = b->noise * 1664525u + 1013904223u;
-            out += 0.14 * (((b->noise >> 16) & 0x7fff) / 16384.0 - 1.0) * (1 - t / 0.45) * (0.5 + 0.5 * sin(2 * DK_PI * 45.0 * t));
+        case 2: { /* boom: decaying ~125 Hz thump (shape fitted to MAME's discrete circuit output) */
+            if (t > 1.2) { b->fx_t[i] = -1; break; }
+            out += b->boom_gain * 0.46 * exp(-t / 0.27) * sin(2 * DK_PI * 125.0 * t) * (t < 0.03 ? t / 0.03 : 1.0);
             break; }
         default: /* spare triggers: short bleep */
             if (t > 0.10) { b->fx_t[i] = -1; break; }
@@ -467,30 +492,35 @@ static double effects(dkong_t *b, double dt) {
     return out;
 }
 
-static uint8_t prev6h;
 static void audio_run(dkong_t *b, int mcu_cycles) {
     double per_sample = 400000.0 / b->audio_rate;
     int c;
-    uint8_t rise = (uint8_t)(b->l6h & ~prev6h);
-    prev6h = b->l6h;
+    uint8_t rise = (uint8_t)(b->l6h & ~b->prev6h);
+    b->prev6h = b->l6h;
     if (rise & 1) b->fx_t[0] = 0;
     if (rise & 2) b->fx_t[1] = 0;
-    if (rise & 4) b->fx_t[2] = 0;
+    if (rise & 4) { b->fx_t[2] = 0; b->boom_gain = 1.0; }
     if (rise & 0x40) b->fx_t[3] = 0;
     if (rise & 0x80) b->fx_t[4] = 0;
-    for (c = 0; c < mcu_cycles;) {
+    c = b->mcu_over; /* cycles the last step ran past the previous line count toward this one */
+    while (c < mcu_cycles) {
         int used = i8048_step(&b->mcu);
-        double dac = ((double)b->dac - 128.0) / 128.0 * 0.45;
+        double dac, g;
+        /* P2.7 high: full level; low: the signal decays with R20 10k * C32 10uF = 0.1 s (MAME: DAC * (P2.7 + RC)) */
+        if (b->mcu_p2 & 0x80) { b->rc = 1.0; g = 1.0; }
+        else { b->rc *= 0.999975; g = b->rc; }
+        dac = (double)b->dac * DAC_GAIN * g;
         b->acc += dac * used; b->accn += used;
         b->mcu_pos += used;
         c += used;
         while (b->accn >= per_sample) { /* box filter over one output sample */
             double over = b->accn - per_sample;
             double mix = (b->acc - dac * over) / per_sample;
-            push_sample(b, mix + effects(b, 1.0 / b->audio_rate));
+            push_sample(b, out_filter(b, mix) + effects(b, 1.0 / b->audio_rate));
             b->acc = dac * over; b->accn = over;
         }
     }
+    b->mcu_over = c - mcu_cycles;
 }
 
 int dkong_audio_avail(const dkong_t *b) { return b->count; }

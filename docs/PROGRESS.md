@@ -3,6 +3,57 @@
 Newest first. Each entry is a date, what was done, what works, what does not
 work yet, and what is next.
 
+## 2026-12-23 - Phase 15 (Board family #7): Nintendo Donkey Kong (dkong) - first game of Phase 15
+
+Only Donkey Kong was finished in this run. **Not done: invaders.zip, frogger.zip, centiped.zip** (each is its own
+board family; nothing of them was started).
+
+### Done
+
+- **New board** `src/boards/dkong.c` / `include/arcadeport/boards/dkong.h` (+ generated `dkong_sets.inc`, generator
+  `tools/gen_dkong_sets.py`): Z80 main CPU, 8257 sprite DMA (high-level copy 6900 -> 7000), per-scanline 16-sprite buffer,
+  tile layer, resistor-network palette, ROT90 portrait picture 224x256. Sound CPU is the new **original MCS-48 (8035)
+  interpreter** `src/cpu/i8048.c` / `include/arcadeport/i8048.h` (written from the public instruction set), driving an 8-bit DAC.
+- **5 sets** from the merged `dkong.zip`: parent `dkong` (US set 1) plus the clone revisions found in the zip
+  (see `dkong_sets.inc`); the zip is identified from its Central Directory (test: under 1 ms, limit 100 ms).
+- Runtime `src/app/dkong_run.c` (portrait window, menus, Controls dialog: Up/Down/Left/Right, Jump, Coin, Start for two
+  players, keys and pads; mono 44.1 kHz audio; headless `--frames/--script/--dump-frames/--dump-wav`, script names
+  coin start up down left right jump), packcore / Builder / `arcadeport-pack` integration, `tests/test_i8048.c`,
+  `tests/test_dkong.c` (ROM-free checks plus a boot/audio/gamebin check when `ARCADEPORT_TEST_ROMS` has dkong.zip).
+- Version 0.15.0.0.
+
+### Against MAME 0.276 (headless, same scripted input, one level-1 run of 3200 frames, 49 snapshots)
+
+- **Video:** 32 of 49 snapshots are **0 px different** (threshold: channel difference > 24; the parent re-checked the
+  first eight with no tolerance). They cover the coin screen, the opening climb, "How high can you get", Mario walking, jumping,
+  climbing and dying, Donkey Kong throwing, frames 700-1550 and 2000-2550 and 3050-3100. **17 snapshots differ**, 83-1,852 px of
+  57,344 (frames 1600-1950 and 2600-3000). In the ones I looked at (1600, 1850) Mario, fireballs and the oil drum are
+  identical; the barrels, Donkey Kong's pose and the bonus counter are at another point of their sequence (4600 vs 4500
+  at frame 1600). **Cause unknown.** It follows the Z80's time lost while the 8257 holds the bus: 3, 4, 6 and 8 clocks per
+  byte first diverge at frames about 1450, 1500, 1600 and 1600 and the 8-clock choice is the one kept; this is a measurement, not a
+  proven cause (a fixed extra cost of 4, 12, 24 or 48 clocks on top did not fix it either). Player 2, the other three levels,
+  cocktail mode and the other four sets were not compared.
+- **Audio** (MAME wav 48 kHz vs ours 44.1 kHz, 20 ms envelope correlation 0.89 over 52.8 s, same length): RMS per 200 frames is
+  0.76-1.10x MAME (boot thump 0.98x, intro tune 0.83-0.97x), MAME peak 28,942, ours reaches the 30,000 limiter, nothing
+  at full scale (no clipping). The DAC music has the same notes (dominant frequencies equal, waveform correlation up to 0.81);
+  after the 8035 and the output stage were corrected: 34 Hz and 32 Hz coupling high-pass, 1.9 kHz low-pass, DC removed, signal-decay
+  circuit. **Approximated (stated, not exact):** the discrete effects. The boom is a fitted 125 Hz decaying sine
+  (tau 0.27 s) with a louder power-on thump; walk, jump and the two spare triggers are simple tone blips from my own
+  reading of the circuit and were **not compared against MAME** (the scripted run never produced a walk or jump trigger).
+  Some low bass notes peak at 1.5x MAME's peak (RMS about 1.2x); cause unknown.
+- Bugs found and fixed on the way (video 0 px only after these): 8257 channel registers need the shared low/high byte
+  flip-flop (sprites were never copied), portrait rotation direction, the sound CPU ran 2 % too many cycles per frame
+  (sign error in the carried-over cycles).
+
+- Package: `/workspace/porting-toolkit/releases/arcadeport-windows-phase15.zip` (ROM-free; SHA-256 98b5ec87de84abb5d41ad0ede7e47be4f2c3ec7d5c9091aa2ffcf5b9d0ca6883, 2,624,032 bytes; system DLL imports only). A dkong.zip packed with `arcadeport-pack` boots on Linux headless.
+- Tests: ctest 23/23 (new: i8048_unit, dkong_board).
+
+### Not tested
+
+- Controls dialog and menu clicking (no display on this box; the code is the Pac-Man runtime's), fullscreen, gamepads,
+  the Windows exe running (built and DLL-checked only), real-time audio output (only the headless wav).
+- Sets other than `dkong`; player 2; dip switch changes.
+
 ## 2026-12-23 - Phase 14 (Board family #6): Capcom CPS-1 (Street Fighter II, Champion Edition, Hyper Fighting)
 
 ### Done

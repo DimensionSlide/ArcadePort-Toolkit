@@ -216,7 +216,7 @@ add_executable(arcadeport_window src/backend/sdl2/main.c)
     target_compile_options(arcadeport PRIVATE -Wall -Wextra)
 
     if(WIN32)
-        # Windows VERSIONINFO (CompanyName DimensionSlide, version 0.14.0.0)
+        # Windows VERSIONINFO (CompanyName DimensionSlide, version 0.15.0.0)
         # on the runtime. Standalone ports are a copy of this exe with the
         # game image appended, so they carry the same metadata.
         enable_language(RC)

@@ -134,12 +134,8 @@ static void script_controls(const char *script, int frame, simpsons_controls *c)
             else if (!strncmp(nm, "down", 4)) c->down[k] = 1;
             else if (!strncmp(nm, "left", 4)) c->left[k] = 1;
             else if (!strncmp(nm, "right", 5)) c->right[k] = 1;
-            else if (!strncmp(nm, "hp", 2) || !strncmp(nm, "sh", 2) || !strncmp(nm, "b1", 2)) c->btn[k][0] = 1;
-            else if (!strncmp(nm, "bl", 2) || !strncmp(nm, "pa", 2) || !strncmp(nm, "b2", 2)) c->btn[k][1] = 1;
-            else if (!strncmp(nm, "hk", 2) || !strncmp(nm, "tu", 2) || !strncmp(nm, "b3", 2)) c->btn[k][2] = 1;
-            else if (!strncmp(nm, "lp", 2) || !strncmp(nm, "b4", 2)) c->btn[k][3] = 1;
-            else if (!strncmp(nm, "lk", 2) || !strncmp(nm, "b5", 2)) c->btn[k][4] = 1;
-            else if (!strncmp(nm, "b6", 2)) c->btn[k][5] = 1;
+            else if (!strncmp(nm, "att", 3) || !strncmp(nm, "b1", 2)) c->btn[k][0] = 1;
+            else if (!strncmp(nm, "jmp", 3) || !strncmp(nm, "b2", 2)) c->btn[k][1] = 1;
         }
         if (*p == ',') p++;
     }
@@ -675,7 +671,7 @@ int simpsons_app_run(int argc, char **argv, const uint8_t *overlay, size_t overl
             }
         }
         if (wav) { rewind(wav); wav_header(wav, total); fclose(wav); }
-        printf("midtunit %s frames %d audio %lu\n", simpsons_set_name(simpsons_machine_id(b)), nframes, total);
+        printf("simpsons %s frames %d audio %lu\n", simpsons_set_name(simpsons_machine_id(b)), nframes, total);
         simpsons_destroy(b);
         return 0;
     }

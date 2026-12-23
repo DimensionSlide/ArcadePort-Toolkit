@@ -3,6 +3,27 @@
 Newest first. Each entry is a date, what was done, what works, what does not
 work yet, and what is next.
 
+## 2026-12-23 - Phase 17 (Konami GX072, COMPLETE): The Simpsons
+
+Added **The Simpsons** (all 9 official Konami GX072 sets from `simpsons.zip`: 4-player `simpsons`, `simpsons4pe`, `simpsons4pe2`, `simpsons4pa` and 2-player `simpsons2p`, `simpsons2p2`, `simpsons2p3`, `simpsons2pa`, `simpsons2pj`; no sets excluded) with a pure C99 **Konami 053248** CPU core, **K052109+K051962** tilemaps, **K053246+K053247** sprites, **K053251** priority encoder, **ER5911** serial EEPROM, and **Z80 + YM2151 + K053260** stereo sound.
+
+### Done
+
+- **Konami 053248 CPU & ROM sets (commit `eb9e27a`):** Ported MAME 0.276 BSD-3-Clause Konami 053248 CPU core (`include/arcadeport/konami_cpu.h`, `src/cpu/konami_cpu.c`, attributed to Nathan Woods) with `konami_cpu_unit` ctest (5 checks). Generated `src/boards/simpsons_sets.inc` via `tools/gen_simpsons_sets.py` with exact CRC+size checks for all 9 official sets (14 ROMs each).
+- **GX072 board & Z80/YM2151/K053260 sound (commit `bb55b89`):** Implemented `include/arcadeport/boards/simpsons.h`, `src/boards/simpsons.c` (288x224 @ 59.185606 Hz, K052109+K051962 3-layer tilemaps with scroll/clip/row-scroll, K053246+K053247 sprites with zoom/mirror/shadow/priority, K053251 priority, 2048-entry xBGR_555 palette with 0.6x shadow, ER5911 128-byte serial EEPROM with factory `12c.nv` defaults) and `include/arcadeport/k053260.h`, `src/audio/k053260.c` (BSD-3-Clause MAME 0.276, Ernesto Corvi & Alex W. Jackson). All PCB self-test checks pass (`OK`).
+- **Runtime, packing, Controls & .nv saves (commits `9af1fef`, `ececb6d`):** Added `src/app/simpsons_run.h`, `src/app/simpsons_run.c` (stereo 44.1 kHz audio, 4:3 window, Controls dialog with 4 Player tabs on 4P sets and 2 Player tabs on 2P sets, up to 4/2 gamepads, 128-byte `.nv` save, clean first launch with zero EEPROM error), `tests/test_simpsons.c`, and `packcore.c` / `arcadeport.c` integration (Version Selector + standalone `APG1`+`APGX` packing).
+
+### Verified
+
+- **MAME 0.276 zero-tolerance video (`simpsons`, 2,410 frames, 320.2 fps headless):** **22/58 snapshots exact (0 px diff)** including 6 boot self-test frames, **15 consecutive 0-px exact frames (#29 f=1280 .. #43 f=1840)** across coin-up/join/intro, and #57 f=2400 (0 px diff). Boot/attract frames (#12..#27) run a few frames out of step with MAME (**cause unknown**; coin-up re-synchronizes). Work RAM: 6,881/8,192 (**84.00%**) at f=1100 (phase-shifted attract), 8,119/8,192 (**99.11%**) at f=2200 (gameplay/intro).
+- **Sound (YM2151 + K053260, 48 kHz, 40.72 s):** Full run RMS **2773.9** vs MAME **2756.6** (**1.006x**), 20 ms envelope correlation **0.8829**; active stretch (12–38 s) RMS **3201.3** vs MAME **3177.5** (**1.007x**), correlation **0.8902**.
+- **Gameplay (visual inspection, `/workspace/screenshots-phase17/simpsons_gameplay.png`):** 4P parent (`simpsons`) title, coin + all 4 players joined and moved to distinct street positions, P1 Marge jumping mid-air, P1 & P2 attacking, P3 Bart grabbed with health bar dropping, 1P Marge hitting & knocking down enemies and scrolling Stage 1 right past Springfield Jewelers -> Barnacle Restaurant -> Noiseland Video Arcade; 2P set (`simpsons2p`) character select and live Stage 1 Bart attack.
+- **Regression & Windows release:** Full `ctest` **32/32 passed**; packed standalone Linux `TheSimpsons4PlayersWorldSet1` (4.7 MB) booted headless for 900 frames with 2.8 MB WAV output; zero-tolerance regressions unchanged (`mk2` **25/50**, `nbajam` **24/45**, `mk` **19/48**). Built `/workspace/porting-toolkit/releases/arcadeport-windows-phase17.zip` (3,208,127 bytes, built-in Windows DLLs only, zero ROM/NVRAM data).
+
+### Not yet tested
+
+- Windows GUI, real keyboard and gamepads, audio listening on Windows speakers, stages beyond Stage 1 Downtown Springfield / boss fights, and sets other than `simpsons` and `simpsons2p` played into live gameplay.
+
 ## 2026-12-23 - Phase 16c (Midway T-Unit + DCS Audio 2K, COMPLETE): Mortal Kombat II
 
 Added **Mortal Kombat II** (all 8 official Midway T-Unit sets from `mk2.zip`: `mk2` rev L3.1, `mk2r32e` rev L3.2 EU, `mk2r31e` rev L3.1 EU, `mk2r30` rev L3.0, `mk2r21` rev L2.1, `mk2r20` rev L2.0, `mk2r14` rev L1.4, `mk2r11` rev L1.1) on the shared Midway T-Unit board with a pure C99 **Midway DCS Audio 2K** sound board (`ADSP-2105` @ 10 MHz). Hacks/bootlegs marked as hacks in MAME 0.276 (`mk2r42`, `mk2r91`, `mk2chal`) are intentionally excluded.

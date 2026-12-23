@@ -1,4 +1,18 @@
-# HANDOFF.md — where ArcadePort stands and what to do next
+# Handoff — ArcadePort Toolkit
+
+**Current state (2026-12-23):** **Phase 17 (The Simpsons, Konami GX072) COMPLETE** and pushed on `origin/main`.
+**Latest Windows release:** `/workspace/porting-toolkit/releases/arcadeport-windows-phase17.zip` (3,208,127 bytes, SHA-256 `40289c4e95856bf4adf572cd6009ebfd66fff8075b0f38fd4568fd5cd1f45d12`, built-in Windows DLLs only, zero ROM data; earlier phase15/16/16b/16c zips preserved).
+**Tests:** `ctest` **32/32 passed** (including `konami_cpu_unit`, `simpsons_board`, `adsp2105_unit`, `midtunit_board`, `zexdoc`, `zexall`). Regressions verified: `mk2` 25/50, `nbajam` 24/45, `mk` 19/48; standalone Linux `TheSimpsons4PlayersWorldSet1` packed and headless-booted cleanly.
+
+## Phase 17 Summary (Konami GX072 — The Simpsons)
+- **Supported sets (9/9 official Konami sets in `simpsons.zip`, 0 excluded):**
+  - 4-Player (4): `simpsons`, `simpsons4pe`, `simpsons4pe2`, `simpsons4pa`
+  - 2-Player (5): `simpsons2p`, `simpsons2p2`, `simpsons2p3`, `simpsons2pa`, `simpsons2pj`
+- **Verification vs MAME 0.276:** 22/58 snapshots 0-px exact (15 consecutive exact #29..#43 across coin-up/intro; boot/attract runs a few frames out of step, cause unknown), Work RAM 84.00% at f=1100 / 99.11% at f=2200, stereo audio RMS 2773.9 vs MAME 2756.6 (1.006x), 20 ms envelope corr 0.8829 full / 0.8902 active, 320.2 fps headless.
+- **Screenshots:** `/workspace/screenshots-phase17/simpsons_mame_left_ours_right.png` and `/workspace/screenshots-phase17/simpsons_gameplay.png`.
+- **Untested:** Windows GUI, real keyboard/gamepads, Windows speaker listening, stages past Stage 1 / boss fights, variants other than `simpsons` and `simpsons2p` played into live gameplay.
+
+---
 
 Baseline: **Phase 7, commit `ce33f47`**; current state: **Phase 7b** (see the end) on `main` of the private repo
 `DimensionSlide/ArcadePort-Toolkit`. Read [AGENTS.md](AGENTS.md) first for

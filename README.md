@@ -24,6 +24,7 @@ What works, what does not, and what comes next is in [docs/PROGRESS.md](docs/PRO
 | Capcom CPS-1 (Phase 14) | Street Fighter II: The World Warrior (sf2 World + sf2ug USA rev. G), Champion Edition (sf2ce + 8 revisions), Hyper Fighting (sf2hf + 2 revisions). Other revisions of the original sf2 (US/Japan) are not supported. Known difference: sf2hf fights are not identical to MAME (cause unknown). |
 | Nintendo Donkey Kong (Phase 15) | Donkey Kong (dkong.zip: 5 sets). Video matched MAME in 32 of 49 level-1 snapshots, the rest differ in barrel/ape timing (cause unknown); music via the real 8035, walk/jump/boom effects are approximations. |
 | Taito / Midway Space Invaders (Phase 15) | Space Invaders (invaders.zip: 6 sets - Space Invaders, TV versions rev 1/2, SV versions rev 2/3/4). Video 0 px against MAME in 53 of 53 snapshots including play, work RAM identical in 581 of 581 frames; sounds are a synthesis fitted to MAME (RMS 0.89-1.10x, envelope correlation 0.97), UFO-hit and bonus sounds are guesses. |
+| Konami Frogger (Phase 15) | Frogger (frogger.zip: 4 sets - Konami parent and Sega sets 1-3). Video 0 px against MAME in 61 of 61 snapshots including play, work RAM identical in 3286 of 3300 frames; sound level matches MAME (RMS 0.94-1.05x) but the tone is duller; reaching a home bay not tested. |
 
 Details and verification numbers: [docs/PROGRESS.md](docs/PROGRESS.md).
 

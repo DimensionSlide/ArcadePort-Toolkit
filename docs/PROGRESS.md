@@ -3,6 +3,56 @@
 Newest first. Each entry is a date, what was done, what works, what does not
 work yet, and what is next.
 
+## 2026-12-23 - Phase 15 (Board family #9): Konami Frogger (frogger)
+
+Third game of Phase 15. **Not done: centiped.zip (not started).**
+
+### Done
+
+- **New board** `src/boards/frogger.c` / `include/arcadeport/boards/frogger.h` (+ generated `frogger_sets.inc`, generator `tools/gen_frogger_sets.py`):
+  Galaxian-style board with Frogger's own map. Main Z80 3.072 MHz (192 cycles x 264 lines, NMI at vblank gated by the irq-enable latch),
+  video RAM 0xa800, object RAM 0xb000 (per-column scroll + 8 sprites), two 8255 PPIs at 0xc000 (inputs, sound latch/control),
+  sound Z80 1.789 MHz + AY-8910 (shared `ay8910.c`, new optional `noise_prescale`; Leland unchanged), Konami timer on AY port B,
+  ROM bit swaps at load, resistor-network palette. Picture ROT90 224x256.
+- **4 sets** of the 20 in the merged `frogger.zip`: `frogger` (Konami parent), `froggers1`, `froggers2`, `froggers3` (Sega).
+  Left out on purpose: the hacks and bootlegs and the Moon Cresta-type / other-hardware clones (froggert, froggermc, froggeram, froggerv, ...).
+- Runtime `src/app/frogger_run.c` (keys: P1 arrows, 5 coin, 1 start; P2 R F D G, 6 coin, 2 start; pads), Controls dialog, packcore /
+  Builder / `arcadeport-pack` integration, `tests/test_frogger.c` (ctest `frogger_board`), machine ids from 448.
+- **Z80 core:** new field `z80_t.exact_idx_timing` (default 0 = old behaviour). When 1, DD/FD prefix T-states are also counted for IX/IY
+  register forms (INC IX 10, LD IX,nn 14, PUSH IX 15, POP IX 14, JP (IX) 8 ...; checked with an 88-instruction table test, 87 pass, the
+  CPIR line was a test-setup artefact). **Only Frogger turns it on.** Turned on globally it made Donkey Kong match fewer MAME snapshots
+  (19 of 31 -> 12 of 31 on my 31-snapshot run, frames 400-3400 every 100), so the old timing stays for every other board. Cause of that was not
+  investigated (the correct timing probably exposes another Donkey Kong timing error).
+
+### Against MAME 0.276 (same scripted input, 3300 frames: attract, coin, start, random hops: road traffic, river logs/turtles, deaths, GAME OVER, score 00040 -> 00070 seen)
+
+- **Video: 61 of 61 snapshots (frames 300-3300 every 50) are 0 px different** (threshold: channel difference > 24). Both frames in the saved
+  screenshot `/workspace/screenshots-phase15/frogger_mame_left_ours_right.png` (600 and 900) are identical.
+- **Work RAM** 0x8000-0x87df at every vblank: **3286 of 3300 frames identical**. The 14 others (frames 1005, 1016, 1018 ... 1058) differ in
+  **one byte, 0x3c5, by exactly 1**; cause unknown, no visible effect in the snapshots. Stack bytes 0x7e0-0x7ff were excluded.
+- What made it match: (1) MAME starts the screen in vblank, so time zero of the CPUs is the start of vblank and a frame here runs lines 240..263
+  then 0..239 (before, the NMI came 24 lines early and the game's cycle-counted start delay ended a frame late); (2) the 8255s reset with control
+  word 0x9b (all inputs); (3) NMI acceptance costs 11 and an IM 1 interrupt 13 T-states that the core does not count; (4) IX/IY register-form timing;
+  (5) tile column scroll direction. With these, MAME's debugger cycle counter (`totalcycles`) and ours agree exactly at the start and end of the
+  game's start-up delay routine (2449849 and 4978540). Inputs are latched at the vblank like MAME's frame callback.
+- **Audio** (MAME 48 kHz vs ours 44.1 kHz): RMS **0.94-1.05x MAME** in every window with sound (gain 8.2 fitted), peak 14138 vs 14739,
+  **no clipping** in either, 20 ms envelope correlation **0.997**. **The tone is duller than MAME's:** spectral centroid 474 / 879 Hz vs MAME 916 / 1205 Hz in the first
+  two windows (later windows 405-534 vs 578-708 Hz). MAME runs a netlist RC filter per AY channel for the Konami sound board; I use one 6 kHz low pass + 20 Hz high pass (a guess).
+
+### Not tested / approximated
+
+- **Reaching a home bay was not tested.** A fork-based route search got the frog to the last river row but did not find a bay entry in the time I gave it,
+  so the frog-home animation, filled-bay sprites and the level-complete screen were not compared with MAME.
+- Sets froggers1/2/3 were not compared with MAME (loader accepts them). Player 2 / cocktail flip, DIP switches (defaults only), the Windows exe
+  run, Controls dialog clicking and real pads were not tested.
+- Sound filter is a guess; the sound CPU's interrupt timing is assumed (supported only by the envelope correlation).
+
+### Next
+
+- Centipede (centiped.zip; 6502 + POKEY cores exist; trackball with keyboard, pad, mouse). A Frogger home-bay run compared with MAME.
+- Donkey Kong: find why exact IX/IY timing lowers its snapshot match, then enable it everywhere. Starting the frame in vblank alone did not help
+  Donkey Kong in a quick try (9 of 31 with exact timing + vblank start vs 12 of 31 with exact timing), so its remaining difference is elsewhere.
+
 ## 2026-12-23 - Phase 15 (Board family #8): Taito / Midway Space Invaders (invaders)
 
 Second game of Phase 15. **Not done: frogger.zip, centiped.zip** (see the entries above for what is next).

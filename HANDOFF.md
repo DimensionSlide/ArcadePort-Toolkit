@@ -6,7 +6,7 @@ rules, layout and build commands. This file is updated when the state
 changes; the section "Phase 7b status" at the end says whether the
 Kaspersky fix has landed.
 
-## 0. Latest state: Phase 15 (Donkey Kong and Space Invaders done; Frogger, Centipede NOT started)
+## 0. Latest state: Phase 15 (Donkey Kong, Space Invaders and Frogger done; Centipede NOT started)
 
 The newest work is in `docs/PROGRESS.md` (top entries). **Supported boards and games now:**
 Leland (Super Off-Road, Track-Pak), CPS-2 (Alien vs. Predator x6, D&D Tower of Doom / Shadow over
@@ -25,15 +25,14 @@ dev files come from the user-space toolroot (`source /workspace/porting-toolkit/
 then PKG_CONFIG_PATH=$R/usr/lib/x86_64-linux-gnu/pkgconfig, PKG_CONFIG_SYSROOT_DIR=$R,
 CMAKE_C_FLAGS=-I$R/usr/include/x86_64-linux-gnu); for the MinGW build unset PKG_CONFIG_SYSROOT_DIR,
 set PKG_CONFIG_PATH to the win-sdl SDL2 mingw pkgconfig dir and use
-`/workspace/porting-toolkit/phase10/mingw-toolroot.cmake`. Next: Phase 15 (Frogger, Centipede), then Midway Y/T Unit, The Simpsons (GX) and Daytona USA (Model 2).
-**Frogger / Centipede notes for the next run (nothing of either is written yet):** Frogger is in MAME 0.276
-`src/mame/galaxian/galaxian.cpp` (ROM_START frogger ~line 14016, frogger_map ~2410, frogger_sound_map ~2872,
-frogger_ppi8255_r/w ~1142, input ports ~5222; video in `galaxian_v.cpp`, sound in `galaxian_a.cpp`; copies of these files
-were fetched to `/workspace/porting-toolkit/phase15/ref/`, outside the repo). Facts read there: main Z80 map 0x0000-0x3fff ROM,
-0x8000 RAM, 0xa800 video RAM, 0xb000 object RAM, 0xc000-0xffff two 8255s to the sound side; sound Z80 with one AY-8910 and
-sound-ROM / gfx-ROM D0/D1 bit swaps (decode_frogger_sound / decode_frogger_gfx). The merged frogger.zip holds many other
-sets (froggers1-3, froggert, froggermc on Moon Cresta-type hardware, froggeram, froggerv ...); which of them are original
-Konami / licensee revisions was not checked. Centipede was not looked at.
+`/workspace/porting-toolkit/phase10/mingw-toolroot.cmake`. Next: Phase 15 (Centipede), then Midway Y/T Unit, The Simpsons (GX) and Daytona USA (Model 2).
+**Frogger (Phase 15, done):** konami Frogger, 4 sets (frogger, froggers1-3); video 0 px vs MAME in 61 of 61 snapshots, work RAM identical in 3286 of 3300 frames
+(the other 14 differ by 1 in byte 0x3c5, cause unknown); audio RMS 0.94-1.05x MAME, envelope correlation 0.997, but the tone is duller than MAME (one 6 kHz filter vs MAME's netlist filters).
+Not tested: a frog reaching a home bay, sets froggers1-3 vs MAME, cocktail/P2, DIPs, Windows exe. Key findings: MAME starts in vblank (frame here = lines 240..263 then 0..239);
+8255 reset = control 0x9b; NMI +11 and IRQ +13 T-states are added by the board, not the Z80 core; `z80_t.exact_idx_timing` (exact DD/FD register-form timing) is ON ONLY FOR FROGGER because
+turning it on for Donkey Kong lowered its snapshot match (19 -> 12 of 31). Tools used (outside the repo): `/workspace/porting-toolkit/phase15/` (run.sh, ours.sh, cmp3.py for MAME's 3x-wide Frogger snapshots, run_ram.sh +
+ramdump_f.lua, bp.lua = MAME debugger breakpoint printing `totalcycles`; test hook `AP_RAMDUMP`), and `/workspace/frogger-work/` (hs.c route search).
+**Centipede notes:** not looked at. centiped.zip: 6502 and POKEY cores exist; trackball needs keyboard, pad and mouse control.
 
 Sections 1-4 below are older (Phase 7b) and kept for history.
 

@@ -279,6 +279,18 @@ add_executable(arcadeport_window src/backend/sdl2/main.c)
 endif()
 
 
+# Analog Devices ADSP-2105 DSP core (Phase 16c, Midway DCS Audio 2K)
+add_library(arcadeport_adsp2105
+    src/cpu/adsp2105.c
+    src/audio/dcs.c
+)
+target_include_directories(arcadeport_adsp2105 PUBLIC ${CMAKE_SOURCE_DIR}/include)
+target_compile_options(arcadeport_adsp2105 PRIVATE -Wall -Wextra -Wno-unused-parameter -Wno-sign-compare -Wno-unused-function -Wno-unused-value)
+
+add_executable(test_adsp2105 tests/test_adsp2105.c)
+target_link_libraries(test_adsp2105 PRIVATE arcadeport_adsp2105)
+target_compile_options(test_adsp2105 PRIVATE -Wall -Wextra)
+
 # Texas Instruments TMS34010 CPU core (Phase 16, Midway T-Unit)
 add_library(arcadeport_tms34010
     src/cpu/tms34010/tms34010.c
@@ -299,7 +311,7 @@ add_library(arcadeport_midtunit
     src/audio/okim6295.c
 )
 target_include_directories(arcadeport_midtunit PUBLIC ${CMAKE_SOURCE_DIR}/include PRIVATE ${CMAKE_SOURCE_DIR}/src/boards)
-target_link_libraries(arcadeport_midtunit PUBLIC arcadeport_tms34010 ZLIB::ZLIB m)
+target_link_libraries(arcadeport_midtunit PUBLIC arcadeport_tms34010 arcadeport_adsp2105 ZLIB::ZLIB m)
 target_compile_options(arcadeport_midtunit PRIVATE -Wall -Wextra)
 
 add_executable(test_midtunit tests/test_midtunit.c)
@@ -326,6 +338,7 @@ add_test(NAME invaders_board COMMAND test_invaders)
 add_test(NAME frogger_board COMMAND test_frogger)
 add_test(NAME centiped_board COMMAND test_centiped)
 add_test(NAME tms34010_unit COMMAND test_tms34010)
+add_test(NAME adsp2105_unit COMMAND test_adsp2105)
 add_test(NAME midtunit_board COMMAND test_midtunit)
 if(SDL2_FOUND)
     add_test(NAME arcadeport_demo COMMAND arcadeport --demo)

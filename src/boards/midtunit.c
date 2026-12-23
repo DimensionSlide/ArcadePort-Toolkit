@@ -11,6 +11,7 @@
 #include "arcadeport/m6809.h"
 #include "arcadeport/ym2151.h"
 #include "arcadeport/okim6295.h"
+#include "arcadeport/dcs.h"
 
 #include <stdarg.h>
 #include <stdlib.h>
@@ -122,6 +123,7 @@ struct midtunit {
     uint8_t  *oki_rom;    /* SND_OKI_SIZE */
     uint8_t  *oki_view;   /* 0x40000 bytes: 0x00000..0x1ffff banked, 0x20000..0x3ffff fixed */
     uint8_t  *dcs_rom;    /* DCS_ROM_SIZE (6 x 512 KB, compact) */
+    dcs_audio_t dcs;      /* Midway DCS Audio 2K (MK2) */
 
     /* RAM & Video */
     uint16_t *ram;        /* RAM_WORDS */
@@ -336,6 +338,8 @@ static void snd_write(void *ctx, uint16_t addr, uint8_t data)
     }
 }
 
+static void push_audio_sample(midtunit_t *b, int16_t s);
+static void dcs_push_cb(void *ctx, int16_t s) { push_audio_sample((midtunit_t *)ctx, s); }
 static void push_audio_sample(midtunit_t *b, int16_t s)
 {
     if (b->ring_cnt < AUDIO_RING) {
@@ -712,8 +716,7 @@ static uint16_t main_read16(void *ctx, uint32_t bit_addr)
     /* Sound status: 0x01d00000..0x01d0001f */
     if (bit_addr >= 0x01d00000u && bit_addr <= 0x01d0001fu) {
         if (b->set && b->set->game_kind == 2) {
-            /* DCS control_r() >> 4: input empty (0x80) | output empty (0x40) */
-            return 0x00c0u;
+            return (uint16_t)(dcs_control_r(&b->dcs) >> 4);
         }
         if (b->fake_sound_state) {
             b->fake_sound_state--;
@@ -724,7 +727,7 @@ static uint16_t main_read16(void *ctx, uint32_t bit_addr)
     /* Sound data read: 0x01d01020..0x01d0103f */
     if (bit_addr >= 0x01d01020u && bit_addr <= 0x01d0103fu) {
         if (b->set && b->set->game_kind == 2)
-            return 0x0000u;
+            return (uint16_t)(dcs_data_r(&b->dcs) & 0xffu);
         return 0xffffu;
     }
     return 0xffffu;
@@ -815,7 +818,10 @@ static void main_write16(void *ctx, uint32_t bit_addr, uint16_t data)
     if (bit_addr >= 0x01d01020u && bit_addr <= 0x01d0103fu) {
         uint32_t off = (bit_addr - 0x01d01020u) >> 4;
         if (b->set && b->set->game_kind == 2) {
-            (void)off;
+            if (off == 1) {
+                dcs_reset_w(&b->dcs, (data & 0x100u) ? 1 : 0);
+                dcs_data_w(&b->dcs, data & 0xffu);
+            }
             return;
         }
         if (off == 1) {
@@ -941,6 +947,7 @@ midtunit_t *midtunit_create(midtunit_machine m)
     ym2151_init(&b->ym, YM_CLOCK_HZ);
     okim6295_init(&b->oki, OKI_CLOCK_HZ, 1); /* PIN7_HIGH */
     okim6295_set_rom(&b->oki, b->oki_view, 0x40000);
+    dcs_init(&b->dcs, b->dcs_rom);
 
     return b;
 }
@@ -995,8 +1002,12 @@ void midtunit_reset(midtunit_t *b)
     adpcm_select_oki_bank(b, 0);
 
     tms34010_reset(&b->cpu);
-    adpcm_reset_board(b, 1);
-    adpcm_reset_board(b, 0);
+    if (b->set && b->set->game_kind == 2) {
+        dcs_reset(&b->dcs);
+    } else {
+        adpcm_reset_board(b, 1);
+        adpcm_reset_board(b, 0);
+    }
 }
 
 midtunit_machine midtunit_machine_id(const midtunit_t *b) { return b ? b->id : 0; }
@@ -1114,7 +1125,9 @@ void midtunit_frame(midtunit_t *b)
 
         render_scanline(b, y);
         tms34010_scanline_end(&b->cpu, y);
-        if (!b->set || b->set->game_kind != 2)
+        if (b->set && b->set->game_kind == 2)
+            dcs_step_scanline(&b->dcs, b->audio_rate, dcs_push_cb, b);
+        else
             adpcm_step_scanline(b);
     }
 

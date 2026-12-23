@@ -26,6 +26,15 @@ then PKG_CONFIG_PATH=$R/usr/lib/x86_64-linux-gnu/pkgconfig, PKG_CONFIG_SYSROOT_D
 CMAKE_C_FLAGS=-I$R/usr/include/x86_64-linux-gnu); for the MinGW build unset PKG_CONFIG_SYSROOT_DIR,
 set PKG_CONFIG_PATH to the win-sdl SDL2 mingw pkgconfig dir and use
 `/workspace/porting-toolkit/phase10/mingw-toolroot.cmake`. Next: Phase 15 (Frogger, Centipede), then Midway Y/T Unit, The Simpsons (GX) and Daytona USA (Model 2).
+**Frogger / Centipede notes for the next run (nothing of either is written yet):** Frogger is in MAME 0.276
+`src/mame/galaxian/galaxian.cpp` (ROM_START frogger ~line 14016, frogger_map ~2410, frogger_sound_map ~2872,
+frogger_ppi8255_r/w ~1142, input ports ~5222; video in `galaxian_v.cpp`, sound in `galaxian_a.cpp`; copies of these files
+were fetched to `/workspace/porting-toolkit/phase15/ref/`, outside the repo). Facts read there: main Z80 map 0x0000-0x3fff ROM,
+0x8000 RAM, 0xa800 video RAM, 0xb000 object RAM, 0xc000-0xffff two 8255s to the sound side; sound Z80 with one AY-8910 and
+sound-ROM / gfx-ROM D0/D1 bit swaps (decode_frogger_sound / decode_frogger_gfx). The merged frogger.zip holds many other
+sets (froggers1-3, froggert, froggermc on Moon Cresta-type hardware, froggeram, froggerv ...); which of them are original
+Konami / licensee revisions was not checked. Centipede was not looked at.
+
 Sections 1-4 below are older (Phase 7b) and kept for history.
 
 ## 1. Commit history (newest first)

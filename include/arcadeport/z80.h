@@ -42,6 +42,8 @@ typedef struct z80 {
     uint8_t q; /* 0, or F, after the previous instruction. See z80_ops.h. */
     uint8_t irq;
     uint8_t nmi;
+    uint8_t irq_vec;     /* IM 2 vector low byte supplied by the device (Phase 10) */
+    uint8_t irq_vec_set; /* 0: the historic 0xff low byte is used */
     const z80_bus *bus;
 } z80_t;
 

@@ -6,6 +6,17 @@ rules, layout and build commands. This file is updated when the state
 changes; the section "Phase 7b status" at the end says whether the
 Kaspersky fix has landed.
 
+## 0. Latest state: Phase 10 (Namco Pac-Man board)
+
+The newest work is in `docs/PROGRESS.md` (top entry, "Phase 10"). In short:
+`src/boards/pacman.c` (+ `src/audio/namco_wsg.c`) runs Pac-Man, Puck Man and
+Ms. Pac-Man families (44 sets from `puckman.zip` and `mspacman.zip`), matches
+MAME 0.276 pixel for pixel in attract and maze start, and is wired into
+`packcore.c`, `arcadeport.c` (`src/app/pacman_run.c`), the Builder and
+`arcadeport-pack`. Windows package: `arcadeport-windows-phase10.zip` (VERSIONINFO
+0.10.0.0). Not yet run on real Windows. Next: Galaga (step B). Sections 1-4
+below are older (Phase 7b) and kept for history.
+
 ## 1. Commit history (newest first)
 
 | Commit | Summary |

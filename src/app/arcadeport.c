@@ -7,8 +7,14 @@
 
 #include "arcadeport/boards/leland.h"
 #include "arcadeport/boards/cps2.h"
+#include "arcadeport/boards/pacman.h"
 #include "controls_ui.h"
 
+extern int pacman_app_is_set(const char *name);
+extern int pacman_app_run(int argc, char **argv, const uint8_t *overlay, size_t overlay_size,
+                          int overlay_id, const char *zip, const char *machine_arg,
+                          int nframes, const char *framedir, const char *script, const char *wavpath,
+                          const char *exe_dir, const char *ini_base);
 extern int cps2_app_is_set(const char *name);
 extern int cps2_app_run(int argc, char **argv, const uint8_t *overlay, size_t overlay_size,
                  int overlay_id, const char *zip, const char *machine_arg,
@@ -713,7 +719,8 @@ static void wav_header(FILE *f, long samples) {
 }
 
 /* ---------------- Phase 8b: zip versions + Version Selector ------------- */
-typedef struct ap_zipver { int cps2; int id; char set[32]; char label[200]; } ap_zipver;
+#define AP_MAXVER 96
+typedef struct ap_zipver { int cps2; int pm; int id; char set[32]; char label[200]; } ap_zipver;
 
 static uint8_t *ap_slurp(const char *path, size_t *n) {
     FILE *f = fopen(path, "rb");
@@ -736,13 +743,14 @@ static uint8_t *ap_slurp(const char *path, size_t *n) {
 static int ap_zip_versions(const char *path, ap_zipver *out, int max) {
     size_t n = 0;
     uint8_t *zip = ap_slurp(path, &n);
-    int ids[40], nc, i, k = 0, m;
+    int ids[AP_MAXVER], nc, i, k = 0, m;
     if (!zip) return 0;
     for (m = LELAND_OFFROAD; m <= LELAND_OFFROADT2P && k < max; m++) {
         leland_t *b = leland_create((leland_machine)m);
         char err[160];
         if (b && leland_load_zip_mem(b, zip, n, err, sizeof err) == 0 && !strstr(leland_load_log(b), "MISMATCH")) {
             out[k].cps2 = 0;
+            out[k].pm = 0;
             out[k].id = m;
             snprintf(out[k].set, sizeof out[k].set, "%s", m == LELAND_OFFROAD ? "offroad" : m == LELAND_OFFROADT ? "offroadt" : "offroadt2p");
             snprintf(out[k].label, sizeof out[k].label, "%s   [%s]", machine_name((leland_machine)m), out[k].set);
@@ -750,12 +758,22 @@ static int ap_zip_versions(const char *path, ap_zipver *out, int max) {
         }
         if (b) leland_destroy(b);
     }
-    nc = cps2_zip_variants(zip, n, ids, 40);
+    nc = cps2_zip_variants(zip, n, ids, AP_MAXVER);
     for (i = 0; i < nc && k < max; i++) {
         out[k].cps2 = 1;
+        out[k].pm = 0;
         out[k].id = ids[i];
         snprintf(out[k].set, sizeof out[k].set, "%s", cps2_set_name((cps2_machine)ids[i]));
         snprintf(out[k].label, sizeof out[k].label, "%s   [%s]", cps2_title((cps2_machine)ids[i]), out[k].set);
+        k++;
+    }
+    nc = pacman_zip_variants(zip, n, ids, AP_MAXVER);
+    for (i = 0; i < nc && k < max; i++) {
+        out[k].cps2 = 0;
+        out[k].pm = 1;
+        out[k].id = ids[i];
+        snprintf(out[k].set, sizeof out[k].set, "%s", pacman_set_name((pacman_machine)ids[i]));
+        snprintf(out[k].label, sizeof out[k].label, "%s   [%s]", pacman_title((pacman_machine)ids[i]), out[k].set);
         k++;
     }
     free(zip);
@@ -780,13 +798,17 @@ static void ap_zip_stem(const char *path, char *stem, size_t n) {
 static int ap_pick_version(const char *path, const ap_zipver *v, int nv, int interactive) {
     char stem[64];
     int i, pre = 0;
-    const char *labels[40];
+    const char *labels[AP_MAXVER];
     if (nv <= 0) return -1;
     ap_zip_stem(path, stem, sizeof stem);
     for (i = 0; i < nv; i++)
         if (strcmp(v[i].set, stem) == 0) { pre = i; break; }
+    /* puckman.zip also holds Pac-Man (Midway, the US set): start on that one. */
+    if (v[pre].pm && strcmp(stem, "puckman") == 0)
+        for (i = 0; i < nv; i++)
+            if (v[i].pm && strcmp(v[i].set, "pacman") == 0) { pre = i; break; }
     if (nv == 1 || !interactive) return pre;
-    for (i = 0; i < nv && i < 40; i++) labels[i] = v[i].label;
+    for (i = 0; i < nv && i < AP_MAXVER; i++) labels[i] = v[i].label;
     {
         const char *b1 = strrchr(path, '/'), *b2 = strrchr(path, '\\'), *bn = path;
         int r;
@@ -884,38 +906,51 @@ int main(int argc, char **argv) {
     {
         /* CPS-2 dispatch: an embedded APG1 image with a CPS-2 machine id,
            --machine avsp..., or a zip that loads as a CPS-2 set. */
-        int cps2_id = 0;
+        int cps2_id = 0, pm_id = 0;
         FILE *ov2 = NULL;
         uint32_t ov2_size = 0;
         uint8_t *ovbuf = NULL;
         if (cps2_app_is_set(machine_arg)) cps2_id = cps2_app_is_set(machine_arg);
+        else if (pacman_app_is_set(machine_arg)) pm_id = pacman_app_is_set(machine_arg);
         if (!machine_arg && overlay_open(&ov2, &ov2_size)) {
             char magic[4];
             uint8_t bb[4];
             if (fread(magic, 1, 4, ov2) == 4 && memcmp(magic, "APG1", 4) == 0 && fread(bb, 1, 4, ov2) == 4) {
                 int mid = (int)((uint32_t)bb[0] | ((uint32_t)bb[1] << 8) | ((uint32_t)bb[2] << 16) | ((uint32_t)bb[3] << 24));
-                if (cps2_is_machine(mid)) {
-                    cps2_id = mid;
+                if (cps2_is_machine(mid) || pacman_is_machine(mid)) {
+                    if (pacman_is_machine(mid)) pm_id = mid; else cps2_id = mid;
                     ovbuf = (uint8_t *)malloc(ov2_size);
                     fseek(ov2, -((long)ov2_size + 8), SEEK_END);
-                    if (ovbuf && fread(ovbuf, 1, ov2_size, ov2) != ov2_size) { free(ovbuf); ovbuf = NULL; cps2_id = 0; }
+                    if (ovbuf && fread(ovbuf, 1, ov2_size, ov2) != ov2_size) { free(ovbuf); ovbuf = NULL; cps2_id = 0; pm_id = 0; }
                 }
             }
             fclose(ov2);
         }
-        if (!cps2_id && !machine_arg && zip) {
+        if (!cps2_id && !pm_id && !machine_arg && zip) {
             /* Phase 8b: probe every supported set (the old probe only tried
                AvP Europe, so ddtod/ddsom zips fell through to the Leland
                loader and failed). Several versions -> Version Selector. */
-            static ap_zipver vers[40];
-            int nv = ap_zip_versions(zip, vers, 40);
+            static ap_zipver vers[AP_MAXVER];
+            int nv = ap_zip_versions(zip, vers, AP_MAXVER);
             if (nv > 0) {
                 int interactive = !(nframes > 0 || check || dump);
                 int pick = ap_pick_version(zip, vers, nv, interactive);
                 if (pick < 0) return 0; /* Cancel */
                 machine_arg = vers[pick].set;
                 if (vers[pick].cps2) cps2_id = vers[pick].id;
+                if (vers[pick].pm) pm_id = vers[pick].id;
             }
+        }
+        if (pm_id) {
+            char dir[1100], base[300];
+            int rc;
+            snprintf(dir, sizeof dir, "%.*s", (int)g_dir_len, g_ini);
+            snprintf(base, sizeof base, "%s", g_ini + g_dir_len);
+            { char *dot = strrchr(base, '.'); if (dot) *dot = 0; }
+            rc = pacman_app_run(argc, argv, ovbuf, ovbuf ? ov2_size : 0, ovbuf ? pm_id : 0, zip,
+                                machine_arg, nframes, framedir, script, wavpath, dir, base);
+            free(ovbuf);
+            return rc;
         }
         if (cps2_id) {
             char dir[1100], base[300];
@@ -1170,8 +1205,8 @@ int main(int argc, char **argv) {
                         /* Phase 8b: any supported zip dropped into the window:
                            list its versions (selector if several) and start
                            the chosen set in a fresh process. */
-                        static ap_zipver dv[40];
-                        int dnv = ap_zip_versions(ev.drop.file, dv, 40);
+                        static ap_zipver dv[AP_MAXVER];
+                        int dnv = ap_zip_versions(ev.drop.file, dv, AP_MAXVER);
                         if (dnv > 0) {
                             int pick = ap_pick_version(ev.drop.file, dv, dnv, 1);
                             if (pick >= 0 && ap_relaunch_with(ev.drop.file, dv[pick].set)) {
@@ -1656,8 +1691,8 @@ int main(int argc, char **argv) {
 #ifdef _WIN32
 /* Phase 8b: called by the CPS-2 window when a zip is dropped on it. */
 int ap_runtime_open_dropped(const char *zip) {
-    static ap_zipver dv[40];
-    int dnv = ap_zip_versions(zip, dv, 40);
+    static ap_zipver dv[AP_MAXVER];
+    int dnv = ap_zip_versions(zip, dv, AP_MAXVER);
     int pick;
     if (dnv <= 0) return 0;
     pick = ap_pick_version(zip, dv, dnv, 1);

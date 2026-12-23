@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.16)
-project(ArcadePort VERSION 0.7.1 LANGUAGES C)
+project(ArcadePort VERSION 0.10.0 LANGUAGES C)
 
 set(CMAKE_C_STANDARD 99)
 set(CMAKE_C_STANDARD_REQUIRED ON)
@@ -76,8 +76,22 @@ find_package(PkgConfig QUIET)
 if(PkgConfig_FOUND)
     pkg_check_modules(SDL2 IMPORTED_TARGET sdl2)
 endif()
+# Namco Pac-Man board (Phase 10): Pac-Man / Puck Man and Ms. Pac-Man families,
+# with the 3-voice Namco WSG as its own reusable audio module.
+add_library(arcadeport_pacman
+    src/boards/pacman.c
+    src/audio/namco_wsg.c
+)
+target_include_directories(arcadeport_pacman PUBLIC ${CMAKE_SOURCE_DIR}/include)
+target_link_libraries(arcadeport_pacman PUBLIC arcadeport_z80 ZLIB::ZLIB m)
+target_compile_options(arcadeport_pacman PRIVATE -Wall -Wextra)
+
+add_executable(test_pacman tests/test_pacman.c)
+target_link_libraries(test_pacman PRIVATE arcadeport_pacman)
+target_compile_options(test_pacman PRIVATE -Wall -Wextra)
+
 add_library(arcadeport_packcore src/app/packcore.c)
-target_link_libraries(arcadeport_packcore PUBLIC arcadeport_leland arcadeport_cps2)
+target_link_libraries(arcadeport_packcore PUBLIC arcadeport_leland arcadeport_cps2 arcadeport_pacman)
 target_compile_options(arcadeport_packcore PRIVATE -Wall -Wextra)
 
 add_executable(test_packcore tests/test_packcore.c)
@@ -106,19 +120,19 @@ add_executable(arcadeport_window src/backend/sdl2/main.c)
     target_include_directories(arcadeport_window PRIVATE ${CMAKE_SOURCE_DIR}/include)
     target_compile_options(arcadeport_window PRIVATE -Wall -Wextra)
 
-    add_executable(arcadeport src/app/arcadeport.c src/app/cps2_run.c src/app/controls_ui.c)
+    add_executable(arcadeport src/app/arcadeport.c src/app/cps2_run.c src/app/pacman_run.c src/app/controls_ui.c)
     if(ARCADEPORT_STATIC_SDL2)
         # Fold SDL2 (and libgcc/winpthread) into the exe: no SDL2.dll to ship.
         target_include_directories(arcadeport PRIVATE ${SDL2_STATIC_INCLUDE_DIRS})
         target_compile_options(arcadeport PRIVATE ${SDL2_STATIC_CFLAGS_OTHER})
-        target_link_libraries(arcadeport PRIVATE arcadeport_cps2 arcadeport_leland ${SDL2_STATIC_LDFLAGS} -static -s)
+        target_link_libraries(arcadeport PRIVATE arcadeport_pacman arcadeport_cps2 arcadeport_leland ${SDL2_STATIC_LDFLAGS} -static -s)
     else()
-        target_link_libraries(arcadeport PRIVATE arcadeport_cps2 arcadeport_leland PkgConfig::SDL2)
+        target_link_libraries(arcadeport PRIVATE arcadeport_pacman arcadeport_cps2 arcadeport_leland PkgConfig::SDL2)
     endif()
     target_compile_options(arcadeport PRIVATE -Wall -Wextra)
 
     if(WIN32)
-        # Windows VERSIONINFO (CompanyName DimensionSlide, version 0.7.1.0)
+        # Windows VERSIONINFO (CompanyName DimensionSlide, version 0.10.0.0)
         # on the runtime. Standalone ports are a copy of this exe with the
         # game image appended, so they carry the same metadata.
         enable_language(RC)
@@ -149,6 +163,7 @@ add_test(NAME z80_unit COMMAND test_z80)
 add_test(NAME i186_unit COMMAND test_i186)
 add_test(NAME leland_board COMMAND test_leland)
 add_test(NAME packcore COMMAND test_packcore)
+add_test(NAME pacman_board COMMAND test_pacman)
 if(SDL2_FOUND)
     add_test(NAME arcadeport_demo COMMAND arcadeport --demo)
 endif()

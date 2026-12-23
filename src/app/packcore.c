@@ -1,11 +1,10 @@
 #include "arcadeport/packcore.h"
 #include "arcadeport/boards/cps2.h"
+#include "arcadeport/boards/pacman.h"
 #include <zlib.h>
 
 #define NCPS2 33
 static const ap_game g_cps2_games[NCPS2];
-static int cps2_set_ok(int id, const uint8_t *zip, size_t zn);
-
 static int cps2_set_ok(int id, const uint8_t *zip, size_t zn);
 
 #include <stdarg.h>
@@ -24,6 +23,45 @@ static int cps2_set_ok(int id, const uint8_t *zip, size_t zn);
 #define AP_SEP '/'
 #endif
 
+/* Namco Pac-Man board (Phase 10): the table is built once from the board's
+   own set list (names and titles only). */
+#define NPM_MAX 64
+static ap_game g_pm_games[NPM_MAX];
+static char g_pm_exe[NPM_MAX][64];
+static int g_pm_n;
+static void pm_init(void) {
+    int i, k;
+    if (g_pm_n) return;
+    g_pm_n = pacman_set_count();
+    if (g_pm_n > NPM_MAX) g_pm_n = NPM_MAX;
+    for (i = 0; i < g_pm_n; i++) {
+        const char *t = pacman_title((pacman_machine)(PACMAN_FIRST + i));
+        size_t o = 0;
+        int up = 0;
+        for (k = 0; t[k] && o + 1 < sizeof g_pm_exe[i]; k++) {
+            char c = t[k];
+            if ((c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9')) {
+                if (up && o && g_pm_exe[i][o - 1] != '_') g_pm_exe[i][o++] = '_';
+                up = 0;
+                g_pm_exe[i][o++] = c;
+            } else if (c == '(' || c == ',' || c == ' ') up = 1;
+        }
+        g_pm_exe[i][o] = 0;
+        g_pm_games[i].machine = (leland_machine)(PACMAN_FIRST + i);
+        g_pm_games[i].set = pacman_set_name((pacman_machine)(PACMAN_FIRST + i));
+        g_pm_games[i].title = pacman_title((pacman_machine)(PACMAN_FIRST + i));
+        g_pm_games[i].exe_name = g_pm_exe[i];
+    }
+}
+
+int ap_is_pacman(leland_machine machine) { return pacman_is_machine((int)machine); }
+
+const char *ap_board_label(const ap_game *g) {
+    if (g && ap_is_cps2(g->machine)) return "Capcom CPS-2";
+    if (g && ap_is_pacman(g->machine)) return "Namco Pac-Man";
+    return AP_BOARD_FAMILY;
+}
+
 static const ap_game g_games[] = {
     {LELAND_OFFROAD, "offroad", "Super Off-Road", "SuperOffRoad"},
     {LELAND_OFFROADT, "offroadt", "Super Off-Road Track-Pak", "SuperOffRoadTrackPak"},
@@ -38,6 +76,9 @@ const ap_game *ap_game_for(leland_machine machine) {
         if (g_games[i].machine == machine) return &g_games[i];
     for (i = 0; i < NCPS2; i++)
         if ((int)g_cps2_games[i].machine == (int)machine) return &g_cps2_games[i];
+    pm_init();
+    for (i = 0; i < g_pm_n; i++)
+        if ((int)g_pm_games[i].machine == (int)machine) return &g_pm_games[i];
     return NULL;
 }
 
@@ -48,6 +89,9 @@ const ap_game *ap_game_by_set(const char *set) {
         if (strcmp(g_cps2_games[i].set, set) == 0) return &g_cps2_games[i];
     for (i = 0; i < NGAMES; i++)
         if (strcmp(g_games[i].set, set) == 0) return &g_games[i];
+    pm_init();
+    for (i = 0; i < g_pm_n; i++)
+        if (strcmp(g_pm_games[i].set, set) == 0) return &g_pm_games[i];
     return NULL;
 }
 
@@ -260,6 +304,20 @@ static const char *supported_list =
     "  - Super Off-Road (offroad.zip)\n"
     "  - Super Off-Road Track-Pak (offroadt.zip)\n";
 
+/* Preferred set of a zip: Pac-Man (Midway), else Ms. Pac-Man, else the first. */
+static const ap_game *pm_default(const uint8_t *zip, size_t size) {
+    static const char *pref[2] = {"pacman", "mspacman"};
+    int i, k;
+    pm_init();
+    for (k = 0; k < 2; k++)
+        for (i = 0; i < g_pm_n; i++)
+            if (strcmp(g_pm_games[i].set, pref[k]) == 0 && pacman_zip_set_ok((pacman_machine)(PACMAN_FIRST + i), zip, size))
+                return &g_pm_games[i];
+    for (i = 0; i < g_pm_n; i++)
+        if (pacman_zip_set_ok((pacman_machine)(PACMAN_FIRST + i), zip, size)) return &g_pm_games[i];
+    return NULL;
+}
+
 void ap_identify_mem(const uint8_t *zip, size_t size, const char *filename, ap_ident *out) {
     zent *list = NULL;
     int n = 0, i, best = -1, complete_best = -1;
@@ -309,6 +367,35 @@ void ap_identify_mem(const uint8_t *zip, size_t size, const char *filename, ap_i
                 pick->title, out->also[0] ? "\nOther regions in this zip: " : "", out->also,
                 nv > 1 ? "\nPick the region/version to port." : "");
             return;
+        }
+        {
+            /* Namco Pac-Man board: Pac-Man / Puck Man and Ms. Pac-Man families.
+               puckman.zip defaults to Pac-Man (Midway, the US set); a zip named
+               like one of its sets (mspacman.zip) defaults to that set. */
+            const ap_game *pm_pick = NULL;
+            int nvp = 0;
+            pm_init();
+            for (i = 0; i < g_pm_n; i++) {
+                if (!pacman_zip_set_ok((pacman_machine)(PACMAN_FIRST + i), zip, size)) continue;
+                nvp++;
+                if (strcmp(stem, g_pm_games[i].set) == 0 && strcmp(stem, "puckman") != 0) { pm_pick = &g_pm_games[i]; break; }
+            }
+            if (!pm_pick && nvp) pm_pick = pm_default(zip, size);
+            if (pm_pick) {
+                out->status = AP_ID_OK;
+                out->game = pm_pick;
+                for (i = 0; i < g_pm_n; i++) {
+                    if (&g_pm_games[i] == pm_pick || !pacman_zip_set_ok((pacman_machine)(PACMAN_FIRST + i), zip, size)) continue;
+                    if (strlen(out->also) + strlen(g_pm_games[i].set) + 4 > 200) { strncat(out->also, ", ...", sizeof out->also - strlen(out->also) - 1); break; }
+                    if (out->also[0]) strncat(out->also, ", ", sizeof out->also - strlen(out->also) - 1);
+                    strncat(out->also, g_pm_games[i].set, sizeof out->also - strlen(out->also) - 1);
+                }
+                fmt(out->rom_check, sizeof out->rom_check, "OK - all ROMs and PROMs present, CRCs match MAME");
+                fmt(out->message, sizeof out->message, "%s is ready to port (Namco Pac-Man board).%s%s%s",
+                    pm_pick->title, out->also[0] ? "\nOther versions in this zip: " : "", out->also,
+                    nvp > 1 ? "\nPick the version to port." : "");
+                return;
+            }
         }
     }
     if (complete_best >= 0) {
@@ -403,6 +490,101 @@ static int write_readme(const char *outdir, const ap_game *g, const char *file_n
     return 0;
 }
 
+static int write_readme_pacman(const char *outdir, const ap_game *g, const char *file_name) {
+    char path[1100], stem[256];
+    char *dot;
+    FILE *f;
+    fmt(stem, sizeof stem, "%s", file_name);
+    dot = strrchr(stem, '.');
+    if (dot) *dot = 0;
+    fmt(path, sizeof path, "%s%c%s README.txt", outdir, AP_SEP, stem);
+    f = ap_fopen(path, "wb");
+    if (!f) return -1;
+    fprintf(f,
+            "%s - private standalone copy built with ArcadePort\r\n"
+            "\r\n"
+            "This is a personal copy made from your own MAME zip. It contains the\r\n"
+            "game's ROM data: do not upload or share it.\r\n"
+            "\r\n"
+            "Run %s. It boots straight into the game; no zip is needed.\r\n"
+            "Files it creates next to itself (keep the folder writable):\r\n"
+            "  %s.ini   window size, fullscreen, video/audio/controls settings\r\n"
+            "  %s.log   load report and timing lines\r\n"
+            "\r\n"
+            "The picture is portrait 224x288, like the upright cabinet. The window opens\r\n"
+            "at about half the screen height; drag its border to resize (it keeps the\r\n"
+            "shape), or press Alt+Enter for fullscreen. Video > Integer scale keeps\r\n"
+            "every pixel the same size.\r\n"
+            "Keys: arrows move, 5 coin, 1 / 2 start 1 / 2 players. Player 2: R F D G.\r\n"
+            "Game > Controls... (Input menu) rebinds keys and gamepads for both players.\r\n",
+            g->title, file_name, stem, stem);
+    fclose(f);
+    return 0;
+}
+
+static int pack_pacman(const ap_pack_opts *o, const ap_game *g, char *out_path, size_t out_n, char *msg, size_t msg_n) {
+    pacman_t *b;
+    uint8_t *zip;
+    size_t zn = 0;
+    char err[200], path[1100];
+    FILE *exe;
+    long at0, at1;
+    uint32_t size;
+    uint8_t tail[8];
+    zip = ap_read_file(o->zip_path, &zn);
+    if (!zip) { fmt(msg, msg_n, "Could not read %s.", o->zip_path); return -1; }
+    b = pacman_create((pacman_machine)(int)o->machine);
+    if (!b) { free(zip); fmt(msg, msg_n, "Out of memory."); return -1; }
+    if (pacman_load_zip_mem(b, zip, zn, err, sizeof err) != 0) {
+        free(zip); pacman_destroy(b);
+        fmt(msg, msg_n, "The zip could not be loaded: %s.", err);
+        return -1;
+    }
+    free(zip);
+    if (strstr(pacman_load_log(b), "MISMATCH") || strstr(pacman_load_log(b), "MISSING")) {
+        fmt(msg, msg_n, "ROM check failed (a ROM is missing or differs from the MAME set); nothing was written.");
+        pacman_destroy(b);
+        return -1;
+    }
+    if (ap_mkdirs(o->outdir) != 0) {
+        fmt(msg, msg_n, "Could not create or write to the folder %s.", o->outdir);
+        pacman_destroy(b);
+        return -1;
+    }
+    fmt(path, sizeof path, "%s%c%s", o->outdir, AP_SEP, o->file_name);
+    exe = ap_fopen(path, "wb");
+    if (!exe) {
+        fmt(msg, msg_n, "Could not write %s (is it still running?).", path);
+        pacman_destroy(b);
+        return -1;
+    }
+    if (fwrite(o->runtime, 1, o->runtime_size, exe) != o->runtime_size) goto fail;
+    at0 = ftell(exe);
+    if (pacman_write_gamebin(b, exe) != 0) goto fail;
+    at1 = ftell(exe);
+    size = (uint32_t)(at1 - at0);
+    tail[0] = (uint8_t)size; tail[1] = (uint8_t)(size >> 8);
+    tail[2] = (uint8_t)(size >> 16); tail[3] = (uint8_t)(size >> 24);
+    memcpy(tail + 4, "APGX", 4);
+    if (fwrite(tail, 1, 8, exe) != 8) goto fail;
+    if (fclose(exe) != 0) { exe = NULL; goto fail; }
+#ifndef _WIN32
+    chmod(path, 0755);
+#endif
+    write_readme_pacman(o->outdir, g, o->file_name);
+    if (out_path) fmt(out_path, out_n, "%s", path);
+    fmt(msg, msg_n, "Built %s: %s (%lu bytes, game image %u bytes).",
+        g->title, path, (unsigned long)(o->runtime_size + size + 8), size);
+    pacman_destroy(b);
+    return 0;
+fail:
+    if (exe) fclose(exe);
+    remove(path);
+    fmt(msg, msg_n, "Writing %s failed (disk full or no permission?).", path);
+    pacman_destroy(b);
+    return -1;
+}
+
 static int pack_cps2(const ap_pack_opts *o, const ap_game *g, char *out_path, size_t out_n, char *msg, size_t msg_n) {
     cps2_t *b;
     uint8_t *zip;
@@ -482,6 +664,9 @@ int ap_pack(const ap_pack_opts *o, char *out_path, size_t out_n, char *msg, size
         if (out_path && out_n) out_path[0] = 0;
         return pack_cps2(o, g, out_path, out_n, msg, msg_n);
     }
+    if (g && ap_is_pacman(g->machine) && o->runtime && o->runtime_size && o->file_name && o->file_name[0] &&
+        !strchr(o->file_name, '/') && !strchr(o->file_name, '\\') && !ap_has_trailer(o->runtime, o->runtime_size))
+        return pack_pacman(o, g, out_path, out_n, msg, msg_n);
     if (!g || !o->runtime || !o->runtime_size || !o->file_name || !o->file_name[0]) {
         fmt(msg, msg_n, "Nothing to build: missing game, runtime or file name.");
         return -1;
@@ -611,7 +796,7 @@ static const ap_game g_cps2_games[] = {
 };
 /* NCPS2 is defined at the top of this file. */
 
-static const ap_game *all_games[NGAMES + NCPS2];
+static const ap_game *all_games[NGAMES + NCPS2 + NPM_MAX];
 
 int ap_is_cps2(leland_machine machine) { return cps2_is_machine((int)machine); }
 
@@ -619,7 +804,9 @@ const ap_game *ap_games(int *count) {
     int i;
     for (i = 0; i < NGAMES; i++) all_games[i] = &g_games[i];
     for (i = 0; i < NCPS2; i++) all_games[NGAMES + i] = &g_cps2_games[i];
-    if (count) *count = NGAMES + NCPS2;
+    pm_init();
+    for (i = 0; i < g_pm_n; i++) all_games[NGAMES + NCPS2 + i] = &g_pm_games[i];
+    if (count) *count = NGAMES + NCPS2 + g_pm_n;
     return all_games[0];
 }
 
@@ -643,6 +830,9 @@ int ap_variants_mem(const uint8_t *zip, size_t zn, const ap_game **out, int max)
     }
     for (i = 0; i < NCPS2 && n < max; i++)
         if (cps2_set_ok(16 + i, zip, zn)) out[n++] = &g_cps2_games[i];
+    pm_init();
+    for (i = 0; i < g_pm_n && n < max; i++)
+        if (pacman_zip_set_ok((pacman_machine)(PACMAN_FIRST + i), zip, zn)) out[n++] = &g_pm_games[i];
     return n;
 }
 

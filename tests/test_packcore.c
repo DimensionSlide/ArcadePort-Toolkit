@@ -5,6 +5,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 #include <zlib.h>
 
 static int failures;
@@ -137,7 +138,32 @@ int main(void) {
     }
     n = 0;
     ap_games(&n);
-    expect(n == 36 && ap_game_by_set("offroadt") && !ap_game_by_set("dino"), "game table");
+    expect(n >= 36 + 40 && ap_game_by_set("offroadt") && ap_game_by_set("pacman") && ap_game_by_set("mspacman") &&
+           ap_board_label(ap_game_by_set("pacman")) && !strcmp(ap_board_label(ap_game_by_set("pacman")), "Namco Pac-Man") &&
+           ap_is_pacman(ap_game_by_set("mspacman")->machine) && !ap_game_by_set("dino"), "game table");
+    {
+        /* Real puckman.zip / mspacman.zip (only when ARCADEPORT_TEST_ROMS is set):
+           the default set, the family list and the fast scan. */
+        const char *dir = getenv("ARCADEPORT_TEST_ROMS");
+        if (dir && dir[0]) {
+            char pth[1100];
+            ap_ident pid;
+            clock_t t0;
+            double ms;
+            const ap_game *vv[64];
+            snprintf(pth, sizeof pth, "%s/puckman.zip", dir);
+            t0 = clock();
+            ap_identify_file(pth, &pid);
+            ms = (double)(clock() - t0) * 1000.0 / CLOCKS_PER_SEC;
+            expect(pid.status == AP_ID_OK && pid.game && !strcmp(pid.game->set, "pacman"), "puckman.zip identifies as Pac-Man (Midway) by default");
+            expect(strstr(pid.also, "puckman") != NULL, "puckman.zip lists the other sets");
+            expect(ms < 20.0 + 40.0, "puckman.zip identify (file read + scan) is fast");
+            expect(ap_variants_file(pth, vv, 64) >= 30, "puckman.zip has 30+ versions");
+            snprintf(pth, sizeof pth, "%s/mspacman.zip", dir);
+            ap_identify_file(pth, &pid);
+            expect(pid.status == AP_ID_OK && pid.game && !strcmp(pid.game->set, "mspacman"), "mspacman.zip identifies as Ms. Pac-Man by default");
+        }
+    }
     if (failures) {
         fprintf(stderr, "%d failure(s)\n", failures);
         return 1;

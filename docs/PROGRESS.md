@@ -3,6 +3,102 @@
 Newest first. Each entry is a date, what was done, what works, what does not
 work yet, and what is next.
 
+## 2026-12-22 - Phase 10 (Board family #3, step A): Namco Pac-Man board
+
+### Done
+
+- **New reusable modules**
+  - `src/audio/namco_wsg.c` / `include/arcadeport/namco_wsg.h`: the Namco WSG
+    (waveform sound generator), a 3-voice 4-bit wavetable chip. It runs at
+    96 kHz, is mixed at 192 kHz like MAME, then area-averaged down to 44.1 or
+    48 kHz so the 4-bit waves come out clean. Standalone (no board, SDL or file
+    access), so Galaga and other Namco boards can reuse it with their own
+    register maps in step B.
+  - `src/boards/pacman.c` / `include/arcadeport/boards/pacman.h`: Z80 at
+    3.072 MHz, 60.606 Hz vblank interrupt in IM 2 (the vector byte is latched
+    by `OUT (0),A`; `irq_vec` was added to the shared Z80 core, 3 lines),
+    2 KB video RAM, 8 sprites, colour PROMs, tile and sprite ROM decode, WSG
+    registers, DIP defaults, P1/P2 inputs. Output is the portrait 224x288 picture.
+  - Ms. Pac-Man aux board (decrypted u5/u6/u7 overlay, 40 patches, address
+    traps) checked against MAME by running both games, frame by frame.
+  - `src/boards/pacman_sets.inc`: generated table of 44 sets (names, offsets,
+    sizes, CRC-32 only; no ROM data). puckman.zip (MAME 0.289 merged) gives 31
+    sets (`pacman` default, `puckman`, `puckmanb`, `pacmanf`, `hangly`,
+    `newpuckx`, ...), mspacman.zip gives 13 (`mspacman` default, `mspacmnf`,
+    `mspacmab`, `pacgal`, ...). Merged zips keep shared ROMs in whichever clone
+    folder came first, so files are found by CRC-32 and size anywhere in the
+    archive. Five sets that stayed blank in a boot test (`puckmanb3`,
+    `crockmnf`, `pacmanfm`, `mspacmbmc`, `mspacmane2`) and the encrypted
+    `mspacmbe` are left out on purpose.
+- **Fast scan**: `pacman_zip_set_ok` / `pacman_zip_variants` read only the zip
+  Central Directory (stored sizes and CRC-32s). Both zips identify in about 1 ms.
+- **Runtime** (`src/app/pacman_run.c`): portrait window, about half the usable
+  screen height at first launch (whole multiples of 224x288, at least 2x);
+  drawn menu bar Game / Video / Input / Audio; Video: Integer scale (default
+  on, nearest-neighbour), CRT effect (darkens the gaps between the native
+  scanlines, which are vertical columns on the turned monitor; off by default),
+  Fullscreen (Alt+Enter), FPS; Input: Controls... (shared dialog, P1/P2 tabs
+  with Up Down Left Right Coin Start, keyboard and gamepad, wizards, saved in
+  the .ini) and Default controls; Audio: Volume and Mute. Windows resize lock
+  (WM_SIZING) keeps 224:288 and snaps to whole multiples with Integer scale on.
+  Zips can be dropped on arcadeport.exe or on the open window; several sets in
+  a zip open the Version Selector (puckman.zip starts on Pac-Man Midway,
+  mspacman.zip on Ms. Pac-Man). Standalone ports (APG1 + APGX trailer) work
+  from the Builder and `arcadeport-pack`; Builder board label "Namco Pac-Man".
+- **Upright cabinet input choice**: the P2 stick is merged into the P1 stick
+  bits (IN0) like the real upright; 4-way, newest direction wins; flip-screen
+  is ignored. P1 arrows 5 1; P2 R F D G 6 2; pads D-pad/stick, Back = coin,
+  Start.
+- **Checked against MAME 0.276** (native Debian build driven by a Lua script
+  under Xvfb, same inputs, same frames)
+  - `pacman`: attract and coined-up maze start identical to MAME, 0 of 64,512
+    pixels differ (frames 299, 599, 719). `puckman` and `pacmanso` also 0 diff.
+  - `mspacman`: 0 diff at frame 599 and 720 (maze start); 66 pixels at 299
+    (a sprite frame in the title). Gameplay: 1-2 frame sprite animation timing
+    differences and 100-700 pixels where Ms. Pac-Man's ghosts take a different
+    path (the game's random number generator depends on exact timing), maze,
+    dots, score and Ms. Pac-Man identical.
+  - Single-frame differences (60-240 pixels) appear while the maze is being
+    drawn, because the Z80 is mid-routine at the snapshot; the Z80 core's
+    indexed and repeated-instruction timings are approximate.
+  - Screenshots: `/workspace/screenshots-phase10/pacman_maze.png` and
+    `mspacman_maze.png` (MAME | ArcadePort | difference).
+  - Audio: coin chime and start jingle are audible, no clipping, standalone
+    port output byte-identical to the zip run. Not compared sample by sample
+    with MAME.
+  - All 44 sets boot in a headless test (lit pixels, 6+ colours).
+- **Tests**: `test_pacman` (new: set table, WSG synthetic wave and volume,
+  boot, picture, audio and 20 ms scan checks on real zips when
+  `ARCADEPORT_TEST_ROMS` points at a folder with puckman.zip / mspacman.zip,
+  skipped otherwise) and `test_packcore` (extended). Linux ctest 11/11 pass,
+  including zexdoc and zexall (the Z80 change did not alter them).
+- **Windows build**: cross-compiled with mingw-w64 (static SDL2, VERSIONINFO
+  0.10.0.0). `objdump -p` lists only built-in Windows DLLs on all three exes.
+  Release zip (ROM-free):
+  `/workspace/porting-toolkit/releases/arcadeport-windows-phase10.zip`.
+- This box has no root, so the toolchain came from unpacked Debian packages
+  (cmake, mingw-w64, mingw zlib, SDL2 headers); the build used a small wrapper
+  toolchain file that includes `cmake/mingw-w64.cmake` and only moves the
+  sysroot. The repo files are unchanged by that.
+
+### What does not work yet
+
+- The Windows exes were cross-built, not run: no Wine on this box, so the drawn
+  menus, the Controls dialog, the resize lock and the Builder are untested on
+  Windows. The runtime window was run on Linux under Xvfb (menus draw, the
+  picture shows).
+- Ms. Pac-Man ghost paths and some animation frames differ from MAME in
+  long gameplay (see above); the game plays correctly.
+- Not done: sample-level audio comparison with MAME, service/test-mode inputs,
+  cocktail (flip-screen) mode, the six sets listed above.
+
+### Next
+
+- Owner test on Windows 10.
+- Step B: Galaga (Namco 06xx/51xx/53xx/54xx custom chips; `namco51.zip`,
+  `namco53.zip`, `namco54.zip` are already in the private ROM folder). The WSG
+  module is ready to take the Galaga register map.
+
 ## 2026-12-22 - Phase 9: optional No Spell-Pause for ddtod / ddsom
 
 ### Done

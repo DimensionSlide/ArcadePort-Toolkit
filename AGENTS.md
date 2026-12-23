@@ -80,6 +80,7 @@ docs/examples/*.txt         analyzer reports for avsp, dino, offroad, offroadt
 include/arcadeport/         public headers (packcore.h, boards/*.h, z80.h, i186.h ...)
 src/app/arcadeport.c        SDL2 runtime: window, menus, 4:3 resize, FPS, ini, CLI, Leland loop
 src/app/cps2_run.c          CPS-2 path of the runtime (stereo audio, qsound.zip lookup, APGX)
+src/app/pacman_run.c        Namco Pac-Man board path of the runtime (portrait window, menus, mono audio, APGX)
 src/app/packcore.c          shared zip identification (CRC), region list, packing, compat reader
 src/app/pack.c              arcadeport-pack CLI
 src/gui/builder_win32.c     ArcadePortBuilder.exe (Win32 GUI)
@@ -91,6 +92,8 @@ src/boards/leland_snd.c     Leland 80186 sound board
 src/boards/leland_zip.c     zip/CRC helpers used by the loaders
 src/boards/eeprom93.c       93C46 EEPROM
 src/boards/ay8910.c         AY-3-8910 PSG
+src/boards/pacman.c         Namco Pac-Man board: Pac-Man, Puck Man, Ms. Pac-Man families (pacman_sets.inc = generated set table)
+src/audio/namco_wsg.c       Namco WSG 3-voice sound chip (standalone, reusable)
 src/boards/cps2.c           CPS-2 board (see below)
 src/boards/cps2crypt.c      CPS-2 opcode decryption (ported from MAME cps2crypt.cpp, BSD-3-Clause)
 src/boards/qsound_hle.c     QSound HLE (16 PCM + 3 ADPCM voices, panning, echo)
@@ -116,7 +119,8 @@ tests/                      unit tests (synthetic data only)
 | `i186_sst` | shared lib | `i186_exec.c`, `i186_flat.c` |
 | `arcadeport_leland` | static lib | `leland.c`, `leland_snd.c`, `leland_zip.c`, `eeprom93.c`, `ay8910.c`; links z80, i186, ZLIB |
 | `arcadeport_cps2` | static lib (only if SDL2 found) | `cps2.c`, `cps2crypt.c`, `qsound_hle.c`, Musashi `m68kcpu.c`, `m68kops.c`, `softfloat.c`; links leland, z80, ZLIB, m |
-| `arcadeport_packcore` | static lib | `src/app/packcore.c`; links leland, cps2 |
+| `arcadeport_pacman` | static lib | `pacman.c`, `namco_wsg.c`; links z80, ZLIB, m |
+| `arcadeport_packcore` | static lib | `src/app/packcore.c`; links leland, cps2, pacman |
 | `arcadeport-pack` | exe | `src/app/pack.c` |
 | `arcadeport` | exe (if SDL2 found) | `arcadeport.c`, `cps2_run.c`; SDL2 dynamic or static |
 | `arcadeport_window` | exe | `src/backend/sdl2/main.c` |

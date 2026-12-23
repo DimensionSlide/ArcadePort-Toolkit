@@ -54,7 +54,7 @@ static int g_have_id;
 static wchar_t g_zip[1024];
 static wchar_t g_last_exe[1200];
 static wchar_t g_dir[1024];
-static const ap_game *g_var[40];
+static const ap_game *g_var[64];
 static int g_nvar;
 static const ap_game *g_sel;
 static ap_compat *g_compat; /* folder of this exe, with trailing backslash */
@@ -66,7 +66,7 @@ typedef struct scan_job {
     wchar_t path[1024];
     char u8[2048];
     ap_ident id;
-    const ap_game *var[40];
+    const ap_game *var[64];
     int nvar;
 } scan_job;
 
@@ -189,7 +189,7 @@ static void select_region(int idx) {
     if (idx < 0 || idx >= g_nvar) return;
     g_sel = g_var[idx];
     set_text_utf8(ID_GAME, g_sel->title);
-    snprintf(line, sizeof line, "%s (MAME set \"%s\")", ap_is_cps2(g_sel->machine) ? "Capcom CPS-2" : AP_BOARD_FAMILY, g_sel->set);
+    snprintf(line, sizeof line, "%s (MAME set \"%s\")", ap_board_label(g_sel), g_sel->set);
     set_text_utf8(ID_BOARD, line);
     swprintf(name, 300, L"%hs.exe", g_sel->exe_name);
     SetWindowTextW(ctl(ID_OUTNAME), name);
@@ -207,7 +207,7 @@ static void fill_regions(const char *zip_u8, const scan_job *job) {
         if (job) {
             g_nvar = job->nvar;
             memcpy(g_var, job->var, sizeof g_var);
-        } else g_nvar = ap_variants_file(zip_u8, g_var, 40);
+        } else g_nvar = ap_variants_file(zip_u8, g_var, 64);
     }
     for (i = 0; i < g_nvar; i++) {
         wchar_t w[300];
@@ -261,7 +261,7 @@ static void busy_end(const wchar_t *status, int ok) {
 static unsigned __stdcall scan_thread(void *arg) {
     scan_job *j = (scan_job *)arg;
     ap_identify_file(j->u8, &j->id);
-    j->nvar = j->id.status == AP_ID_OK ? ap_variants_file(j->u8, j->var, 40) : 0;
+    j->nvar = j->id.status == AP_ID_OK ? ap_variants_file(j->u8, j->var, 64) : 0;
     PostMessageW(g_main, WM_APP_SCAN_DONE, 0, (LPARAM)j);
     return 0;
 }
@@ -282,7 +282,7 @@ static void load_zip(const wchar_t *path) {
     th = _beginthreadex(NULL, 0, scan_thread, j, 0, NULL);
     if (!th) { /* no thread: fall back to scanning here */
         ap_identify_file(j->u8, &j->id);
-        j->nvar = j->id.status == AP_ID_OK ? ap_variants_file(j->u8, j->var, 40) : 0;
+        j->nvar = j->id.status == AP_ID_OK ? ap_variants_file(j->u8, j->var, 64) : 0;
         PostMessageW(g_main, WM_APP_SCAN_DONE, 0, (LPARAM)j);
         return;
     }
@@ -299,7 +299,7 @@ static void scan_done(scan_job *j) {
     if (g_id.game) {
         wchar_t name[300];
         set_text_utf8(ID_GAME, g_id.game->title);
-        snprintf(line, sizeof line, "%s (MAME set \"%s\")", AP_BOARD_FAMILY, g_id.game->set);
+        snprintf(line, sizeof line, "%s (MAME set \"%s\")", ap_board_label(g_id.game), g_id.game->set);
         set_text_utf8(ID_BOARD, line);
         swprintf(name, 300, L"%hs.exe", g_id.game->exe_name);
         SetWindowTextW(ctl(ID_OUTNAME), name);
@@ -544,7 +544,7 @@ static void create_controls(void) {
 
     mk(L"EDIT", L"", ES_MULTILINE | ES_READONLY | ES_AUTOVSCROLL | WS_VSCROLL, WS_EX_CLIENTEDGE,
        12, 808, 616, 94, ID_LOG, NULL);
-    log_utf8("ArcadePort Builder - supported now: Super Off-Road, Super Off-Road Track-Pak (Leland board); Alien vs. Predator (Capcom CPS-2, six regions).");
+    log_utf8("ArcadePort Builder - supported now: Super Off-Road, Super Off-Road Track-Pak (Leland board); Alien vs. Predator (Capcom CPS-2, six regions); Pac-Man, Puck Man and Ms. Pac-Man families (Namco Pac-Man board).");
     update_buttons();
 }
 

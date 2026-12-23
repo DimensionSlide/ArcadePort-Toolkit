@@ -788,7 +788,7 @@ static void service_interrupts(z80_t *c) {
         c->q = 0;
         push16(c, c->pc);
         if (c->im == 2) {
-            uint16_t vec = (uint16_t)((c->i << 8) | 0xff);
+            uint16_t vec = (uint16_t)((c->i << 8) | (c->irq_vec_set ? c->irq_vec : 0xff));
             uint16_t dest = read16(c, vec);
             c->pc = dest;
             c->wz = dest;

@@ -292,6 +292,12 @@ target_link_libraries(test_adsp2105 PRIVATE arcadeport_adsp2105)
 target_compile_options(test_adsp2105 PRIVATE -Wall -Wextra)
 
 # Konami 053248 CPU + GX072 The Simpsons board (Phase 17)
+add_library(arcadeport_i960 src/cpu/i960.c)
+target_include_directories(arcadeport_i960 PUBLIC include)
+if (NOT MSVC)
+    target_link_libraries(arcadeport_i960 PUBLIC m)
+endif()
+
 add_library(arcadeport_konami_cpu
     src/cpu/konami_cpu.c
 )
@@ -364,6 +370,10 @@ add_test(NAME tms34010_unit COMMAND test_tms34010)
 add_test(NAME adsp2105_unit COMMAND test_adsp2105)
 add_test(NAME midtunit_board COMMAND test_midtunit)
 add_test(NAME konami_cpu_unit COMMAND test_konami_cpu)
+
+add_executable(test_i960 tests/test_i960.c)
+target_link_libraries(test_i960 PRIVATE arcadeport_i960)
+add_test(NAME i960_unit COMMAND test_i960)
 add_test(NAME simpsons_board COMMAND test_simpsons)
 if(SDL2_FOUND)
     add_test(NAME arcadeport_demo COMMAND arcadeport --demo)

@@ -1018,7 +1018,7 @@ void ap_identify_mem(const uint8_t *zip, size_t size, const char *filename, ap_i
                 if (!mt_pick && strcmp(stem, g_mt_games[i].set) == 0) mt_pick = &g_mt_games[i];
             }
             for (i = 0; !mt_pick && nvc && i < g_mt_n; i++)
-                if ((strcmp(g_mt_games[i].set, "mk") == 0 || strcmp(g_mt_games[i].set, "nbajam") == 0) && midtunit_zip_set_ok((midtunit_machine)(MIDTUNIT_FIRST + i), zip, size)) mt_pick = &g_mt_games[i];
+                if ((strcmp(g_mt_games[i].set, "mk") == 0 || strcmp(g_mt_games[i].set, "nbajam") == 0 || strcmp(g_mt_games[i].set, "mk2") == 0) && midtunit_zip_set_ok((midtunit_machine)(MIDTUNIT_FIRST + i), zip, size)) mt_pick = &g_mt_games[i];
             for (i = 0; !mt_pick && nvc && i < g_mt_n; i++)
                 if (midtunit_zip_set_ok((midtunit_machine)(MIDTUNIT_FIRST + i), zip, size)) mt_pick = &g_mt_games[i];
             if (mt_pick) {

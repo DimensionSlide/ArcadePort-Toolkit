@@ -77,7 +77,7 @@ static midtunit_t *load_zip_any(const char *zip, int prefer, char *err, size_t e
     for (i = 0; i < nv; i++)
         if (strcmp(stem, midtunit_set_name(ids[i])) == 0) order[no++] = ids[i];
     for (i = 0; i < nv; i++)
-        if (strcmp(midtunit_set_name(ids[i]), "mk") == 0 || strcmp(midtunit_set_name(ids[i]), "nbajam") == 0) order[no++] = ids[i];
+        if (strcmp(midtunit_set_name(ids[i]), "mk") == 0 || strcmp(midtunit_set_name(ids[i]), "nbajam") == 0 || strcmp(midtunit_set_name(ids[i]), "mk2") == 0) order[no++] = ids[i];
     for (i = 0; i < nv; i++) order[no++] = ids[i];
     for (i = 0; i < no; i++) {
         b = midtunit_create((midtunit_machine)order[i]);
@@ -214,12 +214,16 @@ static void nv_load_or_init(midtunit_t *b) {
         int i, total = 105;
         midtunit_machine mid = midtunit_machine_id(b);
         int is_nba = midtunit_is_nbajam(mid);
+        int is_mk2 = midtunit_is_mk2(mid);
         int is_nba_early = is_nba && strcmp(midtunit_set_name(mid), "nbajam") != 0;
         midtunit_controls c;
         if (is_nba) total = is_nba_early ? 820 : 65;
+        else if (is_mk2) total = 640;
         for (i = 0; i < total; i++) {
             memset(&c, 0, sizeof c);
-            if (!is_nba) {
+            if (is_mk2) {
+                if (i >= 580 && i <= 600) c.start[0] = 1;
+            } else if (!is_nba) {
                 if (i >= 100 && i <= 102) c.btn[0][0] = 1;
             } else if (!is_nba_early) {
                 if (i >= 50 && i <= 55) c.btn[0][0] = 1;

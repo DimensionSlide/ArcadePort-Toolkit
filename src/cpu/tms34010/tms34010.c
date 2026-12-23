@@ -548,6 +548,14 @@ int tms34010_step(tms34010_t *cpu)
     return ran;
 }
 
+void tms34010_abort_timeslice(tms34010_t *cpu)
+{
+    if (cpu->executing && cpu->icount > 0) {
+        cpu->aborted_cycles += cpu->icount;
+        cpu->icount = 0;
+    }
+}
+
 int tms34010_run(tms34010_t *cpu, int cycles)
 {
     if (cycles <= 0) return 0;
@@ -560,6 +568,7 @@ int tms34010_run(tms34010_t *cpu, int cycles)
         cpu->pc = tms_rlong(cpu, 0xffffffe0u) & 0xfffffff0u;
     }
     cpu->icount = cycles;
+    cpu->aborted_cycles = 0;
     cpu->executing = 1;
     tms_check_interrupt(cpu);
     if (!cpu->trace_cb) {
@@ -574,12 +583,14 @@ int tms34010_run(tms34010_t *cpu, int cycles)
             uint16_t op;
             cpu->ppc = cpu->pc;
             op = tms_ropcode(cpu);
-            cpu->trace_cb(cpu->ctx, cpu->ppc, op);
+            if (cpu->trace_cb) cpu->trace_cb(cpu->ctx, cpu->ppc, op);
             s_opcode_table[op >> 4](cpu, op);
         } while (cpu->icount > 0);
     }
     cpu->executing = 0;
-    int ran = cycles - cpu->icount;
+    int ran = cycles - cpu->icount - cpu->aborted_cycles;
+    if (ran < 1) ran = 1;
+    cpu->aborted_cycles = 0;
     cpu->total_cycles += (uint64_t)ran;
     cpu->hpos_cycles += ran;
     return ran;

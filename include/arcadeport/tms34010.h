@@ -122,6 +122,7 @@ struct tms34010_t {
     uint8_t  reset_deferred;
 
     int32_t  icount;
+    int32_t  aborted_cycles;
     uint64_t total_cycles;
 
     /* Screen geometry for HCOUNT / display params */
@@ -179,6 +180,7 @@ static inline int32_t tms34010_get_b(const tms34010_t *cpu, int i) { return cpu-
 static inline void    tms34010_set_a(tms34010_t *cpu, int i, int32_t v) { cpu->regs[i].reg = v; }
 static inline void    tms34010_set_b(tms34010_t *cpu, int i, int32_t v) { cpu->regs[30 - i].reg = v; }
 
+void tms34010_abort_timeslice(tms34010_t *cpu);
 #ifdef __cplusplus
 }
 #endif

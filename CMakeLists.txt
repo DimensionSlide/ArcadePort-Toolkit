@@ -290,6 +290,22 @@ add_executable(test_tms34010 tests/test_tms34010.c)
 target_link_libraries(test_tms34010 PRIVATE arcadeport_tms34010)
 target_compile_options(test_tms34010 PRIVATE -Wall -Wextra)
 
+
+# Midway T-Unit board (Phase 16): Mortal Kombat (mk, mkr4); shared foundation for MK2 & NBA Jam
+add_library(arcadeport_midtunit
+    src/boards/midtunit.c
+    src/cpu/m6809.c
+    src/audio/ym2151.c
+    src/audio/okim6295.c
+)
+target_include_directories(arcadeport_midtunit PUBLIC ${CMAKE_SOURCE_DIR}/include PRIVATE ${CMAKE_SOURCE_DIR}/src/boards)
+target_link_libraries(arcadeport_midtunit PUBLIC arcadeport_tms34010 ZLIB::ZLIB m)
+target_compile_options(arcadeport_midtunit PRIVATE -Wall -Wextra)
+
+add_executable(test_midtunit tests/test_midtunit.c)
+target_link_libraries(test_midtunit PRIVATE arcadeport_midtunit)
+target_compile_options(test_midtunit PRIVATE -Wall -Wextra)
+
 enable_testing()
 add_test(NAME z80_unit COMMAND test_z80)
 add_test(NAME i186_unit COMMAND test_i186)
@@ -309,6 +325,8 @@ add_test(NAME i8080_unit COMMAND test_i8080)
 add_test(NAME invaders_board COMMAND test_invaders)
 add_test(NAME frogger_board COMMAND test_frogger)
 add_test(NAME centiped_board COMMAND test_centiped)
+add_test(NAME tms34010_unit COMMAND test_tms34010)
+add_test(NAME midtunit_board COMMAND test_midtunit)
 if(SDL2_FOUND)
     add_test(NAME arcadeport_demo COMMAND arcadeport --demo)
     add_test(NAME ym2151_unit COMMAND test_ym2151)

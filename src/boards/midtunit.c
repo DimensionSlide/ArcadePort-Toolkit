@@ -24,6 +24,7 @@ enum {
     GFX_ROM_SIZE  = 0x1000000, /* 16 MB max GFX ROM (MK uses 6 MB, MK2 12 MB, NBA Jam 8 MB) */
     SND_CPU_SIZE  = 0x50000,   /* 320 KB 6809 sound ROM region */
     SND_OKI_SIZE  = 0x100000,  /* 1 MB OKI ADPCM ROM region */
+    DCS_ROM_SIZE  = 0x300000,  /* 3 MB DCS sound ROMs (6 x 512 KB, u2..u7) */
     RAM_WORDS     = 0x40000,   /* 512 KB main RAM (0x01000000..0x013fffff) */
     CMOS_WORDS    = 0x2000,    /* 16 KB CMOS NVRAM (0x01400000..0x0141ffff) */
     VRAM_WORDS    = 0x80000,   /* 1 MB local VRAM (512 x 1024 x 16-bit) */
@@ -120,6 +121,7 @@ struct midtunit {
     uint8_t  *snd_rom;    /* SND_CPU_SIZE */
     uint8_t  *oki_rom;    /* SND_OKI_SIZE */
     uint8_t  *oki_view;   /* 0x40000 bytes: 0x00000..0x1ffff banked, 0x20000..0x3ffff fixed */
+    uint8_t  *dcs_rom;    /* DCS_ROM_SIZE (6 x 512 KB, compact) */
 
     /* RAM & Video */
     uint16_t *ram;        /* RAM_WORDS */
@@ -144,6 +146,7 @@ struct midtunit {
     uint8_t   mk_prot_index;
     uint16_t    nbajam_prot_queue[5];
     uint8_t     nbajam_prot_index;
+    uint16_t    mk2_prot_data;
     uint8_t   hidden_ram[43]; /* 6809 0xfb9c..0xfbc6 */
 
     /* Inputs (active low) */
@@ -211,6 +214,11 @@ int midtunit_is_nbajam(midtunit_machine m)
 {
     const midtunit_set_def *s = find_set(m);
     return (s && s->game_kind == 1) ? 1 : 0;
+}
+int midtunit_is_mk2(midtunit_machine m)
+{
+    const midtunit_set_def *s = find_set(m);
+    return (s && s->game_kind == 2) ? 1 : 0;
 }
 
 int midtunit_num_players(midtunit_machine m)
@@ -671,7 +679,20 @@ static uint16_t main_read16(void *ctx, uint32_t bit_addr)
         return dma_r(b, (bit_addr - 0x01a80000u) >> 4);
     }
     /* Per-game protection */
-    if (b->set && b->set->game_kind == 1) {
+    if (b->set && b->set->game_kind == 2) {
+        /* MK2 protection (MAME midtunit_m.cpp init_mk2) */
+        if ((bit_addr >= 0x01a190e0u && bit_addr <= 0x01a190ffu) ||
+            (bit_addr >= 0x01a3d0c0u && bit_addr <= 0x01a3d0ffu)) {
+            return b->mk2_prot_data;
+        }
+        if (bit_addr >= 0x01a191c0u && bit_addr <= 0x01a191dfu) {
+            return b->mk2_prot_data >> 1;
+        }
+        if ((bit_addr >= 0x01d9d1e0u && bit_addr <= 0x01d9d1ffu) ||
+            (bit_addr >= 0x01def920u && bit_addr <= 0x01def93fu)) {
+            return 2;
+        }
+    } else if (b->set && b->set->game_kind == 1) {
         /* NBA Jam protection: 0x01b14020..0x01b2503f */
         if (bit_addr >= 0x01b14020u && bit_addr <= 0x01b2503fu) {
             uint16_t res = b->nbajam_prot_queue[b->nbajam_prot_index];
@@ -690,6 +711,10 @@ static uint16_t main_read16(void *ctx, uint32_t bit_addr)
     }
     /* Sound status: 0x01d00000..0x01d0001f */
     if (bit_addr >= 0x01d00000u && bit_addr <= 0x01d0001fu) {
+        if (b->set && b->set->game_kind == 2) {
+            /* DCS control_r() >> 4: input empty (0x80) | output empty (0x40) */
+            return 0x00c0u;
+        }
         if (b->fake_sound_state) {
             b->fake_sound_state--;
             return 0;
@@ -698,6 +723,8 @@ static uint16_t main_read16(void *ctx, uint32_t bit_addr)
     }
     /* Sound data read: 0x01d01020..0x01d0103f */
     if (bit_addr >= 0x01d01020u && bit_addr <= 0x01d0103fu) {
+        if (b->set && b->set->game_kind == 2)
+            return 0x0000u;
         return 0xffffu;
     }
     return 0xffffu;
@@ -748,7 +775,13 @@ static void main_write16(void *ctx, uint32_t bit_addr, uint16_t data)
         return;
     }
     /* Per-game protection */
-    if (b->set && b->set->game_kind == 1) {
+    if (b->set && b->set->game_kind == 2) {
+        if ((bit_addr >= 0x00f20c60u && bit_addr <= 0x00f20c7fu) ||
+            (bit_addr >= 0x00f42820u && bit_addr <= 0x00f4283fu)) {
+            b->mk2_prot_data = data;
+            return;
+        }
+    } else if (b->set && b->set->game_kind == 1) {
         /* NBA Jam protection: 0x01b14020..0x01b2503f */
         if (bit_addr >= 0x01b14020u && bit_addr <= 0x01b2503fu) {
             uint32_t word_off = (bit_addr - 0x01b14020u) >> 4;
@@ -781,6 +814,10 @@ static void main_write16(void *ctx, uint32_t bit_addr, uint16_t data)
     /* Sound write: 0x01d01020..0x01d0103f */
     if (bit_addr >= 0x01d01020u && bit_addr <= 0x01d0103fu) {
         uint32_t off = (bit_addr - 0x01d01020u) >> 4;
+        if (b->set && b->set->game_kind == 2) {
+            (void)off;
+            return;
+        }
         if (off == 1) {
             int rst = (~data & 0x100) ? 1 : 0;
             if (rst != b->snd_halted)
@@ -796,8 +833,9 @@ static void main_write16(void *ctx, uint32_t bit_addr, uint16_t data)
     if (bit_addr >= 0x01d81060u && bit_addr <= 0x01d8107fu) {
         return;
     }
-    /* T-Unit control: 0x01f00000..0x01f0001f */
-    if (bit_addr >= 0x01f00000u && bit_addr <= 0x01f0001fu) {
+    /* T-Unit control: 0x01f00000..0x01f0001f (and 0x01b00000..0x01b0001f when not MK1 prot) */
+    if ((bit_addr >= 0x01f00000u && bit_addr <= 0x01f0001fu) ||
+        (bit_addr >= 0x01b00000u && bit_addr <= 0x01b0001fu)) {
         b->control = data;
         if (!(b->control & 0x0080) || !b->gfx_rom_large)
             b->gfxbank_offset[0] = 0x000000;
@@ -865,6 +903,7 @@ midtunit_t *midtunit_create(midtunit_machine m)
     b->id = m;
     b->set = s;
     b->audio_rate = 44100;
+    b->gfx_rom_large = (s->game_kind == 2) ? 1 : 0;
     b->gfxbank_offset[0] = 0x000000;
     b->gfxbank_offset[1] = 0x400000;
     b->in0 = 0xffffu;
@@ -873,18 +912,19 @@ midtunit_t *midtunit_create(midtunit_machine m)
     b->pend_in0 = 0xffffu;
     b->pend_in1 = 0xffffu;
     b->pend_in2 = 0xffffu;
-    b->dsw = (s->game_kind == 1) ? 0x7ffdu : 0xfe7du; /* Default DIP switches (MAME midtunit.cpp) */
+    b->dsw = (s->game_kind == 2) ? 0xfc7du : (s->game_kind == 1) ? 0x7ffdu : 0xfe7du; /* Default DIP switches (MAME midtunit.cpp) */
 
     b->main_rom = (uint8_t *)calloc(1, MAIN_ROM_SIZE);
     b->gfx_rom  = (uint8_t *)calloc(1, GFX_ROM_SIZE);
     b->snd_rom  = (uint8_t *)calloc(1, SND_CPU_SIZE);
     b->oki_rom  = (uint8_t *)calloc(1, SND_OKI_SIZE);
     b->oki_view = (uint8_t *)calloc(1, 0x40000);
+    b->dcs_rom  = (uint8_t *)calloc(1, DCS_ROM_SIZE);
     b->ram      = (uint16_t *)calloc(RAM_WORDS, sizeof(uint16_t));
     b->vram     = (uint16_t *)calloc(VRAM_WORDS, sizeof(uint16_t));
 
     if (!b->main_rom || !b->gfx_rom || !b->snd_rom || !b->oki_rom ||
-        !b->oki_view || !b->ram || !b->vram) {
+        !b->oki_view || !b->dcs_rom || !b->ram || !b->vram) {
         midtunit_destroy(b);
         return NULL;
     }
@@ -913,6 +953,7 @@ void midtunit_destroy(midtunit_t *b)
     free(b->snd_rom);
     free(b->oki_rom);
     free(b->oki_view);
+    free(b->dcs_rom);
     free(b->ram);
     free(b->vram);
     free(b);
@@ -939,6 +980,7 @@ void midtunit_reset(midtunit_t *b)
     b->mk_prot_index = 0;
     memset(b->nbajam_prot_queue, 0, sizeof(b->nbajam_prot_queue));
     b->nbajam_prot_index = 0;
+    b->mk2_prot_data = 0;
     b->fake_sound_state = 0;
     b->snd_latch = 0;
     b->dac_val = 0x80;
@@ -1011,6 +1053,14 @@ void midtunit_set_controls(midtunit_t *b, const midtunit_controls *c)
         if (c->btn[3][0]) i2 &= ~0x1000u; /* P4 Shoot / Block */
         if (c->btn[3][1]) i2 &= ~0x2000u; /* P4 Pass / Steal */
         if (c->btn[3][2]) i2 &= ~0x4000u; /* P4 Turbo */
+    } else if (b->set && b->set->game_kind == 2) {
+        /* MK2: IN2 holds P1/P2 Low Punch, Low Kick, Block 2 */
+        if (c->btn[0][3]) i2 &= ~0x0001u; /* P1 Low Punch */
+        if (c->btn[0][4]) i2 &= ~0x0002u; /* P1 Low Kick */
+        if (c->btn[0][5]) i2 &= ~0x0004u; /* P1 Block 2 */
+        if (c->btn[1][3]) i2 &= ~0x0010u; /* P2 Low Punch */
+        if (c->btn[1][4]) i2 &= ~0x0020u; /* P2 Low Kick */
+        if (c->btn[1][5]) i2 &= ~0x0040u; /* P2 Block 2 */
     } else {
         /* MK: IN1 holds P1/P2 Low Punch, Low Kick, Block 2 */
         if (c->btn[1][3]) i1 &= ~0x0200u; /* P2 Low Punch */
@@ -1064,7 +1114,8 @@ void midtunit_frame(midtunit_t *b)
 
         render_scanline(b, y);
         tms34010_scanline_end(&b->cpu, y);
-        adpcm_step_scanline(b);
+        if (!b->set || b->set->game_kind != 2)
+            adpcm_step_scanline(b);
     }
 
     b->frames++;
@@ -1266,6 +1317,7 @@ int midtunit_load_zip_mem(midtunit_t *b, const uint8_t *zip, size_t zip_size, ch
     memset(b->gfx_rom,  0, GFX_ROM_SIZE);
     memset(b->snd_rom,  0, SND_CPU_SIZE);
     memset(b->oki_rom,  0, SND_OKI_SIZE);
+    memset(b->dcs_rom,  0xff, DCS_ROM_SIZE);
 
     uint8_t *tmp = NULL;
     size_t tmp_cap = 0;
@@ -1303,6 +1355,13 @@ int midtunit_load_zip_mem(midtunit_t *b, const uint8_t *zip, size_t zip_size, ch
         else if (r->region == 1) { dst = b->gfx_rom; dst_cap = GFX_ROM_SIZE; }
         else if (r->region == 2) { dst = b->snd_rom; dst_cap = SND_CPU_SIZE; }
         else if (r->region == 3) { dst = b->oki_rom; dst_cap = SND_OKI_SIZE; }
+        else if (r->region == 4) {
+            /* DCS 6 x 512 KB ROMs: MAME offsets 0x0, 0x200000, ..., 0xa00000 -> compact slot * 0x80000 */
+            uint32_t slot = r->offset >> 21;
+            if (slot < 6u && r->size <= 0x80000u)
+                memcpy(b->dcs_rom + slot * 0x80000u, tmp, r->size);
+            continue;
+        }
 
         if (r->stride == 1) {
             if (r->offset + r->size <= dst_cap)
@@ -1407,12 +1466,17 @@ int midtunit_write_gamebin(const midtunit_t *b, FILE *out)
     if (!b || !b->loaded || !out) return -1;
     if (fwrite("APG1", 1, 4, out) != 4) return -1;
     if (write_u32le(out, (uint32_t)b->id) != 0) return -1;
-    /* Store actual used GFX size (6 MB for MK, 8 MB for NBA Jam) */
-    uint32_t gfx_len = (b->set && b->set->game_kind == 1) ? 0x800000u : 0x600000u;
+    /* Store actual used GFX size (6 MB for MK, 8 MB for NBA Jam, 12 MB for MK2) */
+    uint32_t gfx_len = (b->set && b->set->game_kind == 2) ? 0xc00000u
+                     : (b->set && b->set->game_kind == 1) ? 0x800000u : 0x600000u;
     if (write_zblob(out, b->main_rom, MAIN_ROM_SIZE) != 0) return -1;
     if (write_zblob(out, b->gfx_rom, gfx_len) != 0) return -1;
-    if (write_zblob(out, b->snd_rom, SND_CPU_SIZE) != 0) return -1;
-    if (write_zblob(out, b->oki_rom, SND_OKI_SIZE) != 0) return -1;
+    if (b->set && b->set->game_kind == 2) {
+        if (write_zblob(out, b->dcs_rom, DCS_ROM_SIZE) != 0) return -1;
+    } else {
+        if (write_zblob(out, b->snd_rom, SND_CPU_SIZE) != 0) return -1;
+        if (write_zblob(out, b->oki_rom, SND_OKI_SIZE) != 0) return -1;
+    }
     return 0;
 }
 
@@ -1427,8 +1491,12 @@ int midtunit_read_gamebin(midtunit_t *b, FILE *in)
     memset(b->gfx_rom, 0, GFX_ROM_SIZE);
     if (read_zblob(in, b->main_rom, MAIN_ROM_SIZE) != 0) return -1;
     if (read_zblob(in, b->gfx_rom, GFX_ROM_SIZE) != 0) return -1;
-    if (read_zblob(in, b->snd_rom, SND_CPU_SIZE) != 0) return -1;
-    if (read_zblob(in, b->oki_rom, SND_OKI_SIZE) != 0) return -1;
+    if (b->set && b->set->game_kind == 2) {
+        if (read_zblob(in, b->dcs_rom, DCS_ROM_SIZE) != 0) return -1;
+    } else {
+        if (read_zblob(in, b->snd_rom, SND_CPU_SIZE) != 0) return -1;
+        if (read_zblob(in, b->oki_rom, SND_OKI_SIZE) != 0) return -1;
+    }
     b->loaded = 1;
     midtunit_reset(b);
     return 0;

@@ -37,6 +37,7 @@ const char *midtunit_parent_name(midtunit_machine m);
 const char *midtunit_title(midtunit_machine m);
 int midtunit_machine_by_set(const char *set); /* 0 if unknown */
 int midtunit_is_nbajam(midtunit_machine m);
+int midtunit_is_mk2(midtunit_machine m);
 int midtunit_num_players(midtunit_machine m);
 
 typedef struct midtunit midtunit_t;

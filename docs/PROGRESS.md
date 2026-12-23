@@ -3,6 +3,40 @@
 Newest first. Each entry is a date, what was done, what works, what does not
 work yet, and what is next.
 
+## 2026-12-23 - Phase 16b (Midway T-Unit, COMPLETE): NBA Jam
+
+Added **NBA Jam** (all 5 Midway T-Unit sets from `nbajam.zip`: `nbajam` rev 3.01, `nbajamr2` rev 2.00, `nbajamr1` rev 1.00, `nbajamp2` proto v2.00, `nbajamp1` proto v1.01) on the shared Midway T-Unit + Williams ADPCM sound board. NBA Jam Tournament Edition (separate zip) and Mortal Kombat II (DCS Audio 2K) are not included in this run.
+
+### Done
+
+- **Board & ROM sets (commit `e3474ca`):** Added `nbajam`, `nbajamr2`, `nbajamr1`, `nbajamp2`, `nbajamp1` to `src/boards/midtunit_sets.inc` via `tools/gen_midtunit_sets.py` (with CRC+size checks), 128-entry `nbajam_prot_values` protection at `0x01b14020..0x01b2503f`, Williams ADPCM sound CPU hidden RAM at `0xfbaa..0xfbd4`, 4-player `IN0`/`IN1`/`IN2` mapping (widened `midtunit_controls` to 4 players), `DSW = 0x7ffd`, `ROM_RELOAD` mirrors for 128 KB `adpcm:cpu` and 256 KB proto `maincpu`, and 8 MB GFX gamebin serialization. Mortal Kombat (`mk`, `mkr4`) left untouched.
+- **Stage 4 runtime, 4-player Controls & CMOS (commit `fe904af`):** Updated `src/app/midtunit_run.c` and `src/app/packcore.c` for 4-player NBA Jam:
+  - Controls dialog with P1-P4 tabs using MAME's exact port names (`Shoot / Block`, `Pass / Steal`, `Turbo`, `Coin`, `Start`, 8-way move) and 4 gamepads.
+  - Non-clashing 4-player default keys: P1 Arrows + `Z/X/C` + `5/1`; P2 `W/S/A/D` + `F/G/H` + `6/2`; P3 `I/K/J/L` + `U/O/P` + `7/3`; P4 Numpad `8/5/4/6` + `KP1/KP2/KP3` + `8/4`.
+  - First-launch `.nv` CMOS auto-init verified per revision: `nbajam` (rev 3.01) dismisses factory CMOS at `f=50..55` (65 frames); earlier revisions (`nbajamr2/r1/p2/p1`) run the full board RAM/ROM POST on power-on, so auto-init holds `Start1` at `f=550..700` to skip the ROM check and dismisses CMOS at `f=760..770` (820 frames), saving `<exe>.nv`.
+- **Regression & Windows release:** All 29/29 `ctest` targets pass (including `zexdoc` and `zexall`). Re-ran `mk` vs MAME 0.276 snapshot comparison: still **19/48 exact** at zero tolerance (318.7 fps). Packed & headless-booted standalone `nbajam`, `nbajamr2`, and `mk`. Cross-compiled Windows `.exe`s (verified pure built-in Windows system DLLs only via `objdump -p`) and built ROM-free `/workspace/porting-toolkit/releases/arcadeport-windows-phase16b.zip` (3,072,753 bytes, SHA-256 `f2089c339eb567d594f0bc58f5918793b560d9e1ffe019440be9437562752dbb`).
+
+### Verification Numbers (vs MAME 0.276, `nbajam` rev 3.01)
+
+- **Headless speed:** **284.6 fps** (1,900 frames in 6.676 s, ~5.2x real time).
+- **Video (45 snapshots, `f=120..1880` every 40):**
+  - Pre-opponent (`f=120..1000`, 23 frames): **23/23 exact (0 px diff)** at zero tolerance.
+  - All 45 frames: **24/45 exact** at zero tolerance (`f=1400` black transition also exact). From `f=1040` onward, MAME's random CPU opponent rolled Sacramento Kings while ours rolled L.A. Lakers (likely the same 1-frame `VSBLNK`/PRNG phase as MK; court, crowd, HUD, ref, and P1 players remain pixel-aligned). Side-by-side saved at `/workspace/screenshots-phase16/nbajam_mame_left_ours_right.png`.
+- **Work RAM (512 KB):** `524,005 / 524,288` (**99.95%**) identical at `f=300`; `460,384 / 524,288` (**87.81%**) at `f=1800` (different opponent team data).
+- **Audio (48 kHz, 34.72 s):**
+  - Attract+Coin (2.0-7.0 s): MAME RMS `3110.7`, ours `3207.9` (**1.03x**).
+  - TeamSelect+Matchup (13.0-25.0 s, matched stretch): MAME RMS `2685.2`, ours `2953.7` (**1.10x**), 20 ms envelope correlation **0.777**.
+  - TipOff+Court (27.0-34.7 s): MAME RMS `2295.1`, ours `2754.1` (**1.20x**), corr `0.476` (different team-name announcer callout).
+  - Full (0-34.7 s): MAME RMS `2820.6`, ours `3000.6` (**1.06x**), corr `0.303`.
+- **Headless gameplay confirmed from pictures:** Move, Turbo (meter draining), Shoot (jump shots & ball arc), Pass/Steal (exercised), baskets raising the score (`0-0` -> `2-6` -> `2-8` -> `8-12` -> `PHOENIX 8, L.A. LAKERS 14`), 1st quarter ending (`END OF 1ST QUARTER 00:0` -> `I love this game. NBA`), P2/P3/P4 all joining on Team Select (P1 Barkley + P2 Majerle vs P3 Ewing + P4 Oakley), plus `nbajamr2` (rev 2.00) booted to a player-controlled live game (Suns vs Nets).
+
+### Still untested / known limits
+
+- Not tested on native Windows 10 GUI, with a real keyboard, or with physical gamepads.
+- P2-P4 active on-court moves were not separately pictured (P2-P4 joining was confirmed).
+- `nbajamr1`, `nbajamp2`, and `nbajamp1` were verified through CRC load and board POST but not played to a live court game.
+- Random CPU opponent team differs from MAME (likely the same 1-frame `VSBLNK`/PRNG phase as MK; not separately proven for NBA Jam).
+
 ## 2026-12-23 - Phase 16 (Board family #11, COMPLETE): Midway T-Unit + Mortal Kombat
 
 Completed Phase 16 for Mortal Kombat (`mk` rev 5.0 T-Unit and `mkr4` rev 4.0 T-Unit) with exact display alignment, matched-stretch audio verification, full headless gameplay confirmation, Stage 4 standalone runtime/Builder/Controls/`.nv` integration, full regression checks, and the ROM-free Phase 16 Windows package.

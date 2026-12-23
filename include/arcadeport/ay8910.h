@@ -19,6 +19,8 @@ typedef struct ay8910 {
     int env_count;
     int env_step;
     int env_hold;
+    int noise_prescale; /* 1: the noise shift register is clocked at half rate (real chip; Frogger sets it) */
+    int noise_flip;
 } ay8910_t;
 
 void ay8910_init(ay8910_t *ay);

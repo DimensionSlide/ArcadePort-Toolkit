@@ -14,6 +14,8 @@
 #include "dkong_run.h"
 #include "arcadeport/boards/invaders.h"
 #include "invaders_run.h"
+#include "arcadeport/boards/frogger.h"
+#include "frogger_run.h"
 #include "arcadeport/boards/galaga.h"
 #include "arcadeport/boards/williams.h"
 #include "arcadeport/boards/atarivec.h"
@@ -744,7 +746,7 @@ static void wav_header(FILE *f, long samples) {
 
 /* ---------------- Phase 8b: zip versions + Version Selector ------------- */
 #define AP_MAXVER 96
-typedef struct ap_zipver { int cps2; int pm; int gg; int wm; int av; int c1; int dk; int iv; int id; char set[32]; char label[200]; } ap_zipver;
+typedef struct ap_zipver { int cps2; int pm; int gg; int wm; int av; int c1; int dk; int iv; int fr; int id; char set[32]; char label[200]; } ap_zipver;
 
 static uint8_t *ap_slurp(const char *path, size_t *n) {
     FILE *f = fopen(path, "rb");
@@ -777,7 +779,7 @@ static int ap_zip_versions(const char *path, ap_zipver *out, int max) {
             out[k].pm = 0;
             out[k].gg = 0;
             out[k].wm = 0;
-            out[k].av = 0; out[k].c1 = 0; out[k].dk = 0; out[k].iv = 0;
+            out[k].av = 0; out[k].c1 = 0; out[k].dk = 0; out[k].iv = 0; out[k].fr = 0;
             out[k].id = m;
             snprintf(out[k].set, sizeof out[k].set, "%s", m == LELAND_OFFROAD ? "offroad" : m == LELAND_OFFROADT ? "offroadt" : "offroadt2p");
             snprintf(out[k].label, sizeof out[k].label, "%s   [%s]", machine_name((leland_machine)m), out[k].set);
@@ -791,7 +793,7 @@ static int ap_zip_versions(const char *path, ap_zipver *out, int max) {
         out[k].pm = 0;
         out[k].gg = 0;
             out[k].wm = 0;
-            out[k].av = 0; out[k].c1 = 0; out[k].dk = 0; out[k].iv = 0;
+            out[k].av = 0; out[k].c1 = 0; out[k].dk = 0; out[k].iv = 0; out[k].fr = 0;
         out[k].id = ids[i];
         snprintf(out[k].set, sizeof out[k].set, "%s", cps2_set_name((cps2_machine)ids[i]));
         snprintf(out[k].label, sizeof out[k].label, "%s   [%s]", cps2_title((cps2_machine)ids[i]), out[k].set);
@@ -803,7 +805,7 @@ static int ap_zip_versions(const char *path, ap_zipver *out, int max) {
         out[k].pm = 1;
         out[k].gg = 0;
             out[k].wm = 0;
-            out[k].av = 0; out[k].c1 = 0; out[k].dk = 0; out[k].iv = 0;
+            out[k].av = 0; out[k].c1 = 0; out[k].dk = 0; out[k].iv = 0; out[k].fr = 0;
         out[k].id = ids[i];
         snprintf(out[k].set, sizeof out[k].set, "%s", pacman_set_name((pacman_machine)ids[i]));
         snprintf(out[k].label, sizeof out[k].label, "%s   [%s]", pacman_title((pacman_machine)ids[i]), out[k].set);
@@ -815,7 +817,7 @@ static int ap_zip_versions(const char *path, ap_zipver *out, int max) {
         out[k].pm = 0;
         out[k].gg = 1;
         out[k].wm = 0;
-        out[k].av = 0; out[k].c1 = 0; out[k].dk = 0; out[k].iv = 0;
+        out[k].av = 0; out[k].c1 = 0; out[k].dk = 0; out[k].iv = 0; out[k].fr = 0;
         out[k].id = ids[i];
         snprintf(out[k].set, sizeof out[k].set, "%s", galaga_set_name((galaga_machine)ids[i]));
         snprintf(out[k].label, sizeof out[k].label, "%s   [%s]", galaga_title((galaga_machine)ids[i]), out[k].set);
@@ -827,7 +829,7 @@ static int ap_zip_versions(const char *path, ap_zipver *out, int max) {
         out[k].pm = 0;
         out[k].gg = 0;
         out[k].wm = 1;
-        out[k].av = 0; out[k].c1 = 0; out[k].dk = 0; out[k].iv = 0;
+        out[k].av = 0; out[k].c1 = 0; out[k].dk = 0; out[k].iv = 0; out[k].fr = 0;
         out[k].id = ids[i];
         snprintf(out[k].set, sizeof out[k].set, "%s", williams_set_name((williams_machine)ids[i]));
         snprintf(out[k].label, sizeof out[k].label, "%s   [%s]", williams_title((williams_machine)ids[i]), out[k].set);
@@ -839,7 +841,7 @@ static int ap_zip_versions(const char *path, ap_zipver *out, int max) {
         out[k].pm = 0;
         out[k].gg = 0;
         out[k].wm = 0;
-        out[k].av = 1; out[k].c1 = 0; out[k].dk = 0; out[k].iv = 0;
+        out[k].av = 1; out[k].c1 = 0; out[k].dk = 0; out[k].iv = 0; out[k].fr = 0;
         out[k].id = ids[i];
         snprintf(out[k].set, sizeof out[k].set, "%s", atarivec_set_name((atarivec_machine)ids[i]));
         snprintf(out[k].label, sizeof out[k].label, "%s   [%s]", atarivec_title((atarivec_machine)ids[i]), out[k].set);
@@ -847,7 +849,7 @@ static int ap_zip_versions(const char *path, ap_zipver *out, int max) {
     }
     nc = cps1_zip_variants(zip, n, ids, AP_MAXVER);
     for (i = 0; i < nc && k < max; i++) {
-        out[k].cps2 = 0; out[k].pm = 0; out[k].gg = 0; out[k].wm = 0; out[k].av = 0; out[k].c1 = 1; out[k].dk = 0; out[k].iv = 0;
+        out[k].cps2 = 0; out[k].pm = 0; out[k].gg = 0; out[k].wm = 0; out[k].av = 0; out[k].c1 = 1; out[k].dk = 0; out[k].iv = 0; out[k].fr = 0;
         out[k].id = ids[i];
         snprintf(out[k].set, sizeof out[k].set, "%s", cps1_set_name((cps1_machine)ids[i]));
         snprintf(out[k].label, sizeof out[k].label, "%s   [%s]", cps1_title((cps1_machine)ids[i]), out[k].set);
@@ -855,7 +857,7 @@ static int ap_zip_versions(const char *path, ap_zipver *out, int max) {
     }
     nc = dkong_zip_variants(zip, n, ids, AP_MAXVER);
     for (i = 0; i < nc && k < max; i++) {
-        out[k].cps2 = 0; out[k].pm = 0; out[k].gg = 0; out[k].wm = 0; out[k].av = 0; out[k].c1 = 0; out[k].dk = 1; out[k].iv = 0;
+        out[k].cps2 = 0; out[k].pm = 0; out[k].gg = 0; out[k].wm = 0; out[k].av = 0; out[k].c1 = 0; out[k].dk = 1; out[k].iv = 0; out[k].fr = 0;
         out[k].id = ids[i];
         snprintf(out[k].set, sizeof out[k].set, "%s", dkong_set_name((dkong_machine)ids[i]));
         snprintf(out[k].label, sizeof out[k].label, "%s   [%s]", dkong_title((dkong_machine)ids[i]), out[k].set);
@@ -863,10 +865,18 @@ static int ap_zip_versions(const char *path, ap_zipver *out, int max) {
     }
     nc = invaders_zip_variants(zip, n, ids, AP_MAXVER);
     for (i = 0; i < nc && k < max; i++) {
-        out[k].cps2 = 0; out[k].pm = 0; out[k].gg = 0; out[k].wm = 0; out[k].av = 0; out[k].c1 = 0; out[k].dk = 0; out[k].iv = 1;
+        out[k].cps2 = 0; out[k].pm = 0; out[k].gg = 0; out[k].wm = 0; out[k].av = 0; out[k].c1 = 0; out[k].dk = 0; out[k].iv = 1; out[k].fr = 0;
         out[k].id = ids[i];
         snprintf(out[k].set, sizeof out[k].set, "%s", invaders_set_name((invaders_machine)ids[i]));
         snprintf(out[k].label, sizeof out[k].label, "%s   [%s]", invaders_title((invaders_machine)ids[i]), out[k].set);
+        k++;
+    }
+    nc = frogger_zip_variants(zip, n, ids, AP_MAXVER);
+    for (i = 0; i < nc && k < max; i++) {
+        out[k].cps2 = 0; out[k].pm = 0; out[k].gg = 0; out[k].wm = 0; out[k].av = 0; out[k].c1 = 0; out[k].dk = 0; out[k].iv = 0; out[k].fr = 1;
+        out[k].id = ids[i];
+        snprintf(out[k].set, sizeof out[k].set, "%s", frogger_set_name((frogger_machine)ids[i]));
+        snprintf(out[k].label, sizeof out[k].label, "%s   [%s]", frogger_title((frogger_machine)ids[i]), out[k].set);
         k++;
     }
     free(zip);
@@ -1008,7 +1018,7 @@ int main(int argc, char **argv) {
     {
         /* CPS-2 dispatch: an embedded APG1 image with a CPS-2 machine id,
            --machine avsp..., or a zip that loads as a CPS-2 set. */
-        int cps2_id = 0, pm_id = 0, gg_id = 0, wm_id = 0, av_id = 0, c1_id = 0, dk_id = 0, iv_id = 0;
+        int cps2_id = 0, pm_id = 0, gg_id = 0, wm_id = 0, av_id = 0, c1_id = 0, dk_id = 0, iv_id = 0, fr_id = 0;
         FILE *ov2 = NULL;
         uint32_t ov2_size = 0;
         uint8_t *ovbuf = NULL;
@@ -1020,21 +1030,22 @@ int main(int argc, char **argv) {
         else if (cps1_app_is_set(machine_arg)) c1_id = cps1_app_is_set(machine_arg);
         else if (dkong_app_is_set(machine_arg)) dk_id = dkong_app_is_set(machine_arg);
         else if (invaders_app_is_set(machine_arg)) iv_id = invaders_app_is_set(machine_arg);
+        else if (frogger_app_is_set(machine_arg)) fr_id = frogger_app_is_set(machine_arg);
         if (!machine_arg && overlay_open(&ov2, &ov2_size)) {
             char magic[4];
             uint8_t bb[4];
             if (fread(magic, 1, 4, ov2) == 4 && memcmp(magic, "APG1", 4) == 0 && fread(bb, 1, 4, ov2) == 4) {
                 int mid = (int)((uint32_t)bb[0] | ((uint32_t)bb[1] << 8) | ((uint32_t)bb[2] << 16) | ((uint32_t)bb[3] << 24));
-                if (cps2_is_machine(mid) || pacman_is_machine(mid) || galaga_is_machine(mid) || williams_is_machine(mid) || atarivec_is_machine(mid) || cps1_is_machine(mid) || dkong_is_machine(mid) || invaders_is_machine(mid)) {
-                    if (pacman_is_machine(mid)) pm_id = mid; else if (galaga_is_machine(mid)) gg_id = mid; else if (williams_is_machine(mid)) wm_id = mid; else if (atarivec_is_machine(mid)) av_id = mid; else if (cps1_is_machine(mid)) c1_id = mid; else if (dkong_is_machine(mid)) dk_id = mid; else if (invaders_is_machine(mid)) iv_id = mid; else cps2_id = mid;
+                if (cps2_is_machine(mid) || pacman_is_machine(mid) || galaga_is_machine(mid) || williams_is_machine(mid) || atarivec_is_machine(mid) || cps1_is_machine(mid) || dkong_is_machine(mid) || invaders_is_machine(mid) || frogger_is_machine(mid)) {
+                    if (pacman_is_machine(mid)) pm_id = mid; else if (galaga_is_machine(mid)) gg_id = mid; else if (williams_is_machine(mid)) wm_id = mid; else if (atarivec_is_machine(mid)) av_id = mid; else if (cps1_is_machine(mid)) c1_id = mid; else if (dkong_is_machine(mid)) dk_id = mid; else if (invaders_is_machine(mid)) iv_id = mid; else if (frogger_is_machine(mid)) fr_id = mid; else cps2_id = mid;
                     ovbuf = (uint8_t *)malloc(ov2_size);
                     fseek(ov2, -((long)ov2_size + 8), SEEK_END);
-                    if (ovbuf && fread(ovbuf, 1, ov2_size, ov2) != ov2_size) { free(ovbuf); ovbuf = NULL; cps2_id = 0; pm_id = 0; gg_id = 0; wm_id = 0; av_id = 0; c1_id = 0; dk_id = 0; iv_id = 0; }
+                    if (ovbuf && fread(ovbuf, 1, ov2_size, ov2) != ov2_size) { free(ovbuf); ovbuf = NULL; cps2_id = 0; pm_id = 0; gg_id = 0; wm_id = 0; av_id = 0; c1_id = 0; dk_id = 0; iv_id = 0; fr_id = 0; }
                 }
             }
             fclose(ov2);
         }
-        if (!cps2_id && !pm_id && !gg_id && !wm_id && !av_id && !c1_id && !dk_id && !iv_id && !machine_arg && zip) {
+        if (!cps2_id && !pm_id && !gg_id && !wm_id && !av_id && !c1_id && !dk_id && !iv_id && !fr_id && !machine_arg && zip) {
             /* Phase 8b: probe every supported set (the old probe only tried
                AvP Europe, so ddtod/ddsom zips fell through to the Leland
                loader and failed). Several versions -> Version Selector. */
@@ -1053,6 +1064,7 @@ int main(int argc, char **argv) {
                 if (vers[pick].c1) c1_id = vers[pick].id;
                 if (vers[pick].dk) dk_id = vers[pick].id;
                 if (vers[pick].iv) iv_id = vers[pick].id;
+                if (vers[pick].fr) fr_id = vers[pick].id;
             }
         }
         if (gg_id) {
@@ -1117,6 +1129,17 @@ int main(int argc, char **argv) {
             snprintf(base, sizeof base, "%s", g_ini + g_dir_len);
             { char *dot = strrchr(base, '.'); if (dot) *dot = 0; }
             rc = invaders_app_run(argc, argv, ovbuf, ovbuf ? ov2_size : 0, ovbuf ? iv_id : 0, zip,
+                               machine_arg, nframes, framedir, script, wavpath, dir, base);
+            free(ovbuf);
+            return rc;
+        }
+        if (fr_id) {
+            char dir[1100], base[300];
+            int rc;
+            snprintf(dir, sizeof dir, "%.*s", (int)g_dir_len, g_ini);
+            snprintf(base, sizeof base, "%s", g_ini + g_dir_len);
+            { char *dot = strrchr(base, '.'); if (dot) *dot = 0; }
+            rc = frogger_app_run(argc, argv, ovbuf, ovbuf ? ov2_size : 0, ovbuf ? fr_id : 0, zip,
                                machine_arg, nframes, framedir, script, wavpath, dir, base);
             free(ovbuf);
             return rc;

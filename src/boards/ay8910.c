@@ -73,8 +73,11 @@ int ay8910_tick(ay8910_t *ay, int clocks) {
         }
         if (--ay->noise_count <= 0) {
             ay->noise_count = ay->noise_period;
-            if (ay->rng & 1) ay->rng ^= 0x24000;
-            ay->rng >>= 1;
+            ay->noise_flip ^= 1;
+            if (!ay->noise_prescale || !ay->noise_flip) {
+                if (ay->rng & 1) ay->rng ^= 0x24000;
+                ay->rng >>= 1;
+            }
         }
         if (--ay->env_count <= 0) {
             ay->env_count = ay->env_period;

@@ -928,6 +928,15 @@ int main(int argc, char **argv) {
     FILE *wav = NULL;
     long wav_samples = 0;
     for (i = 1; i < argc; i++) {
+        if (strcmp(argv[i], "--help") == 0 || strcmp(argv[i], "-h") == 0 || strcmp(argv[i], "/?") == 0) {
+            puts("ArcadePort runtime\n"
+                 "usage: arcadeport [game.zip]            play a MAME zip you own (or drop it on the exe)\n"
+                 "       arcadeport --demo                one synthetic frame\n"
+                 "       arcadeport game.zip --frames N --dump-frames DIR --script \"f150-160:coin1,...\" --dump-wav out.wav\n"
+                 "                                        headless, comparable run\n"
+                 "       arcadeport --help                this text");
+            return 0;
+        }
         if (strcmp(argv[i], "--demo") == 0) demo = 1;
         else if (strcmp(argv[i], "--check") == 0) check = 1;
         else if (strcmp(argv[i], "--trace") == 0) trace = 1;

@@ -27,7 +27,7 @@
 typedef struct c1_rom { const char *name; uint8_t region, mode; uint32_t offset, size, crc; } c1_rom;
 /* region: 0 main (68000), 1 gfx (64-bit word interleave), 2 audio Z80, 3 OKI samples.
    mode (main): 0 even bytes, 1 odd bytes, 2 little-endian words. */
-typedef struct c1_set { const char *set, *parent, *title; int cfg, first, count; } c1_set;
+typedef struct c1_set { const char *set, *parent, *title; int cfg, first, count, m68k_hz; } c1_set;
 enum { CPS1_CFG_B11 = 0, CPS1_CFG_B21 = 1 };
 #include "cps1_sets.inc"
 
@@ -841,7 +841,7 @@ static void latch_objram(cps1_t *b) {
 }
 
 void cps1_frame(cps1_t *b) {
-    const double m68k_per_line = 10000000.0 / CPS1_FPS / 262.0;
+    const double m68k_per_line = (double)b->set->m68k_hz / CPS1_FPS / 262.0; /* 10 MHz sf2, 12 MHz sf2ce/sf2hf (MAME machine config) */
     const double z80_per_line = 3579545.0 / CPS1_FPS / 262.0;
     int line;
     select_board(b);
@@ -876,6 +876,8 @@ int cps1_audio_take(cps1_t *b, int16_t *lr, int frames) {
 
 void cps1_set_controls(cps1_t *b, const cps1_controls *c) { b->ctl = *c; }
 uint32_t cps1_pc(const cps1_t *b) { select_board((cps1_t *)b); return m68k_get_reg(NULL, M68K_REG_PC); }
+/* The 68000's view of a word (ROM, input ports, CPS-B, RAM); used by tests to check the input wiring. */
+uint16_t cps1_read16(const cps1_t *b, uint32_t addr) { return bus_read((void *)b, addr); }
 uint16_t cps1_ram16(const cps1_t *b, uint32_t addr) {
     if (addr < 0xff0000 || addr > 0xfffffe) return 0;
     return b->ram[((addr & 0xffff) >> 1)];

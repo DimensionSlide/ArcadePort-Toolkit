@@ -71,6 +71,7 @@ int cps1_audio_take(cps1_t *b, int16_t *lr, int frames);
 
 uint32_t cps1_pc(const cps1_t *b);
 uint16_t cps1_ram16(const cps1_t *b, uint32_t addr);
+uint16_t cps1_read16(const cps1_t *b, uint32_t addr); /* any 68000 address: ports, CPS-B, RAM */
 /* Test hooks: CPS-B register (word index) and the 6 palette pages. */
 uint16_t cps1_cpsb(const cps1_t *b, int word);
 

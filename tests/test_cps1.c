@@ -27,6 +27,53 @@ static void test_table(void) {
     EXPECT(strcmp(cps1_title(cps1_machine_by_set("sf2hf")), "Street Fighter II': Hyper Fighting (World 921209)") == 0, "sf2hf title");
 }
 
+/* Input wiring. Expected values were measured in MAME 0.276 (sf2, sf2ce and sf2hf have the same map):
+   hold one input and read the words that change. P1/P2 directions and punches show up in all four
+   words of 0x800000-0x800006, the six kicks in CPS-B word 0x800176 (idle 0x00ff), coins and starts
+   in 0x800018 (idle 0xffff). No ROM needed. */
+typedef struct { const char *name; int btn; int p; uint32_t addr; uint16_t idle, held; } wire;
+static void test_wiring(const char *set) {
+    static const char *dirs[4] = {"up", "down", "left", "right"};
+    static const uint16_t dirbit[4] = {0x8, 0x4, 0x2, 0x1};
+    static const uint16_t punch[3] = {0x10, 0x20, 0x40};
+    static const uint16_t kick[3] = {0x01, 0x02, 0x04};
+    cps1_t *b = cps1_create(cps1_machine_by_set(set));
+    int p, k, w;
+    if (!b) { EXPECT(0, "create"); return; }
+    for (p = 0; p < 2; p++) {
+        int sh = p * 8, ksh = p * 4;
+        for (k = 0; k < 4; k++) {
+            cps1_controls c; memset(&c, 0, sizeof c);
+            if (k == 0) c.up[p] = 1; else if (k == 1) c.down[p] = 1; else if (k == 2) c.left[p] = 1; else c.right[p] = 1;
+            cps1_set_controls(b, &c);
+            for (w = 0; w < 4; w++) EXPECT(cps1_read16(b, 0x800000 + 2u * (unsigned)w) == (uint16_t)~(dirbit[k] << sh), dirs[k]);
+            EXPECT(cps1_read16(b, 0x800176) == 0x00ff, "a direction leaves the kick word alone");
+        }
+        for (k = 0; k < 3; k++) {
+            cps1_controls c; memset(&c, 0, sizeof c);
+            c.btn[p][k] = 1;                       /* LP MP HP */
+            cps1_set_controls(b, &c);
+            for (w = 0; w < 4; w++) EXPECT(cps1_read16(b, 0x800000 + 2u * (unsigned)w) == (uint16_t)~(punch[k] << sh), "punch button");
+            EXPECT(cps1_read16(b, 0x800176) == 0x00ff, "a punch leaves the kick word alone");
+            memset(&c, 0, sizeof c);
+            c.btn[p][3 + k] = 1;                   /* LK MK HK */
+            cps1_set_controls(b, &c);
+            EXPECT(cps1_read16(b, 0x800176) == (uint16_t)(0xff & ~(kick[k] << ksh)), "kick button");
+            EXPECT(cps1_read16(b, 0x800000) == 0xffff, "a kick leaves the punch word alone");
+        }
+    }
+    {
+        cps1_controls c; memset(&c, 0, sizeof c);
+        cps1_set_controls(b, &c);
+        EXPECT(cps1_read16(b, 0x800018) == 0xffff, "idle coin word");
+        c.coin[0] = 1; cps1_set_controls(b, &c); EXPECT(cps1_read16(b, 0x800018) == 0xfeff, "coin 1");
+        memset(&c, 0, sizeof c); c.coin[1] = 1; cps1_set_controls(b, &c); EXPECT(cps1_read16(b, 0x800018) == 0xfdff, "coin 2");
+        memset(&c, 0, sizeof c); c.start[0] = 1; cps1_set_controls(b, &c); EXPECT(cps1_read16(b, 0x800018) == 0xefff, "start 1");
+        memset(&c, 0, sizeof c); c.start[1] = 1; cps1_set_controls(b, &c); EXPECT(cps1_read16(b, 0x800018) == 0xdfff, "start 2");
+    }
+    cps1_destroy(b);
+}
+
 static uint8_t *slurp(const char *path, size_t *n) {
     FILE *f = fopen(path, "rb");
     uint8_t *b;
@@ -103,6 +150,7 @@ int main(void) {
     const char *dir = getenv("CPS1_ROMDIR");
     test_table();
     test_bad_zip();
+    test_wiring("sf2"); test_wiring("sf2ce"); test_wiring("sf2hf");
     test_rom(dir ? dir : "/nonexistent", "sf2");
     test_rom(dir ? dir : "/nonexistent", "sf2ce");
     test_rom(dir ? dir : "/nonexistent", "sf2hf");

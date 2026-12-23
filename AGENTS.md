@@ -333,3 +333,6 @@ SHA-256, and attach it to a GitHub Release with `gh release create` on
   building `ArcadePortBuilder`; project version is 0.7.1.
 - Release layout: `ArcadePort/{ArcadePortBuilder.exe, arcadeport.exe,
   compat.zz, README.txt}`. GitHub Release `v0.7.1-phase7b`.
+
+## Phase 16 (Midway T-Unit)
+- src/cpu/tms34010/ (BSD-3-Clause MAME port) + src/boards/midtunit.c (machine IDs from 512) are in place for mk/mkr4 (Stages 1-3 done); Stage 4 runtime/Builder/Controls integration is next.

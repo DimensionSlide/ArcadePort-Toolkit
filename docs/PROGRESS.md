@@ -3,6 +3,42 @@
 Newest first. Each entry is a date, what was done, what works, what does not
 work yet, and what is next.
 
+## 2026-12-23 - Phase 16 (Board family #11, in progress): Midway T-Unit + Mortal Kombat (Stages 1-3 + MAME comparison)
+
+Started Phase 16 (Midway T-Unit family: Mortal Kombat first, designed so NBA Jam and Mortal Kombat II reuse the shared CPU, video/DMA, palette, CMOS and ADPCM sound foundation). Reference: MAME 0.276 (midtunit.*, williamssound.*, tms34010/*, BSD-3-Clause).
+
+### Done
+
+- **Stage 1 -- TMS34010 CPU core** (include/arcadeport/tms34010.h, src/cpu/tms34010/*, tests/test_tms34010.c, ctest tms34010_unit): pure C99 port of MAME 0.276's BSD-3-Clause TMS34010 core (bit-addressed memory, signed/unsigned field sizes, PIXBLT/FILL/LINE, I/O registers, scanline DI interrupt, tms34010_abort_timeslice for accurate DMA completion).
+- **Stage 2 -- Midway T-Unit board** (include/arcadeport/boards/midtunit.h, src/boards/midtunit.c, src/boards/midtunit_sets.inc, tools/gen_midtunit_sets.py, tests/test_midtunit.c, ctest midtunit_board, machine ids from 512): 50 MHz / 8 = 6.25 MHz state clock, 400x254 @ 54.706840 Hz, 1 MB local VRAM, 16-register DMA blitter (41 ns/px timer asserting INT1), 32768-colour xRGB555 palette, 512 KB main RAM, 16 KB CMOS NVRAM API, MK T-Unit protection, 6-button P1/P2 + coin/start/service inputs, CRC+size merged-zip loader.
+  - **2 original Midway T-Unit sets**: mk (rev 5.0 T-Unit) and mkr4 (rev 4.0 T-Unit). Left out: mktturbo (T-Unit hack), mkla1-mkla4 & mkprot4/8/9 (different board: Midway Y-Unit midyunit.cpp), and Y-Unit bootlegs/hacks (mkla3bl, mknifty*, mkrep, mkyawdim*, mkyturbo*).
+- **Stage 3 -- Williams ADPCM sound board** (inside src/boards/midtunit.c): reuses the repo's m6809, ym2151 and okim6295 (PIN7_HIGH) plus AD7524 DAC and MK 43-byte hidden RAM (0xfb9c..0xfbc6). Shared with NBA Jam; MK2 will add DCS Audio 2K (ADSP-2105) in a later run.
+- **Hardware facts verified from MAME 0.276** for mk, mk2, nbajam: all three parent sets run on Midway T-Unit (midtunit.cpp); mk and nbajam share Williams ADPCM sound; mk2 uses DCS Audio 2K.
+
+### Against MAME 0.276 (same scripted input, 1565 frames: CMOS dismiss, attract, 2 coins, P1 Start, Kano select, endurance tower, Courtyard fight)
+
+- **Headless speed:** 297.2 fps (1565 frames in 5.266 s, ~5.4x real time on default unoptimized CMake build).
+- **Work RAM (0x01000000..0x0107FFFF, 512 KB):** 524,258 / 524,288 bytes identical (99.99%) at frame 300 (title screen); 522,715 / 524,288 bytes identical (99.70%) at frame 1500 (mid-fight).
+- **Video (48 snapshots, frames 150..1560 every 30):** 3/48 identical at both zero tolerance and >24 per channel (frames 420, 450, 480 = 0 px diff). Non-blank frames have a ~6 px horizontal display offset (VIS_X0 vs HEBLNK in render_scanline) and random ladder opponent divergence (MAME rolled Sonya, ours rolled Scorpion at frame 1500). Side-by-side verified at /workspace/screenshots-phase16/mk_mame_left_ours_right.png.
+- **Audio (48 kHz, 28.6 s):** MAME RMS 2628.5, ours RMS 3848.6 (1.46x MAME), 20 ms envelope correlation 0.350 (gain/timing not yet tuned).
+
+### What works
+
+- mk boots past first-boot factory CMOS notice, runs attract mode, takes 2 coins, enters character select, chooses fighter, shows endurance tower, and enters a playable Courtyard fight with sprites, backgrounds, HUD, and ADPCM/FM audio at ~297 fps headless.
+- All 27 fast ctest targets pass including tms34010_unit and midtunit_board (existing shared CPU/audio cores untouched).
+
+### What does not work yet
+
+- Horizontal display offset (~6 px) in render_scanline (VIS_X0 vs HEBLNK).
+- Audio gain (~1.46x MAME) and envelope correlation (0.350) not yet tuned.
+- Stage 4 not yet started: runtime (src/app/midtunit_run.c, arcadeport.c), packcore, arcadeport-pack, Windows Builder (builder_win32.c), Controls dialog (6-button P1/P2 + per-player tabs), .nv CMOS persistence, mkr4 test, and arcadeport-windows-phase16.zip.
+
+### Next
+
+1. Fix render_scanline horizontal alignment (HEBLNK/VIS_X0) and tune Williams ADPCM audio gain/timing against MAME.
+2. Complete Stage 4 (runtime, packcore, Builder, Controls dialog, .nv CMOS save/load) and build arcadeport-windows-phase16.zip with DLL and no-ROM checks.
+3. Reuse the T-Unit foundation for NBA Jam and Mortal Kombat II (adding DCS Audio 2K).
+
 ## 2026-12-23 - Phase 15 (Board family #10): Atari Centipede (centiped) - Phase 15 complete
 
 Last game of Phase 15. The reference was MAME 0.276 (src/mame/atari/centiped.cpp and centiped_v.cpp, BSD-3-Clause, read for the hardware facts; the 6502 and POKEY cores are this repo's own).

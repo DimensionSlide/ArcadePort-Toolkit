@@ -6,6 +6,8 @@ rules, layout and build commands. This file is updated when the state
 changes; the section "Phase 7b status" at the end says whether the
 Kaspersky fix has landed.
 
+> **Phase 16 in progress (2026-12-23):** Stages 1-3 complete for Midway T-Unit (tms34010 CPU core + midtunit board + Williams ADPCM sound); Mortal Kombat (mk, mkr4) boots to attract, coins, character select, and Courtyard fight at ~297 fps headless (99.99% title / 99.70% fight Work RAM match vs MAME 0.276). Next: fix ~6 px horizontal display offset & audio gain, then complete Stage 4 (runtime/packcore/Builder/Controls/.nv + Phase 16 Windows zip).
+
 ## 0. Latest state: Phase 15 (Donkey Kong, Space Invaders, Frogger and Centipede done; Phase 15 complete)
 
 The newest work is in `docs/PROGRESS.md` (top entries). **Supported boards and games now:**

@@ -3,6 +3,32 @@
 Newest first. Each entry is a date, what was done, what works, what does not
 work yet, and what is next.
 
+## 2026-12-23 - Phase 16c (Midway T-Unit + DCS Audio 2K, COMPLETE): Mortal Kombat II
+
+Added **Mortal Kombat II** (all 8 official Midway T-Unit sets from `mk2.zip`: `mk2` rev L3.1, `mk2r32e` rev L3.2 EU, `mk2r31e` rev L3.1 EU, `mk2r30` rev L3.0, `mk2r21` rev L2.1, `mk2r20` rev L2.0, `mk2r14` rev L1.4, `mk2r11` rev L1.1) on the shared Midway T-Unit board with a pure C99 **Midway DCS Audio 2K** sound board (`ADSP-2105` @ 10 MHz). Hacks/bootlegs marked as hacks in MAME 0.276 (`mk2r42`, `mk2r91`, `mk2chal`) are intentionally excluded.
+
+### Done
+
+- **Board & ROM sets (commit `68763e0`):** Added the 8 official `mk2*` sets to `src/boards/midtunit_sets.inc` via `tools/gen_midtunit_sets.py` with CRC+size checks; implemented MK2 protection (`init_mk2`), 12 MB GFX ROM support (`gfx_rom_large = 1`, `0x01b00000` T-Unit control mirror), MK2 `IN2` Low Punch/Low Kick/Block 2 mapping, `DSW = 0xfc7d`, and compact 3 MB DCS ROM storage (6 x 512 KB `u2..u7`) + gamebin serialization.
+- **DCS Audio 2K & ADSP-2105 core (commits `001ffb4`, `879736a`):** Ported MAME 0.276 BSD-3-Clause `adsp2100` (`src/cpu/adsp2105.c`, `include/arcadeport/adsp2105.h`, attributed to Aaron Giles) and `dcs.cpp` (`src/audio/dcs.c`, `include/arcadeport/dcs.h`): 1K internal PM + 2K external PM/DM SRAM, 512W internal DM, banked DCS ROM (`0x2000..0x2fff`), host input/output latches & IRQ2, SYSCONTROL reboot, internal timer, and SPORT1 autobuffer DMA -> mono DAC resampled to output rate. Added `adsp2105_unit` ctest (5 checks). Fixed 64-bit `BIT()` macro in `mac_op_mr` so 40-bit MAC overflow (`MV`) matches MAME.
+- **Runtime, Controls & CMOS (commit `ae72aa4`):** Added `mk2` parent preference in `packcore.c` and `midtunit_run.c`, verified silent first-launch `.nv` CMOS auto-init across all 8 official MK2 revisions (640 frames, Start1 at `f=580..600`), and reused the 2-player 6-button MK Controls dialog (P1/P2 tabs with High Punch, Block, High Kick, Low Punch, Low Kick, Block 2; 2 gamepads).
+- **Regression & Windows release:** All **30/30** `ctest` targets pass (including `adsp2105_unit`, `zexdoc`, `zexall`). Re-verified `mk` is still **19/48 exact** (299.8 fps) and `nbajam` is still **24/45 exact** (213.7 fps). Packed and headless-booted standalone Linux `Mortal_Kombat_II_Rev_L3_1` (14.4 MB exe, 12.1 MB game image, `.nv` created, 338,568 audio samples over 420 frames). Cross-compiled Windows `.exe`s (verified pure built-in Windows DLLs only via `objdump -p`) and built ROM-free `/workspace/porting-toolkit/releases/arcadeport-windows-phase16c.zip` (3,121,754 bytes, SHA-256 `94ab756be519451e2bc3fd8e2c620de9bc876800795c086db9e1f58252f75353`).
+
+### Verification Numbers (vs MAME 0.276, `mk2` rev L3.1)
+
+- **Headless speed:** **186.5 fps** (2,100 frames in 11.262 s, ~3.4x real time with full ADSP-2105 DCS audio).
+- **Video (50 snapshots, `f=120..2080` every 40):** **25/50 exact** at zero tolerance (100% exact through boot, CMOS, story intro, and Battle Plan `#26 f=1160`). Remaining pre-fight differences are a 1-frame phase shift on the blinking `PRESS START` text and Liu Kang's idle animation; fight frames diverge when the random first CPU opponent rolls differently (MAME: Baraka, ours: Raiden). Side-by-side saved at `/workspace/screenshots-phase16/mk2_mame_left_ours_right.png`.
+- **Work RAM (512 KB):** `524,088 / 524,288` (**99.96%**) identical at `f=960` (Title); `522,353 / 524,288` (**99.63%**) at `f=1900` (Round 1 fight).
+- **Audio (DCS Audio 2K, 48 kHz, 38.38 s):**
+  - Matched pre-divergence stretch (11-24 s): MAME RMS `250.6`, ours `251.8` (**1.005x**), 20 ms envelope correlation **0.9303**.
+  - Full run (0-38.4 s): MAME RMS `222.2` (peak 1901), ours `237.0` (peak 2412), 20 ms envelope correlation **0.8347** (active 12-35 s: `0.7318`).
+- **Gameplay (visually verified in `/workspace/screenshots-phase16/mk2_gameplay.png`):** P2 joining at character select, Round 1 start, P1 walk/jump/crouch, P2 block, P1 High Kick/Uppercut/Low Punch/Low Kick landing, health dropping, Round 1 KO (`LIU KANG WINS` + win icon), Round 2 start (`FIGHT !!`), P2 attacking P1 and dropping P1's health, plus second revision `mk2r32e` (rev L3.2 EU) in a live fight.
+
+### Not Tested Yet
+
+- Windows GUI, real keyboard and gamepads, and listening to DCS audio on Windows speakers.
+- Playing revisions other than `mk2` and `mk2r32e` into a fight (all 8 official revisions were verified for CRC/size load and silent CMOS auto-init).
+
 ## 2026-12-23 - Phase 16b (Midway T-Unit, COMPLETE): NBA Jam
 
 Added **NBA Jam** (all 5 Midway T-Unit sets from `nbajam.zip`: `nbajam` rev 3.01, `nbajamr2` rev 2.00, `nbajamr1` rev 1.00, `nbajamp2` proto v2.00, `nbajamp1` proto v1.01) on the shared Midway T-Unit + Williams ADPCM sound board. NBA Jam Tournament Edition (separate zip) and Mortal Kombat II (DCS Audio 2K) are not included in this run.

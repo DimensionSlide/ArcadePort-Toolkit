@@ -6,7 +6,7 @@ rules, layout and build commands. This file is updated when the state
 changes; the section "Phase 7b status" at the end says whether the
 Kaspersky fix has landed.
 
-> **Phase 16b COMPLETE (2026-12-23):** Midway T-Unit now supports **Mortal Kombat** (`mk`, `mkr4`) and **NBA Jam** (`nbajam`, `nbajamr2`, `nbajamr1`, `nbajamp2`, `nbajamp1`). NBA Jam: 23/23 pre-opponent frames 0-px exact vs MAME 0.276 (24/45 overall; random CPU opponent differs), 99.95% Work RAM match at `f=300`, TeamSelect+Matchup audio 1.10x RMS / 0.777 env corr, 284.6 fps headless, 4P Controls (P1-P4 tabs) + 4 gamepads + per-rev CMOS auto-init, 29/29 `ctest` pass, MK verified still 19/48 exact. ROM-free `arcadeport-windows-phase16b.zip` built (3,072,753 bytes, SHA-256 `f2089c339eb567d594f0bc58f5918793b560d9e1ffe019440be9437562752dbb`). Next: Mortal Kombat II (DCS Audio 2K) or next board family.
+> **Phase 16c COMPLETE (2026-12-23):** Midway T-Unit now supports **Mortal Kombat** (`mk`, `mkr4`) and **NBA Jam** (`nbajam`, `nbajamr2`, `nbajamr1`, `nbajamp2`, `nbajamp1`). NBA Jam: 23/23 pre-opponent frames 0-px exact vs MAME 0.276 (24/45 overall; random CPU opponent differs), 99.95% Work RAM match at `f=300`, TeamSelect+Matchup audio 1.10x RMS / 0.777 env corr, 284.6 fps headless, 4P Controls (P1-P4 tabs) + 4 gamepads + per-rev CMOS auto-init, 29/29 `ctest` pass, MK verified still 19/48 exact. ROM-free `arcadeport-windows-phase16c.zip` built (3,072,753 bytes, SHA-256 `f2089c339eb567d594f0bc58f5918793b560d9e1ffe019440be9437562752dbb`). Next: Mortal Kombat II (DCS Audio 2K) or next board family.
 
 ## 0. Latest state: Phase 15 (Donkey Kong, Space Invaders, Frogger and Centipede done; Phase 15 complete)
 

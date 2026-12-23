@@ -1277,29 +1277,62 @@ int simpsons_load_zip(simpsons_t *b, const char *path, char *err, size_t errlen)
 
 const char *simpsons_load_log(const simpsons_t *b) { return b->load_log; }
 
-/* ---- Gamebin serialization ---- */
-#define SIMP_GAMEBIN_MAGIC 0x31504d53u /* 'SMP1' */
+/* ---- APG1 Gamebin serialization (zlib-compressed) ---- */
+static int s_wr32le(FILE *f, uint32_t v) {
+    uint8_t b[4] = { (uint8_t)v, (uint8_t)(v >> 8), (uint8_t)(v >> 16), (uint8_t)(v >> 24) };
+    return fwrite(b, 1, 4, f) == 4 ? 0 : -1;
+}
+static int s_rd32le(FILE *f, uint32_t *out) {
+    uint8_t b[4];
+    if (fread(b, 1, 4, f) != 4) return -1;
+    *out = (uint32_t)b[0] | ((uint32_t)b[1] << 8) | ((uint32_t)b[2] << 16) | ((uint32_t)b[3] << 24);
+    return 0;
+}
+static int s_write_zblob(FILE *f, const uint8_t *src, uint32_t raw_len) {
+    uLongf cap = compressBound(raw_len);
+    uint8_t *z = (uint8_t *)malloc(cap);
+    if (!z) return -1;
+    if (compress2(z, &cap, src, raw_len, 6) != Z_OK) { free(z); return -1; }
+    int rc = (s_wr32le(f, raw_len) == 0 && s_wr32le(f, (uint32_t)cap) == 0 && fwrite(z, 1, cap, f) == cap) ? 0 : -1;
+    free(z);
+    return rc;
+}
+static int s_read_zblob(FILE *f, uint8_t *dst, uint32_t max_len) {
+    uint32_t raw_len = 0, z_len = 0;
+    if (s_rd32le(f, &raw_len) != 0 || s_rd32le(f, &z_len) != 0 || raw_len > max_len || z_len > max_len + 65536u) return -1;
+    uint8_t *z = (uint8_t *)malloc(z_len);
+    if (!z) return -1;
+    if (fread(z, 1, z_len, f) != z_len) { free(z); return -1; }
+    uLongf out_len = raw_len;
+    int rc = (uncompress(dst, &out_len, z, z_len) == Z_OK && out_len == raw_len) ? 0 : -1;
+    free(z);
+    return rc;
+}
 
 int simpsons_write_gamebin(const simpsons_t *b, FILE *out) {
-    uint32_t hdr[2] = { SIMP_GAMEBIN_MAGIC, (uint32_t)b->machine };
-    if (fwrite(hdr, sizeof(hdr), 1, out) != 1) return -1;
-    if (fwrite(b->main_rom,  1, MAIN_ROM_SIZE,  out) != MAIN_ROM_SIZE)  return -1;
-    if (fwrite(b->audio_rom, 1, AUDIO_ROM_SIZE, out) != AUDIO_ROM_SIZE) return -1;
-    if (fwrite(b->tile_rom,  1, TILE_ROM_SIZE,  out) != TILE_ROM_SIZE)  return -1;
-    if (fwrite(b->spr_rom,   1, SPR_ROM_SIZE,   out) != SPR_ROM_SIZE)   return -1;
-    if (fwrite(b->snd_rom,   1, SND_ROM_SIZE,   out) != SND_ROM_SIZE)   return -1;
+    if (!b || !out) return -1;
+    if (fwrite("APG1", 1, 4, out) != 4) return -1;
+    if (s_wr32le(out, (uint32_t)b->machine) != 0) return -1;
+    if (s_write_zblob(out, b->main_rom,  MAIN_ROM_SIZE)  != 0) return -1;
+    if (s_write_zblob(out, b->audio_rom, AUDIO_ROM_SIZE) != 0) return -1;
+    if (s_write_zblob(out, b->tile_rom,  TILE_ROM_SIZE)  != 0) return -1;
+    if (s_write_zblob(out, b->spr_rom,   SPR_ROM_SIZE)   != 0) return -1;
+    if (s_write_zblob(out, b->snd_rom,   SND_ROM_SIZE)   != 0) return -1;
     if (fwrite(b->default_ee, 1, 128, out) != 128) return -1;
     return 0;
 }
 
 int simpsons_read_gamebin(simpsons_t *b, FILE *in) {
-    uint32_t hdr[2];
-    if (fread(hdr, sizeof(hdr), 1, in) != 1 || hdr[0] != SIMP_GAMEBIN_MAGIC) return -1;
-    if (fread(b->main_rom,  1, MAIN_ROM_SIZE,  in) != MAIN_ROM_SIZE)  return -1;
-    if (fread(b->audio_rom, 1, AUDIO_ROM_SIZE, in) != AUDIO_ROM_SIZE) return -1;
-    if (fread(b->tile_rom,  1, TILE_ROM_SIZE,  in) != TILE_ROM_SIZE)  return -1;
-    if (fread(b->spr_rom,   1, SPR_ROM_SIZE,   in) != SPR_ROM_SIZE)   return -1;
-    if (fread(b->snd_rom,   1, SND_ROM_SIZE,   in) != SND_ROM_SIZE)   return -1;
+    if (!b || !in) return -1;
+    char magic[4];
+    uint32_t mid = 0;
+    if (fread(magic, 1, 4, in) != 4 || memcmp(magic, "APG1", 4) != 0) return -1;
+    if (s_rd32le(in, &mid) != 0 || (int)mid != b->machine) return -1;
+    if (s_read_zblob(in, b->main_rom,  MAIN_ROM_SIZE)  != 0) return -1;
+    if (s_read_zblob(in, b->audio_rom, AUDIO_ROM_SIZE) != 0) return -1;
+    if (s_read_zblob(in, b->tile_rom,  TILE_ROM_SIZE)  != 0) return -1;
+    if (s_read_zblob(in, b->spr_rom,   SPR_ROM_SIZE)   != 0) return -1;
+    if (s_read_zblob(in, b->snd_rom,   SND_ROM_SIZE)   != 0) return -1;
     if (fread(b->default_ee, 1, 128, in) != 128) return -1;
     memcpy(b->eeprom.mem, b->default_ee, 128);
     decode_tiles(b);

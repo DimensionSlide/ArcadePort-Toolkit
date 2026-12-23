@@ -10,6 +10,7 @@
 #include "arcadeport/boards/frogger.h"
 #include "arcadeport/boards/centiped.h"
 #include "arcadeport/boards/midtunit.h"
+#include "arcadeport/boards/simpsons.h"
 #include <zlib.h>
 
 #define NCPS2 33
@@ -345,7 +346,35 @@ static void mt_init(void) {
 }
 
 int ap_is_centiped(leland_machine machine) { return centiped_is_machine((int)machine); }
+#define NSIMP_MAX 16
+static ap_game g_sp_games[NSIMP_MAX];
+static char g_sp_exe[NSIMP_MAX][64];
+static int g_sp_n;
+static void sp_init(void) {
+    int i;
+    if (g_sp_n) return;
+    g_sp_n = simpsons_set_count();
+    if (g_sp_n > NSIMP_MAX) g_sp_n = NSIMP_MAX;
+    for (i = 0; i < g_sp_n; i++) {
+        const char *t = simpsons_title((simpsons_machine)(SIMPSONS_FIRST + i));
+        size_t o = 0, k;
+        int up = 1;
+        for (k = 0; t[k] && o + 1 < sizeof g_sp_exe[i]; k++) {
+            char ch = t[k];
+            if ((ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') || (ch >= '0' && ch <= '9')) {
+                g_sp_exe[i][o++] = (up && ch >= 'a' && ch <= 'z') ? (char)(ch - 32) : ch;
+                up = 0;
+            } else up = 1;
+        }
+        g_sp_exe[i][o] = 0;
+        g_sp_games[i].machine = (leland_machine)(SIMPSONS_FIRST + i);
+        g_sp_games[i].set = simpsons_set_name((simpsons_machine)(SIMPSONS_FIRST + i));
+        g_sp_games[i].title = simpsons_title((simpsons_machine)(SIMPSONS_FIRST + i));
+        g_sp_games[i].exe_name = g_sp_exe[i];
+    }
+}
 int ap_is_midtunit(leland_machine machine) { return midtunit_is_machine((int)machine); }
+int ap_is_simpsons(leland_machine machine) { return simpsons_is_machine((int)machine); }
 
 const char *ap_board_label(const ap_game *g) {
     if (g && ap_is_cps2(g->machine)) return "Capcom CPS-2";
@@ -359,6 +388,7 @@ const char *ap_board_label(const ap_game *g) {
     if (g && ap_is_frogger(g->machine)) return "Konami Frogger";
     if (g && ap_is_centiped(g->machine)) return "Atari Centipede";
     if (g && ap_is_midtunit(g->machine)) return "Midway T-Unit";
+    if (g && ap_is_simpsons(g->machine)) return "Konami GX072";
     return AP_BOARD_FAMILY;
 }
 
@@ -1021,6 +1051,31 @@ void ap_identify_mem(const uint8_t *zip, size_t size, const char *filename, ap_i
                 if ((strcmp(g_mt_games[i].set, "mk") == 0 || strcmp(g_mt_games[i].set, "nbajam") == 0 || strcmp(g_mt_games[i].set, "mk2") == 0) && midtunit_zip_set_ok((midtunit_machine)(MIDTUNIT_FIRST + i), zip, size)) mt_pick = &g_mt_games[i];
             for (i = 0; !mt_pick && nvc && i < g_mt_n; i++)
                 if (midtunit_zip_set_ok((midtunit_machine)(MIDTUNIT_FIRST + i), zip, size)) mt_pick = &g_mt_games[i];
+            if (!mt_pick) {
+                const ap_game *sp_pick = NULL;
+                int snvc = 0;
+                sp_init();
+                for (i = 0; i < g_sp_n; i++) {
+                    if (!simpsons_zip_set_ok((simpsons_machine)(SIMPSONS_FIRST + i), zip, size)) continue;
+                    snvc++;
+                    if (!sp_pick && strcmp(stem, g_sp_games[i].set) == 0) sp_pick = &g_sp_games[i];
+                }
+                for (i = 0; !sp_pick && snvc && i < g_sp_n; i++)
+                    if (strcmp(g_sp_games[i].set, "simpsons") == 0 && simpsons_zip_set_ok((simpsons_machine)(SIMPSONS_FIRST + i), zip, size)) sp_pick = &g_sp_games[i];
+                for (i = 0; !sp_pick && snvc && i < g_sp_n; i++)
+                    if (simpsons_zip_set_ok((simpsons_machine)(SIMPSONS_FIRST + i), zip, size)) sp_pick = &g_sp_games[i];
+                if (sp_pick) {
+                    out->status = AP_ID_OK;
+                    out->game = sp_pick;
+                    for (i = 0; i < g_sp_n; i++) {
+                        if (&g_sp_games[i] == sp_pick || !simpsons_zip_set_ok((simpsons_machine)(SIMPSONS_FIRST + i), zip, size)) continue;
+                        if (strlen(out->also) + strlen(g_sp_games[i].set) + 4 > 200) { strncat(out->also, ", ...", sizeof out->also - strlen(out->also) - 1); break; }
+                        if (out->also[0]) strncat(out->also, ", ", sizeof out->also - strlen(out->also) - 1);
+                        strncat(out->also, g_sp_games[i].set, sizeof out->also - strlen(out->also) - 1);
+                    }
+                    return;
+                }
+            }
             if (mt_pick) {
                 out->status = AP_ID_OK;
                 out->game = mt_pick;
@@ -2221,6 +2276,42 @@ int ap_pack(const ap_pack_opts *o, char *out_path, size_t out_n, char *msg, size
     if (g && ap_is_midtunit(g->machine) && o->runtime && o->runtime_size && o->file_name && o->file_name[0] &&
         !strchr(o->file_name, '/') && !strchr(o->file_name, '\\') && !ap_has_trailer(o->runtime, o->runtime_size))
         return pack_midtunit(o, g, out_path, out_n, msg, msg_n);
+    if (g && ap_is_simpsons(g->machine) && o->runtime && o->runtime_size && o->file_name && o->file_name[0] &&
+        !strchr(o->file_name, '/') && !strchr(o->file_name, '\\') && !ap_has_trailer(o->runtime, o->runtime_size)) {
+        simpsons_t *sb; uint8_t *szip; size_t szn = 0; char serr[200], spath[1100];
+        FILE *sexe = NULL; long sat0, sat1; uint32_t ssize; uint8_t stail[8];
+        szip = ap_read_file(o->zip_path, &szn);
+        if (!szip) { fmt(msg, msg_n, "Could not read %s.", o->zip_path); return -1; }
+        sb = simpsons_create((simpsons_machine)(int)o->machine);
+        if (!sb) { free(szip); fmt(msg, msg_n, "Out of memory."); return -1; }
+        if (simpsons_load_zip_mem(sb, szip, szn, serr, sizeof serr) != 0) {
+            free(szip); simpsons_destroy(sb);
+            fmt(msg, msg_n, "The zip could not be loaded: %s.", serr); return -1;
+        }
+        free(szip);
+        if (ap_mkdirs(o->outdir) != 0) { simpsons_destroy(sb); fmt(msg, msg_n, "Could not create %s.", o->outdir); return -1; }
+        fmt(spath, sizeof spath, "%s%c%s", o->outdir, AP_SEP, o->file_name);
+        sexe = ap_fopen(spath, "wb");
+        if (!sexe) { simpsons_destroy(sb); fmt(msg, msg_n, "Could not write %s.", spath); return -1; }
+        if (fwrite(o->runtime, 1, o->runtime_size, sexe) != o->runtime_size) { fclose(sexe); remove(spath); simpsons_destroy(sb); return -1; }
+        sat0 = ftell(sexe);
+        if (simpsons_write_gamebin(sb, sexe) != 0) { fclose(sexe); remove(spath); simpsons_destroy(sb); return -1; }
+        sat1 = ftell(sexe);
+        ssize = (uint32_t)(sat1 - sat0);
+        stail[0] = (uint8_t)ssize; stail[1] = (uint8_t)(ssize >> 8);
+        stail[2] = (uint8_t)(ssize >> 16); stail[3] = (uint8_t)(ssize >> 24);
+        memcpy(stail + 4, "AP01", 4);
+        if (fwrite(stail, 1, 8, sexe) != 8) { fclose(sexe); remove(spath); simpsons_destroy(sb); return -1; }
+        fclose(sexe);
+#ifndef _WIN32
+        chmod(spath, 0755);
+#endif
+        if (out_path) fmt(out_path, out_n, "%s", spath);
+        fmt(msg, msg_n, "Built %s: %s (%lu bytes, game image %u bytes).",
+            g->title, spath, (unsigned long)(o->runtime_size + ssize + 8), ssize);
+        simpsons_destroy(sb);
+        return 0;
+    }
     if (g && ap_is_atarivec(g->machine) && o->runtime && o->runtime_size && o->file_name && o->file_name[0] &&
         !strchr(o->file_name, '/') && !strchr(o->file_name, '\\') && !ap_has_trailer(o->runtime, o->runtime_size))
         return pack_atarivec(o, g, out_path, out_n, msg, msg_n);
@@ -2438,6 +2529,9 @@ int ap_variants_mem(const uint8_t *zip, size_t zn, const ap_game **out, int max)
     mt_init();
     for (i = 0; i < g_mt_n && n < max; i++)
         if (midtunit_zip_set_ok((midtunit_machine)(MIDTUNIT_FIRST + i), zip, zn)) out[n++] = &g_mt_games[i];
+    sp_init();
+    for (i = 0; i < g_sp_n && n < max; i++)
+        if (simpsons_zip_set_ok((simpsons_machine)(SIMPSONS_FIRST + i), zip, zn)) out[n++] = &g_sp_games[i];
     return n;
 }
 

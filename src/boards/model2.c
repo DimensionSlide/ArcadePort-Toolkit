@@ -1272,7 +1272,21 @@ void model2_set_controls(model2_t *b, const model2_controls *c) { if (c) b->ctrl
 const uint32_t *model2_pixels(const model2_t *b) { return b->pixels; }
 const uint8_t *model2_nvram(const model2_t *b) { return b->backup1; }
 void model2_set_nvram(model2_t *b, const uint8_t *data, size_t n) {
-    if (!data) return;
+    const char *sname;
+    uint8_t expect_ver = 0;
+    if (!b || !data) return;
+    if (n < 128 || memcmp(data, "SEGA", 4) != 0) return; /* ignore uninitialized/foreign .nv */
+    sname = model2_set_name(b->machine);
+    if (strcmp(sname, "daytona") == 0)        expect_ver = 0x02;
+    else if (strcmp(sname, "daytonase") == 0) expect_ver = 0x03;
+    else if (strcmp(sname, "daytonas") == 0)  expect_ver = 0x04;
+    if (expect_ver) {
+        /* Reject .nv from another Daytona set or non-SINGLE cabinet (would hang at NETWORK CHECKING). */
+        if (data[6] != expect_ver || data[0x30] != 0x02) return;
+    } else {
+        /* daytona93: reject .nv from daytona/daytonase/daytonas */
+        if (data[6] == 0x02 || data[6] == 0x03 || data[6] == 0x04) return;
+    }
     if (n > sizeof(b->backup1)) n = sizeof(b->backup1);
     memcpy(b->backup1, data, n);
 }
@@ -1417,6 +1431,7 @@ int model2_load_zip_mem(model2_t *b, const uint8_t *zip, size_t zip_size, char *
     }
     for (uint32_t off = 0x900000u; off <= 0xf00000u; off += 0x100000u)
         memcpy(b->rom[M2_REG_MAINDATA] + off, b->rom[M2_REG_MAINDATA] + 0x800000u, 0x100000u);
+    model2_reset(b);
     return 0;
 }
 

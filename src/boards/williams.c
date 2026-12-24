@@ -483,8 +483,8 @@ const uint32_t *williams_pixels(const williams_t *b) { return b->pix; }
 static void do_line(williams_t *b, int l) {
     b->line = l;
     if (l == 0) b->drawn = VIS_Y0;
+    if (l >= VIS_Y0 && l < VIS_Y1) render_to(b, l + 1);
     if (l < 256 && (l & 31) == 0) {
-        render_to(b, l);
         pia_cb1(&b->pia[1], (l & 0x20) != 0);
     }
     if (l == 240) pia_ca1(&b->pia[1], 1);

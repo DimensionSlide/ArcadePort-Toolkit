@@ -9,6 +9,8 @@
 #include "arcadeport/boards/model2.h"
 #include "model2_run.h"
 #include "controls_ui.h"
+#include "slider_ui.h"
+static ap_slider_drag g_slider;
 int ap_runtime_open_dropped(const char *zip);
 
 #include <stdio.h>
@@ -395,7 +397,7 @@ static int menu_items(int m, char items[][40]) {
         break;
     case 2:
         snprintf(items[n++], 40, g_ui.integer ? "Integer scale: on" : "Integer scale: off");
-        snprintf(items[n++], 40, "CRT effect: %d%%", g_ui.crt);
+        snprintf(items[n++], 40, "CRT %d%%", g_ui.crt);
         snprintf(items[n++], 40, "Fullscreen (Alt+Enter)");
         snprintf(items[n++], 40, g_ui.show_fps ? "FPS display: on" : "FPS display: off");
         break;
@@ -404,7 +406,7 @@ static int menu_items(int m, char items[][40]) {
         snprintf(items[n++], 40, "Default controls");
         break;
     default:
-        snprintf(items[n++], 40, "Volume %d%%", g_ui.volume);
+        snprintf(items[n++], 40, "Vol %d%%", g_ui.volume);
         snprintf(items[n++], 40, g_ui.mute ? "Unmute" : "Mute");
         break;
     }
@@ -583,7 +585,7 @@ int model2_app_run(int argc, char **argv, const uint8_t *overlay, size_t overlay
                         g_menu = (slot >= 0 && slot < 4) ? slot + 1 : 0;
                         g_status[0] = 0;
                     } else if (g_menu) {
-                        int n = menu_items(g_menu, items);
+                        int n = menu_items(g_menu, items), keep_menu = 0;
                         bx = box_x(g_menu, cur_w);
                         if (x >= bx && x < bx + MENU_BOX_W && y < MENU_H + 8 + 16 * n) {
                             int item = (y - MENU_H - 4) / 16;
@@ -594,7 +596,7 @@ int model2_app_run(int argc, char **argv, const uint8_t *overlay, size_t overlay
                                 else if (item == 2) quit = 1;
                             } else if (g_menu == 2) {
                                 if (item == 0) g_ui.integer = !g_ui.integer;
-                                else if (item == 1) g_ui.crt = (g_ui.crt + 25) % 125;
+                                else if (item == 1) { ap_slider_begin(&g_slider, &g_ui.crt, 0, 100, 5, bx, MENU_BOX_W, x); keep_menu = 1; }
                                 else if (item == 2) apply_fullscreen(win, !g_ui.fullscreen);
                                 else if (item == 3) g_ui.show_fps = !g_ui.show_fps;
                             } else if (g_menu == 3) {
@@ -609,13 +611,20 @@ int model2_app_run(int argc, char **argv, const uint8_t *overlay, size_t overlay
                                     snprintf(g_status, sizeof g_status, "Default controls restored");
                                 }
                             } else if (g_menu == 4) {
-                                if (item == 0) g_ui.volume = (g_ui.volume + 10) % 110;
+                                if (item == 0) { ap_slider_begin(&g_slider, &g_ui.volume, 0, 100, 5, bx, MENU_BOX_W, x); keep_menu = 1; }
                                 else if (item == 1) g_ui.mute = !g_ui.mute;
                             }
                             if (inipath[0]) ini_write(inipath);
                         }
-                        g_menu = 0;
+                        if (!keep_menu) g_menu = 0;
                     }
+                }
+                if (ev.type == SDL_MOUSEMOTION && g_slider.active) ap_slider_motion(&g_slider, ev.motion.x);
+                if (ev.type == SDL_MOUSEBUTTONUP && ev.button.button == SDL_BUTTON_LEFT && ap_slider_end(&g_slider)) { if (inipath[0]) ini_write(inipath); }
+                if (ev.type == SDL_KEYDOWN && g_menu) {
+                    SDL_Scancode ssc = ev.key.keysym.scancode;
+                    if (g_menu == 2 && ap_slider_key(ssc, &g_ui.crt, 0, 100, 5)) { if (inipath[0]) ini_write(inipath); }
+                    else if (g_menu == 4 && ap_slider_key(ssc, &g_ui.volume, 0, 100, 5)) { if (inipath[0]) ini_write(inipath); }
                 }
                 if (ev.type == SDL_KEYDOWN && !ev.key.repeat) {
                     SDL_Scancode sc = ev.key.keysym.scancode;
@@ -709,7 +718,7 @@ int model2_app_run(int argc, char **argv, const uint8_t *overlay, size_t overlay
                         SDL_Rect box = {box_x(g_menu, ww), MENU_H, MENU_BOX_W, 8 + 16 * n};
                         SDL_SetRenderDrawColor(ren, 36, 42, 54, 255);
                         SDL_RenderFillRect(ren, &box);
-                        for (k = 0; k < n; k++) menu_text(ren, box.x + 6, box.y + 6 + k * 16, items[k], (SDL_Color){240, 240, 240, 255});
+                        for (k = 0; k < n; k++) { menu_text(ren, box.x + 6, box.y + 6 + k * 16, items[k], (SDL_Color){240, 240, 240, 255}); if (g_menu == 2 && k == 1) ap_slider_draw(ren, box.x, box.y + 6 + k * 16, MENU_BOX_W, g_ui.crt, 0, 100); else if (g_menu == 4 && k == 0) ap_slider_draw(ren, box.x, box.y + 6 + k * 16, MENU_BOX_W, g_ui.volume, 0, 100); }
                     }
                 }
             }

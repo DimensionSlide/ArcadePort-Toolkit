@@ -28,6 +28,8 @@
 #include "arcadeport/boards/williams.h"
 #include "arcadeport/boards/atarivec.h"
 #include "controls_ui.h"
+#include "slider_ui.h"
+static ap_slider_drag g_apslider;
 
 extern int pacman_app_is_set(const char *name);
 extern int pacman_app_run(int argc, char **argv, const uint8_t *overlay, size_t overlay_size,
@@ -1647,8 +1649,7 @@ int main(int argc, char **argv) {
                             else if (item == 3) quit = 1;
                         } else if (menu == 2) {
                             if (item == 0) {
-                                g_set.sensitivity += 10;
-                                if (g_set.sensitivity > 200) g_set.sensitivity = 10;
+                                ap_slider_begin(&g_apslider, &g_set.sensitivity, 10, 200, 10, box_x, MENU_BOX_W, x);
                                 save_ini();
                             } else if (item == 1) {
                                 binding = 1;
@@ -1691,7 +1692,7 @@ int main(int argc, char **argv) {
                                 leland_fullscreen(win, g_set.fullscreen);
                                 save_ini();
                             } else if (item == 3) {
-                                g_set.crt = (g_set.crt + 25) % 125;
+                                ap_slider_begin(&g_apslider, &g_set.crt, 0, 100, 5, box_x, MENU_BOX_W, x);
                                 save_ini();
                             } else if (item == 4) {
                                 g_set.vsync = !g_set.vsync;
@@ -1703,7 +1704,7 @@ int main(int argc, char **argv) {
                             }
                         } else if (menu == 4) {
                             if (item == 0) {
-                                g_set.volume = (g_set.volume + 10) % 110;
+                                ap_slider_begin(&g_apslider, &g_set.volume, 0, 100, 5, box_x, MENU_BOX_W, x);
                                 save_ini();
                             } else if (item == 1) {
                                 g_set.mute = !g_set.mute;
@@ -1714,6 +1715,14 @@ int main(int argc, char **argv) {
                             save_ini();
                         }
                     } else menu = 0;
+                }
+                if (ev.type == SDL_MOUSEMOTION && g_apslider.active) ap_slider_motion(&g_apslider, ev.motion.x);
+                if (ev.type == SDL_MOUSEBUTTONUP && ev.button.button == SDL_BUTTON_LEFT && ap_slider_end(&g_apslider)) save_ini();
+                if (ev.type == SDL_KEYDOWN && menu) {
+                    SDL_Scancode ssc = ev.key.keysym.scancode;
+                    if (menu == 2 && ap_slider_key(ssc, &g_set.sensitivity, 10, 200, 10)) save_ini();
+                    else if (menu == 3 && ap_slider_key(ssc, &g_set.crt, 0, 100, 5)) save_ini();
+                    else if (menu == 4 && ap_slider_key(ssc, &g_set.volume, 0, 100, 5)) save_ini();
                 }
             }
             if (snap_due && SDL_TICKS_PASSED(SDL_GetTicks(), snap_due)) {
@@ -1863,7 +1872,7 @@ int main(int argc, char **argv) {
                 if (menu && !g_fs_hide) {
                     SDL_Rect box = {menu_box_x(menu, win_w), MENU_H, MENU_BOX_W, 8 + 16 * menu_count(menu)};
                     const char *items[6];
-                    char line[64];
+                    char line[64], crt_line[32];
                     int n = 0;
                     SDL_SetRenderDrawColor(ren, 36, 42, 54, 255);
                     SDL_RenderFillRect(ren, &box);
@@ -1898,12 +1907,12 @@ int main(int argc, char **argv) {
 #else
                         items[2] = g_set.fullscreen ? "Window" : "Fullscreen";
 #endif
-                        items[3] = "CRT";
+                        snprintf(crt_line, sizeof crt_line, "CRT %d%%", g_set.crt); items[3] = crt_line;
                         items[4] = g_set.vsync ? "Vsync on" : "Vsync off";
                         items[5] = g_set.show_fps ? "FPS display on" : "FPS display off";
                         n = 6;
                     } else if (menu == 4) {
-                        snprintf(line, sizeof line, "Volume %d", g_set.volume);
+                        snprintf(line, sizeof line, "Vol %d%%", g_set.volume);
                         items[0] = line;
                         items[1] = g_set.mute ? "Unmute" : "Mute";
                         n = 2;
@@ -1911,8 +1920,12 @@ int main(int argc, char **argv) {
                         items[0] = g_set.service ? "Service on" : "Service off";
                         n = 1;
                     }
-                    for (i = 0; i < n; i++)
+                    for (i = 0; i < n; i++) {
                         draw_text(ren, box.x + 6, box.y + 6 + i * 16, items[i], (SDL_Color){240, 240, 240, 255});
+                        if (menu == 2 && i == 0) ap_slider_draw(ren, box.x, box.y + 6 + i * 16, MENU_BOX_W, g_set.sensitivity, 10, 200);
+                        else if (menu == 3 && i == 3) ap_slider_draw(ren, box.x, box.y + 6 + i * 16, MENU_BOX_W, g_set.crt, 0, 100);
+                        else if (menu == 4 && i == 0) ap_slider_draw(ren, box.x, box.y + 6 + i * 16, MENU_BOX_W, g_set.volume, 0, 100);
+                    }
                 }
                 if (!g_fs_hide && win_w > 8 + 5 * MENU_SLOT + 40)
                     draw_text(ren, 8 + 5 * MENU_SLOT + 8, 7, typing && typed[0] ? typed : g_status,

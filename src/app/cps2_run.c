@@ -7,6 +7,8 @@
 
 #include "arcadeport/boards/cps2.h"
 #include "controls_ui.h"
+#include "slider_ui.h"
+static ap_slider_drag g_cslider;
 int ap_runtime_open_dropped(const char *zip);
 
 #include <stdio.h>
@@ -686,7 +688,7 @@ int cps2_app_run(int argc, char **argv, const uint8_t *overlay, size_t overlay_s
                         int slot = x >= 8 ? (x - 8) / CMENU_SLOT : -1;
                         menu = (slot >= 0 && slot < 5) ? slot + 1 : 0;
                     } else if (menu && x >= box_x && x < box_x + CMENU_BOX_W && y < CMENU_H + 4 + 16 * (counts[menu - 1] + (menu == 5 && g_nsp_avail ? 1 : 0))) {
-                        int item = (y - CMENU_H - 4) / 16;
+                        int item = (y - CMENU_H - 4) / 16, keep_menu = 0;
                         if (y < CMENU_H + 4) item = 0;
                         if (menu == 1) {
                             if (item == 0) { cps2_reset(b); paused = 0; }
@@ -724,11 +726,11 @@ int cps2_app_run(int argc, char **argv, const uint8_t *overlay, size_t overlay_s
                                 c_fs_hide = cs.fullscreen;
                                 SDL_SetWindowFullscreen(win, cs.fullscreen ? SDL_WINDOW_FULLSCREEN_DESKTOP : 0);
                                 cset_write(inipath, &cs, &ini);
-                            } else if (item == 3) { ini.crt = (ini.crt + 25) % 125; cset_write(inipath, &cs, &ini); }
+                            } else if (item == 3) { ap_slider_begin(&g_cslider, &ini.crt, 0, 100, 5, box_x, CMENU_BOX_W, x); cset_write(inipath, &cs, &ini); keep_menu = 1; }
                             else if (item == 4) { cs.vsync = !cs.vsync; cset_write(inipath, &cs, &ini); snprintf(mstatus, sizeof mstatus, "Vsync applies the next launch"); }
                             else if (item == 5) { ini.show_fps = !ini.show_fps; cset_write(inipath, &cs, &ini); }
                         } else if (menu == 4) {
-                            if (item == 0) ini.volume = (ini.volume + 10) % 110;
+                            if (item == 0) { ap_slider_begin(&g_cslider, &ini.volume, 0, 100, 5, box_x, CMENU_BOX_W, x); keep_menu = 1; }
                             else if (item == 1) ini.mute = !ini.mute;
                             cset_write(inipath, &cs, &ini);
                         } else if (menu == 5 && item == 0) { ini.show_fps = !ini.show_fps; cset_write(inipath, &cs, &ini); }
@@ -738,8 +740,15 @@ int cps2_app_run(int argc, char **argv, const uint8_t *overlay, size_t overlay_s
                             cset_write(inipath, &cs, &ini);
                             snprintf(mstatus, sizeof mstatus, ini.no_spell_pause ? "No Spell-Pause on" : "No Spell-Pause off (arcade)");
                         }
-                        menu = 0;
+                        if (!keep_menu) menu = 0;
                     } else menu = 0;
+                }
+                if (ev.type == SDL_MOUSEMOTION && g_cslider.active) ap_slider_motion(&g_cslider, ev.motion.x);
+                if (ev.type == SDL_MOUSEBUTTONUP && ev.button.button == SDL_BUTTON_LEFT && ap_slider_end(&g_cslider)) cset_write(inipath, &cs, &ini);
+                if (ev.type == SDL_KEYDOWN && menu) {
+                    SDL_Scancode ssc = ev.key.keysym.scancode;
+                    if (menu == 3 && ap_slider_key(ssc, &ini.crt, 0, 100, 5)) cset_write(inipath, &cs, &ini);
+                    else if (menu == 4 && ap_slider_key(ssc, &ini.volume, 0, 100, 5)) cset_write(inipath, &cs, &ini);
                 }
                 if (ev.type == SDL_KEYDOWN && !ev.key.repeat) {
                     if (ev.key.keysym.scancode == SDL_SCANCODE_ESCAPE) { if (menu) menu = 0; else quit = 1; }
@@ -941,13 +950,13 @@ int cps2_app_run(int argc, char **argv, const uint8_t *overlay, size_t overlay_s
                         items[0] = ml;
                         items[1] = cs.integer_scale ? "Integer scale on" : "Integer scale off";
                         items[2] = cs.fullscreen ? "Window" : "Fullscreen";
-                        snprintf(mv, sizeof mv, "CRT %d", ini.crt);
+                        snprintf(mv, sizeof mv, "CRT %d%%", ini.crt);
                         items[3] = mv;
                         items[4] = cs.vsync ? "Vsync on" : "Vsync off";
                         items[5] = ini.show_fps ? "FPS display on" : "FPS display off";
                         n = 6;
                     } else if (menu == 4) {
-                        snprintf(ml, sizeof ml, "Volume %d", ini.volume);
+                        snprintf(ml, sizeof ml, "Vol %d%%", ini.volume);
                         items[0] = ml; items[1] = ini.mute ? "Unmute" : "Mute"; n = 2;
                     } else {
                         items[0] = ini.show_fps ? "FPS display on" : "FPS display off"; n = 1;
@@ -956,7 +965,7 @@ int cps2_app_run(int argc, char **argv, const uint8_t *overlay, size_t overlay_s
                     box.h = 8 + 16 * n;
                     SDL_SetRenderDrawColor(ren, 36, 42, 54, 255);
                     SDL_RenderFillRect(ren, &box);
-                    for (k = 0; k < n; k++) menu_text(ren, box.x + 6, box.y + 6 + k * 16, items[k], (SDL_Color){240, 240, 240, 255});
+                    for (k = 0; k < n; k++) { menu_text(ren, box.x + 6, box.y + 6 + k * 16, items[k], (SDL_Color){240, 240, 240, 255}); if (menu == 3 && k == 3) ap_slider_draw(ren, box.x, box.y + 6 + k * 16, CMENU_BOX_W, ini.crt, 0, 100); else if (menu == 4 && k == 0) ap_slider_draw(ren, box.x, box.y + 6 + k * 16, CMENU_BOX_W, ini.volume, 0, 100); }
                 }
             }
                 }

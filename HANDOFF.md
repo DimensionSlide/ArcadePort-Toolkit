@@ -1,6 +1,7 @@
 # Handoff — ArcadePort Toolkit
 
 **Current state (2026-12-23):** **Phase 19 (all 7 Windows feedback items fixed & verified on Linux; see PROGRESS.md). Next Windows build/Release waits for owner confirmation — no .exe or zip built.**
+- **Correction (Phase 19 follow-up):** `daytona93` Circuit Select blue-triangle background was a fault in our data ROM mirroring (`daytona93` has a full 1 MB data ROM at 0x800000, so MAME leaves 0x900000 blank), not the prototype's own art. Fixed; see PROGRESS.md.
 **Latest Windows release:** `/workspace/porting-toolkit/releases/arcadeport-windows-phase18c.zip` (see `.sha256` beside the zip). Phase 18 and earlier zips untouched.
 
 ## Phase 18c Summary - CPS-2 D&D Shadow over Mystara

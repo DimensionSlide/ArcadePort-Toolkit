@@ -1429,8 +1429,19 @@ int model2_load_zip_mem(model2_t *b, const uint8_t *zip, size_t zip_size, char *
         }
         free(tmp);
     }
-    for (uint32_t off = 0x900000u; off <= 0xf00000u; off += 0x100000u)
-        memcpy(b->rom[M2_REG_MAINDATA] + off, b->rom[M2_REG_MAINDATA] + 0x800000u, 0x100000u);
+    /* Data ROM mirrors (MAME ROM_COPY of main_data). The later Daytona sets carry a
+       512 KB ROM at 0x800000 and mirror that 1 MB block (ROM + 512 KB blank) over
+       0x900000..0xffffff. daytona93 carries a full 1 MB ROM at 0x800000 and leaves
+       0x900000 blank, mirroring that blank block instead. Only mirror when the upper
+       half of the 0x800000 block is empty, which is exactly the 512 KB case. */
+    {
+        int upper_used = 0;
+        for (uint32_t k = 0x880000u; k < 0x900000u; k++)
+            if (b->rom[M2_REG_MAINDATA][k]) { upper_used = 1; break; }
+        if (!upper_used)
+            for (uint32_t off = 0x900000u; off <= 0xf00000u; off += 0x100000u)
+                memcpy(b->rom[M2_REG_MAINDATA] + off, b->rom[M2_REG_MAINDATA] + 0x800000u, 0x100000u);
+    }
     model2_reset(b);
     return 0;
 }

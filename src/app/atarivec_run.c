@@ -536,16 +536,19 @@ static void layout(int win_w, int win_h, int integer, SDL_Rect *dst) {
 
 /* Horizontal raster lines: the CRT effect darkens the gap between scanlines. */
 static void draw_crt(SDL_Renderer *r, const SDL_Rect *dst) {
-    int y, lh = dst->h / (NAT_H * 3);
+    int y, lines = NAT_H > 240 ? 240 : NAT_H;
+    int lh = dst->h / (lines * 3);
+    SDL_Rect rects[240];
     if (lh < 1) lh = 1;
+    if (lines > 240) lines = 240;
     SDL_SetRenderDrawBlendMode(r, SDL_BLENDMODE_BLEND);
     SDL_SetRenderDrawColor(r, 0, 0, 0, (Uint8)(g_ui.crt * 160 / 100));
-    for (y = 0; y < NAT_H; y++) {
-        SDL_Rect l;
-        l.x = dst->x; l.w = dst->w;
-        l.y = dst->y + (int)((long)(y + 1) * dst->h / NAT_H) - lh; l.h = lh;
-        SDL_RenderFillRect(r, &l);
+    for (y = 0; y < lines; y++) {
+        rects[y].x = dst->x; rects[y].w = dst->w;
+        rects[y].y = dst->y + (int)((long)(y + 1) * dst->h / lines) - lh;
+        rects[y].h = lh;
     }
+    SDL_RenderFillRects(r, rects, lines);
     SDL_SetRenderDrawBlendMode(r, SDL_BLENDMODE_NONE);
 }
 

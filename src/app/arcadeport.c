@@ -889,10 +889,28 @@ static int ap_zip_versions(const char *path, ap_zipver *out, int max) {
     }
     nc = centiped_zip_variants(zip, n, ids, AP_MAXVER);
     for (i = 0; i < nc && k < max; i++) {
-        out[k].cps2 = 0; out[k].pm = 0; out[k].gg = 0; out[k].wm = 0; out[k].av = 0; out[k].c1 = 0; out[k].dk = 0; out[k].iv = 0; out[k].fr = 0; out[k].cp = 1;
+        memset(&out[k], 0, sizeof out[k]); out[k].cp = 1;
         out[k].id = ids[i];
         snprintf(out[k].set, sizeof out[k].set, "%s", centiped_set_name((centiped_machine)ids[i]));
         snprintf(out[k].label, sizeof out[k].label, "%s   [%s]", centiped_title((centiped_machine)ids[i]), out[k].set);
+        k++;
+    }
+    nc = midtunit_zip_variants(zip, n, ids, AP_MAXVER);
+    for (i = 0; i < nc && k < max; i++) {
+        memset(&out[k], 0, sizeof out[k]);
+        out[k].mt = 1;
+        out[k].id = ids[i];
+        snprintf(out[k].set, sizeof out[k].set, "%s", midtunit_set_name((midtunit_machine)ids[i]));
+        snprintf(out[k].label, sizeof out[k].label, "%s   [%s]", midtunit_title((midtunit_machine)ids[i]), out[k].set);
+        k++;
+    }
+    nc = simpsons_zip_variants(zip, n, ids, AP_MAXVER);
+    for (i = 0; i < nc && k < max; i++) {
+        memset(&out[k], 0, sizeof out[k]);
+        out[k].sp = 1;
+        out[k].id = ids[i];
+        snprintf(out[k].set, sizeof out[k].set, "%s", simpsons_set_name((simpsons_machine)ids[i]));
+        snprintf(out[k].label, sizeof out[k].label, "%s   [%s]", simpsons_title((simpsons_machine)ids[i]), out[k].set);
         k++;
     }
     nc = model2_zip_variants(zip, n, ids, AP_MAXVER);
@@ -1098,6 +1116,22 @@ int main(int argc, char **argv) {
                 if (vers[pick].mt) mt_id = vers[pick].id;
                 if (vers[pick].sp) sp_id = vers[pick].id;
                 if (vers[pick].m2) m2_id = vers[pick].id;
+            } else {
+                const char *b1 = strrchr(zip, '/'), *b2 = strrchr(zip, '\\'), *bn = zip;
+                char msg[512];
+                if (b1 && b1 + 1 > bn) bn = b1 + 1;
+                if (b2 && b2 + 1 > bn) bn = b2 + 1;
+                snprintf(msg, sizeof msg, "%s: this version of ArcadePort does not support this zip (no matching game ROM set found).", bn);
+                fprintf(stderr, "%s\n", msg);
+                append_log(msg);
+                if (nframes <= 0 && !check && !dump) {
+                    if (SDL_Init(SDL_INIT_VIDEO) == 0) {
+                        SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Unsupported zip - ArcadePort", msg, NULL);
+                        SDL_Quit();
+                    }
+                }
+                free(ovbuf);
+                return 1;
             }
         }
         if (gg_id) {

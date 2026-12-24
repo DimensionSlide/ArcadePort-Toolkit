@@ -63,6 +63,7 @@ int cps1_read_gamebin(cps1_t *b, FILE *in);
 void cps1_set_controls(cps1_t *b, const cps1_controls *c);
 /* Runs one frame; draws 384x224 ARGB and queues stereo audio. */
 void cps1_frame(cps1_t *b);
+void cps1_frame_novideo(cps1_t *b); /* runs CPUs + sound identically, skips framebuffer render */
 const uint32_t *cps1_pixels(const cps1_t *b);
 
 /* Stereo 44.1 kHz samples from the last frame(s): interleaved L,R. */

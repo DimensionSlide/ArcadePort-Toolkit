@@ -840,7 +840,7 @@ static void latch_objram(cps1_t *b) {
     for (i = 0; i < OBJ_WORDS; i++) b->objbuf[i] = b->gfxram[(base + (uint32_t)i) % GFXRAM_WORDS];
 }
 
-void cps1_frame(cps1_t *b) {
+static void cps1_frame_ex(cps1_t *b, int do_render) {
     const double m68k_per_line = (double)b->set->m68k_hz / CPS1_FPS / 262.0; /* 10 MHz sf2, 12 MHz sf2ce/sf2hf (MAME machine config) */
     const double z80_per_line = 3579545.0 / CPS1_FPS / 262.0;
     int line;
@@ -858,8 +858,11 @@ void cps1_frame(cps1_t *b) {
         m68k_set_irq(0);
         run_sound(b, z80_per_line);
     }
-    render_frame(b);
+    if (do_render) render_frame(b);
 }
+
+void cps1_frame(cps1_t *b) { cps1_frame_ex(b, 1); }
+void cps1_frame_novideo(cps1_t *b) { cps1_frame_ex(b, 0); }
 
 int cps1_audio_avail(const cps1_t *b) { return b->aq_count; }
 int cps1_audio_take(cps1_t *b, int16_t *lr, int frames) {

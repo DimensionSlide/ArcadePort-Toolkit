@@ -496,6 +496,10 @@ static const uint8_t *menu_glyph(char c) {
     if (c == '+') { static const uint8_t pls[7]  = {0, 0x04, 0x04, 0x1f, 0x04, 0x04, 0}; return pls; }
     if (c == '(') { static const uint8_t lp[7]   = {0x02, 0x04, 0x08, 0x08, 0x08, 0x04, 0x02}; return lp; }
     if (c == ')') { static const uint8_t rp[7]   = {0x08, 0x04, 0x02, 0x02, 0x02, 0x04, 0x08}; return rp; }
+    if (c == '/') { static const uint8_t slash[7] = {0x01, 0x01, 0x02, 0x04, 0x08, 0x10, 0x10}; return slash; }
+    if (c == ',') { static const uint8_t comma[7] = {0, 0, 0, 0, 0x0c, 0x04, 0x08}; return comma; }
+    if (c == '\'') { static const uint8_t apos[7] = {0x0c, 0x0c, 0x04, 0x08, 0, 0, 0}; return apos; }
+    if (c == '&') { static const uint8_t amp[7]   = {0x0c, 0x12, 0x14, 0x08, 0x15, 0x12, 0x0d}; return amp; }
     return unk;
 }
 

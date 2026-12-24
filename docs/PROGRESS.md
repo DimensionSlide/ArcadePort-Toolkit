@@ -27,6 +27,17 @@ All 7 feedback items fixed and verified on Linux. **No Windows .exe build, zip, 
 ### Not tested / Pending
 - Win32 `ap_controls_dialog` live GUI rebind on Windows (Win32-only dialog; returns 0 on Linux); Windows runtime & human audio listening; next Windows build/Release waits for owner confirmation.
 
+## 2026-12-23 - Phase 19 follow-up: daytona93 Circuit Select background, Model 2 projection, menu symbols
+
+- **daytona93 Circuit Select background (ec3b88b, src/boards/model2.c):** daytona93 carries a full 1 MB data ROM at 0x800000 and MAME mirrors the blank 0x900000 block; we always mirrored the 0x800000 block into 0x900000. We now mirror 0x800000 only when its upper half is empty (the 512 KB case of daytona, daytonase, daytonas). daytona93 Circuit Select now shows MAME's white background with the grey DAYTONA USA logo.
+- **Model 2 3D projection: MAME 0.276 is NOT a valid reference for Model 2 3D geometry; use the MAME 0.289 source.** 830ad37 switched our projection from 1/pz to MAME 0.276's 1/(1+pz) to match 0.276's Circuit Select thumbnails. That was wrong and was reverted in c9986c3. MAME 0.289 and master model2_v.cpp project with x / (pz + FLT_MIN), and 0.276's own notes call its 1/(1+z) a workaround that scales near objects wrongly. With 1/(1+pz) the TRAFFIC/CONDITION radar panel in the race falls outside its 2D frame. Our 1/pz projection stays.
+  - The Circuit Select course thumbnails being larger and further left than in MAME 0.276 (ours about 111 px wide from x=36, 0.276 about 102 px from x=57, all four Daytona sets) is therefore a difference in MAME 0.276, not a fault in our code.
+  - After the revert (checked on fresh 2400-frame runs of all four sets): attract frame 240 is pixel-identical to the build before 830ad37 (0 px differ, all four sets); daytona93 Circuit Select frame 780 still has the clean background; the race TRAFFIC radar panel is back inside its frame (daytona frame 2350 and daytona93 frame 2350 match the earlier 1/pz race dumps much more closely than the 1/(1+pz) dumps).
+- **MAME 0.289 renderer changes that look relevant to our known gaps (UNVERIFIED, not ported):**
+  - Pale road: 0.289 computes the luma table base as (texheader[1] & 0xff) << 7 and passes the polygon luma separately; 0.276 (and we) use ((texheader[1] & 0xff) << 7) + ((luma >> 5) ^ 7). 0.289 also adds texture LOD / mip-map averaging between texture maps and microtextures. Any of these could change road brightness.
+  - Missing course map under TRAFFIC: 0.289 renders polygons per "window" (later windows always on top of earlier ones, regardless of z), keeps whole clipped polygons instead of splitting them into triangles, clips against four frustum planes, uses a fill buffer for front-to-back drawing, treats master z-clip 0xff as disabled, and changed the checker handling (bit 15). A window/priority or clipping difference could hide or cover the map; not checked.
+- **Course map under TRAFFIC:** still not explained by the mirror fix; left open.
+
 ## 2026-12-23 - Phase 18c (CPS-2): D&D Shadow over Mystara graphics faults
 
 Owner report on real Windows 10 (ddsom): no music in the intro/attract, missing floor on the flying ship,

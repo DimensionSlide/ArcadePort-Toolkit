@@ -2372,7 +2372,7 @@ static void render_triangle_c99(model2_3d_t *r, const triangle *tri_in,
 
     poly_vertex v[3];
     for (int i = 0; i < 3; i++) {
-        float invz = 1.0f / (1.0f + tri_in->v[i].pz);
+        float invz = 1.0f / (tri_in->v[i].pz > 0.001f ? tri_in->v[i].pz : 0.001f);
         v[i].x = (float)(r->crtc_xoffset + tri_in->center[0]) + tri_in->v[i].x * invz;
         v[i].y = (float)((384 - tri_in->center[1]) + r->crtc_yoffset) - tri_in->v[i].y * invz;
         if (textured) {

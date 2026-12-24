@@ -163,6 +163,33 @@ static cps1_t *g_cb_board;
 static ini_s *g_cb_ini;
 static volatile int g_under;
 
+/* Skip the Capcom region/copyright WARNING screen at boot on SF2 CE and HF sets
+   by fast-forwarding silently until the attract intro opens. Interactive mode
+   only (headless --frames stays frame-exact). */
+static void cps1_skip_ce_hf_warning(cps1_t *b) {
+    const char *sn = cps1_set_name(cps1_machine_id(b));
+    int f;
+    static int16_t drop[8192];
+    if (!sn || (strncmp(sn, "sf2ce", 5) != 0 && strncmp(sn, "sf2hf", 5) != 0)) return;
+    for (f = 0; f < 1050; f++) {
+        int n;
+        cps1_frame(b);
+        while ((n = cps1_audio_avail(b)) > 0) {
+            if (n > 4096) n = 4096;
+            cps1_audio_take(b, drop, n);
+        }
+        if (f >= 720) {
+            const uint32_t *px = cps1_pixels(b);
+            int i, lit = 0;
+            for (i = 0; i < CPS1_W * CPS1_H; i += 4) {
+                uint32_t p = px[i];
+                if ((((p >> 16) & 255) + ((p >> 8) & 255) + (p & 255)) >= 48) lit++;
+            }
+            if (lit >= (CPS1_W * CPS1_H / 4) / 4) break;
+        }
+    }
+}
+
 static void audio_cb(void *ud, Uint8 *stream, int len) {
     int16_t *dst = (int16_t *)stream;
     int n = len / 4, i, got;
@@ -557,7 +584,8 @@ int cps1_app_run(int argc, char **argv, const uint8_t *overlay, size_t overlay_s
                 /* First launch: half the screen width, 4:3 game area. */
                 ap_default_window_size(CMENU_H, &ww0, &wh0);
             }
-            win = SDL_CreateWindow(title, SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, ww0, wh0, wflags);
+            cps1_skip_ce_hf_warning(b);
+        win = SDL_CreateWindow(title, SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, ww0, wh0, wflags);
         }
         if (!win || !fb) return 1;
         SDL_SetWindowMinimumSize(win, CMENU_NW, CMENU_NH + CMENU_H);
@@ -619,7 +647,7 @@ int cps1_app_run(int argc, char **argv, const uint8_t *overlay, size_t overlay_s
                         int item = (y - CMENU_H - 4) / 16;
                         if (y < CMENU_H + 4) item = 0;
                         if (menu == 1) {
-                            if (item == 0) { cps1_reset(b); paused = 0; }
+                            if (item == 0) { if (audio) SDL_LockAudioDevice(audio); cps1_reset(b); cps1_skip_ce_hf_warning(b); if (audio) SDL_UnlockAudioDevice(audio); paused = 0; }
                             else if (item == 1) paused = !paused;
                             else if (item == 2) quit = 1;
                         } else if (menu == 2) {
@@ -667,7 +695,7 @@ int cps1_app_run(int argc, char **argv, const uint8_t *overlay, size_t overlay_s
                     if (ev.key.keysym.scancode == SDL_SCANCODE_ESCAPE) { if (menu) menu = 0; else quit = 1; }
                     if (ev.key.keysym.scancode == SDL_SCANCODE_F11) ini.show_fps = !ini.show_fps;
                     if (ev.key.keysym.scancode == SDL_SCANCODE_P) paused = !paused;
-                    if (ev.key.keysym.scancode == SDL_SCANCODE_F5) { cps1_reset(b); }
+                    if (ev.key.keysym.scancode == SDL_SCANCODE_F5) { if (audio) SDL_LockAudioDevice(audio); cps1_reset(b); cps1_skip_ce_hf_warning(b); if (audio) SDL_UnlockAudioDevice(audio); }
                     if (ev.key.keysym.scancode == SDL_SCANCODE_F6) ini.crt = (ini.crt + 25) % 125;
                     if (ev.key.keysym.scancode == SDL_SCANCODE_M) ini.mute = !ini.mute;
                     if (ev.key.keysym.scancode == SDL_SCANCODE_RETURN && (SDL_GetModState() & KMOD_ALT)) {

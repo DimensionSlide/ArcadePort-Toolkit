@@ -58,7 +58,8 @@ struct dkong {
     double rc;                   /* signal-decay capacitor state, 1.0 = charged */
     int mcu_over;                /* MCU cycles run past the end of the previous scanline */
     double mcu_pos;              /* MCU cycles consumed in the audio timeline */
-    double fx_t[5];              /* effect clocks, <0 = idle */
+    double fx_t[5];
+    double fx_ph[5];              /* effect clocks, <0 = idle */
     uint32_t noise;
     uint32_t native[DKONG_NATIVE_W * DKONG_NATIVE_H];
     uint32_t pix[DKONG_W * DKONG_H];
@@ -469,19 +470,34 @@ static double effects(dkong_t *b, double dt) {
         double t = b->fx_t[i];
         if (t < 0) continue;
         switch (i) {
-        case 0: { /* walk: crisp upward footstep squeak (audible over stage music) */
-            double f = 380.0 + 340.0 * (t / 0.075);
-            if (t > 0.075) { b->fx_t[i] = -1; break; }
-            out += 0.36 * sin(2 * DK_PI * f * t) * (1.0 - t / 0.075);
+        case 0: { /* walk: short ~440-480 Hz footstep chirp, fast exponential decay (~0.11 s) */
+            double f, env;
+            if (t > 0.11) { b->fx_t[i] = -1; break; }
+            f = 480.0 - 50.0 * sin(DK_PI * t / 0.11);
+            b->fx_ph[i] += 2.0 * DK_PI * f * dt;
+            if (b->fx_ph[i] > 2.0 * DK_PI) b->fx_ph[i] -= 2.0 * DK_PI;
+            env = exp(-t / 0.032) * (t < 0.004 ? t / 0.004 : 1.0);
+            out += 0.20 * env * (0.88 * sin(b->fx_ph[i]) + 0.12 * sin(2.0 * b->fx_ph[i]));
             break; }
-        case 1: { /* jump: rising-then-falling springy sweep (audible over stage music) */
-            double f = 300.0 + 780.0 * (t < 0.11 ? t / 0.11 : (0.25 - t) / 0.14);
-            if (t > 0.25) { b->fx_t[i] = -1; break; }
-            out += 0.38 * sin(2 * DK_PI * f * t) * (1.0 - t / 0.25);
+        case 1: { /* jump: ~9.8 Hz warble between ~335 and ~465 Hz after ~260 Hz attack (~0.60 s) */
+            double base, f, env;
+            if (t > 0.60) { b->fx_t[i] = -1; break; }
+            base = 400.0 - 140.0 * exp(-t / 0.045);
+            f = base - 66.0 * cos(2.0 * DK_PI * 9.8 * t);
+            b->fx_ph[i] += 2.0 * DK_PI * f * dt;
+            if (b->fx_ph[i] > 2.0 * DK_PI) b->fx_ph[i] -= 2.0 * DK_PI;
+            env = (t < 0.008 ? t / 0.008 : 1.0) * (t < 0.28 ? 1.0 : exp(-(t - 0.28) / 0.15));
+            if (t > 0.54) env *= (0.60 - t) / 0.06;
+            out += 0.11 * env * (0.88 * sin(b->fx_ph[i]) + 0.12 * sin(2.0 * b->fx_ph[i]));
             break; }
-        case 2: { /* boom: decaying ~125 Hz thump (shape fitted to MAME's discrete circuit output) */
-            if (t > 1.2) { b->fx_t[i] = -1; break; }
-            out += b->boom_gain * 0.46 * exp(-t / 0.27) * sin(2 * DK_PI * 125.0 * t) * (t < 0.03 ? t / 0.03 : 1.0);
+        case 2: { /* boom/stomp: decaying ~130 Hz thump, ~0.72 s */
+            double env;
+            if (t > 0.74) { b->fx_t[i] = -1; break; }
+            b->fx_ph[i] += 2.0 * DK_PI * 130.0 * dt;
+            if (b->fx_ph[i] > 2.0 * DK_PI) b->fx_ph[i] -= 2.0 * DK_PI;
+            env = exp(-t / 0.23) * (t < 0.025 ? t / 0.025 : 1.0);
+            if (t > 0.64) env *= (0.74 - t) / 0.10;
+            out += b->boom_gain * 0.44 * env * sin(b->fx_ph[i]);
             break; }
         default: /* spare triggers: short bleep */
             if (t > 0.10) { b->fx_t[i] = -1; break; }
@@ -498,9 +514,9 @@ static void audio_run(dkong_t *b, int mcu_cycles) {
     int c;
     uint8_t rise = (uint8_t)(b->l6h & ~b->prev6h);
     b->prev6h = b->l6h;
-    if (rise & 1) b->fx_t[0] = 0;
-    if (rise & 2) b->fx_t[1] = 0;
-    if (rise & 4) { b->fx_t[2] = 0; b->boom_gain = 1.0; }
+    if (rise & 1) { b->fx_t[0] = 0; b->fx_ph[0] = 0; }
+    if (rise & 2) { b->fx_t[1] = 0; b->fx_ph[1] = 0; }
+    if (rise & 4) { b->fx_t[2] = 0; b->fx_ph[2] = 0; b->boom_gain = 1.0; }
     if (rise & 0x40) b->fx_t[3] = 0;
     if (rise & 0x80) b->fx_t[4] = 0;
     c = b->mcu_over; /* cycles the last step ran past the previous line count toward this one */

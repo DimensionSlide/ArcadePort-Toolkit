@@ -1,6 +1,6 @@
 # Handoff — ArcadePort Toolkit
 
-**Current state (2026-12-23):** **Phase 18c (CPS-2 D&D graphics; see PROGRESS.md). Earlier: Phase 18b (Daytona USA, Sega Model 2 Original) — Audit fixes applied; partial MAME 0.276 comparison via imitated I/O board.**
+**Current state (2026-12-23):** **Phase 19 (all 7 Windows feedback items fixed & verified on Linux; see PROGRESS.md). Next Windows build/Release waits for owner confirmation — no .exe or zip built.**
 **Latest Windows release:** `/workspace/porting-toolkit/releases/arcadeport-windows-phase18c.zip` (see `.sha256` beside the zip). Phase 18 and earlier zips untouched.
 
 ## Phase 18c Summary - CPS-2 D&D Shadow over Mystara

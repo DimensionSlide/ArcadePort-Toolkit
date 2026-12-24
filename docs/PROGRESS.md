@@ -3,6 +3,30 @@
 Newest first. Each entry is a date, what was done, what works, what does not
 work yet, and what is next.
 
+## 2026-12-23 - Phase 19 (Windows feedback fixes: vector speed, MK/Simpsons zip detect, Daytona NVRAM & Controls UI, Defender ship blink, Donkey Kong discrete SFX, SF2 CE/HF warning skip, Sliders)
+
+All 7 feedback items fixed and verified on Linux. **No Windows .exe build, zip, or GitHub Release was produced** — next Windows build waits for owner confirmation.
+
+### Done
+1. **Vector game speed (`07ad75a`, `src/video/vector.c`, `src/app/atarivec_run.c`):** Replaced per-pixel `powf(val, 0.85f)` (2.36M calls/frame at 1024x768) with a 4096-entry gamma LUT, added 4x4 active-tile bitmask skipping for decay/downsample/composite, optimized separable blur, and batched `draw_crt` to <=240 rects via `SDL_RenderFillRects`.
+   - Windowed FPS (Linux x64 `-O3`, `xvfb-run`):
+     - `asteroid` (rev4, 61.52 Hz): 1024x768 CRT=0 **167.4 fps** (was 30.0), CRT=50 **155.1 fps**; 1920x1080 CRT=0 **147.5 fps**, CRT=50 **122.2 fps** (was 23.0).
+     - `asteroid1` (rev1, 61.52 Hz): 1024x768 CRT=0 **191.5 fps**, CRT=50 **160.6 fps**; 1920x1080 CRT=0 **141.8 fps**, CRT=50 **113.1 fps**.
+     - `tempest` (61.52 Hz): 1024x768 CRT=0 **123.0 fps** (was 29.5), CRT=50 **109.4 fps**; 1920x1080 CRT=0 **103.1 fps**, CRT=50 **87.5 fps** (was 22.1).
+     - `starwars` (41.02 Hz): 1024x768 CRT=0 **84.0 fps** (was 24.3), CRT=50 **75.9 fps**; 1920x1080 CRT=0 **75.1 fps**, CRT=50 **64.3 fps** (was 17.7).
+2. **MK, MK2, NBA Jam, The Simpsons "zip is missing" (`cd1395d`, `src/app/arcadeport.c`):** Added `midtunit_zip_variants` and `simpsons_zip_variants` to `ap_zip_versions()` and stopped falling through to Leland Off-Road when `nv == 0`, instead showing a clear unsupported-zip error.
+3. **Daytona USA NETWORK CHECKING + Controls UI (`9747ff3`, `src/boards/model2.c`, `src/app/model2_run.c`, `src/app/controls_ui.h`):** Added missing `model2_reset(b)` on zip load and after `nv_load`; switched non-embedded runs to per-set `<set>.nv` and validated loaded NVRAM (`"SEGA"` magic, set version byte, SINGLE flag) so stale/cross-set `.nv` files never strand the game at `NETWORK CHECKING`; bumped `AP_MAX_ACTIONS` to 16 and added full menu bar, `.ini` persistence, and 16-action `ap_controls` UI. Confirmed `daytona93` Circuit Select blue-triangle mesh over the frozen 3D car (`f660..f900`) is the 1993 prototype's own 2D tile art, not a renderer fault.
+4. **Defender Red Label ship flashing (`2dffbcf`, `src/boards/williams.c`):** Changed `do_line()` from capturing every 32 scanlines to per-scanline capture so Defender's beam-chasing sprite erase/redraw never captures a blank ship. Missing/partial ship frames over 600 gameplay frames dropped from 16 (6 missing + 10 partial) to **0**; `test_williams` 160/160 checks pass.
+5. **Donkey Kong discrete sounds (`c2a917c`, `5b02266`, `src/boards/dkong.c`):** Fixed discrete walk, jump, and boom/stomp synthesis to use proper phase accumulation and match MAME 0.276 50 ms spectral peaks & envelopes: walk ~430-465 Hz (fast ~0.11 s decay), jump ~9.8 Hz warble ~335-465 Hz after ~260 Hz attack (~0.60 s), stomp ~130 Hz (~0.72 s). New gameplay clips saved to `/workspace/screenshots-phase19/dkong_{ours,mame}.mp3`.
+6. **SF2 CE and HF warning skip (`996930f`, `c809c9d`, `include/arcadeport/boards/cps1.h`, `src/boards/cps1.c`, `src/app/cps1_run.c`):** Added `cps1_frame_novideo()` and interactive-only boot/reset fast-forward for `sf2ce*` and `sf2hf*` sets (leaving `sf2` World Warrior untouched). Shows window with `STARTING...` immediately, pumps SDL events, uses a lock-free audio skip flag, and cuts 900-frame skip time from **3044.5 ms to 491.4 ms (6.20x speedup)** with bit-exact final state (`fb_diff=0`, `pc_same=1`). Coins and Start go cleanly into Player Select.
+7. **Sliders (`5ae56f8`, `src/app/slider_ui.h`, all 14 `src/app/*.c` player windows):** Replaced stepped click-cycling for CRT strength (0-100%), Volume (0-100%), and Off Road Steer Sensitivity (10-200) with a shared horizontal slider supporting mouse drag, click-to-jump, keyboard Left/Right/Home/End, live preview, and `.ini` persistence.
+
+### Tests
+- 36/36 `ctest` pass; 24/24 games pass `--frames 5` auto-detect; Win32 `x86_64-w64-mingw32-gcc -c` object-only syntax check passed for modified app files (no `.exe` built or linked).
+
+### Not tested / Pending
+- Win32 `ap_controls_dialog` live GUI rebind on Windows (Win32-only dialog; returns 0 on Linux); Windows runtime & human audio listening; next Windows build/Release waits for owner confirmation.
+
 ## 2026-12-23 - Phase 18c (CPS-2): D&D Shadow over Mystara graphics faults
 
 Owner report on real Windows 10 (ddsom): no music in the intro/attract, missing floor on the flying ship,

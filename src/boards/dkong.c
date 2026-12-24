@@ -469,14 +469,15 @@ static double effects(dkong_t *b, double dt) {
         double t = b->fx_t[i];
         if (t < 0) continue;
         switch (i) {
-        case 0: /* walk: short low blip */
-            if (t > 0.07) { b->fx_t[i] = -1; break; }
-            out += 0.10 * sin(2 * DK_PI * 110.0 * t) * (1 - t / 0.07);
-            break;
-        case 1: { /* jump: rising then falling tone */
-            double f = 330.0 + 900.0 * (t < 0.12 ? t / 0.12 : (0.24 - t) / 0.12);
-            if (t > 0.24) { b->fx_t[i] = -1; break; }
-            out += 0.10 * sin(2 * DK_PI * f * t) * (1 - t / 0.24);
+        case 0: { /* walk: crisp upward footstep squeak (audible over stage music) */
+            double f = 380.0 + 340.0 * (t / 0.075);
+            if (t > 0.075) { b->fx_t[i] = -1; break; }
+            out += 0.36 * sin(2 * DK_PI * f * t) * (1.0 - t / 0.075);
+            break; }
+        case 1: { /* jump: rising-then-falling springy sweep (audible over stage music) */
+            double f = 300.0 + 780.0 * (t < 0.11 ? t / 0.11 : (0.25 - t) / 0.14);
+            if (t > 0.25) { b->fx_t[i] = -1; break; }
+            out += 0.38 * sin(2 * DK_PI * f * t) * (1.0 - t / 0.25);
             break; }
         case 2: { /* boom: decaying ~125 Hz thump (shape fitted to MAME's discrete circuit output) */
             if (t > 1.2) { b->fx_t[i] = -1; break; }

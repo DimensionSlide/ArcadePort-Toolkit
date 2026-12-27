@@ -3,6 +3,32 @@
 Newest first. Each entry is a date, what was done, what works, what does not
 work yet, and what is next.
 
+## 2026-12-27 - Phase 20 stage 2 (Teenage Mutant Ninja Turtles arcade)
+
+Linux only. No Windows .exe, zip, or GitHub Release was produced.
+
+### Done
+- Konami TMNT board (1989): 68000, Z80, K052109 tiles, K051960 sprites, YM2151, K007232 PCM, uPD7759 speech, and the title-theme sample.
+- 14 official sets from `tmnt.zip`. `tmnt` (World 4 players) is the default. `tmntu` is the US 4-player set. `tmnt2po` is labeled `Teenage Mutant Ninja Turtles (Oceania 2 Players - Character Select)`. UK 2-player sets `tmht2p` / `tmht2pa` are labeled Character Select as well. Bootleg `tmntucbl` is not included.
+- 4-player Start is bit 0x80 of the player port. After a coin those sets show PRESS START; Start now leaves that screen.
+- `arcadeport-pack` auto-detects `tmnt.zip` and packs the parent set. A brace error had left that detection unreachable.
+- `compat.zz`: the 14 TMNT sets report Windows = yes (192 ported sets).
+
+### What works
+- Title screen matches MAME 0.276 pixel for pixel. Attract demo is within a few hundred pixels of the nearest MAME frame.
+- `tmnt2po`: coin then Start opens SELECT YOUR TURTLE.
+- Stage 1: coin, Start, 8-way movement, Attack and Jump respond.
+- Attract music RMS is close to MAME. Stage audio RMS is close to MAME.
+- `ctest` 37/37. 28 private zips start for 30 frames, including `tmnt.zip`.
+
+### What does not work yet
+- The title-theme stretch of the attract audio is louder than MAME and clips (ours RMS about 14k-17k vs MAME about 4k-6k, thousands of clipped samples). Attract music and later stage audio do not show that.
+- Some animated frames differ from MAME by sprite phase. High-score portraits can sit at a different point in their animation.
+- Windows runtime not built or tested.
+
+### Next
+- Owner check on Windows after a confirmed build. Title-theme level vs MAME if that stretch sounds wrong.
+
 ## 2026-12-27 - Phase 20 stage 1 (per-game port folders, Asteroids rotation, Simpsons 2P default, MK2 CMOS/volume, boot POST skip, compat.zz)
 
 Linux only. No Windows .exe, zip, or GitHub Release was produced.

@@ -11,6 +11,7 @@
 #include "arcadeport/boards/centiped.h"
 #include "arcadeport/boards/midtunit.h"
 #include "arcadeport/boards/simpsons.h"
+#include "arcadeport/boards/tmnt.h"
 #include "arcadeport/boards/model2.h"
 #include <zlib.h>
 
@@ -375,6 +376,34 @@ static void sp_init(void) {
     }
 }
 int ap_is_midtunit(leland_machine machine) { return midtunit_is_machine((int)machine); }
+#define NTMNT_MAX 16
+static ap_game g_tt_games[NTMNT_MAX];
+static char g_tt_exe[NTMNT_MAX][96];
+static int g_tt_n;
+static void tt_init(void) {
+    int i;
+    if (g_tt_n) return;
+    g_tt_n = tmnt_set_count();
+    if (g_tt_n > NTMNT_MAX) g_tt_n = NTMNT_MAX;
+    for (i = 0; i < g_tt_n; i++) {
+        const char *t = tmnt_title((tmnt_machine)(TMNT_FIRST + i));
+        size_t o = 0, k;
+        int up = 1;
+        for (k = 0; t[k] && o + 1 < sizeof g_tt_exe[i]; k++) {
+            char ch = t[k];
+            if ((ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') || (ch >= '0' && ch <= '9')) {
+                g_tt_exe[i][o++] = (up && ch >= 'a' && ch <= 'z') ? (char)(ch - 32) : ch;
+                up = 0;
+            } else up = 1;
+        }
+        g_tt_exe[i][o] = 0;
+        g_tt_games[i].machine = (leland_machine)(TMNT_FIRST + i);
+        g_tt_games[i].set = tmnt_set_name((tmnt_machine)(TMNT_FIRST + i));
+        g_tt_games[i].title = tmnt_title((tmnt_machine)(TMNT_FIRST + i));
+        g_tt_games[i].exe_name = g_tt_exe[i];
+    }
+}
+int ap_is_tmnt(leland_machine machine) { return tmnt_is_machine((int)machine); }
 int ap_is_simpsons(leland_machine machine) { return simpsons_is_machine((int)machine); }
 #define NM2_MAX 16
 static ap_game g_m2_games[NM2_MAX];
@@ -419,6 +448,7 @@ const char *ap_board_label(const ap_game *g) {
     if (g && ap_is_midtunit(g->machine)) return "Midway T-Unit";
     if (g && ap_is_simpsons(g->machine)) return "Konami GX072";
     if (g && ap_is_model2(g->machine)) return "Sega Model 2";
+    if (g && ap_is_tmnt(g->machine)) return "Konami TMNT";
     return AP_BOARD_FAMILY;
 }
 
@@ -472,6 +502,9 @@ const ap_game *ap_game_for(leland_machine machine) {
     m2_init();
     for (i = 0; i < g_m2_n; i++)
         if ((int)g_m2_games[i].machine == (int)machine) return &g_m2_games[i];
+    tt_init();
+    for (i = 0; i < g_tt_n; i++)
+        if ((int)g_tt_games[i].machine == (int)machine) return &g_tt_games[i];
     return NULL;
 }
 
@@ -518,6 +551,9 @@ const ap_game *ap_game_by_set(const char *set) {
     m2_init();
     for (i = 0; i < g_m2_n; i++)
         if (strcmp(g_m2_games[i].set, set) == 0) return &g_m2_games[i];
+    tt_init();
+    for (i = 0; i < g_tt_n; i++)
+        if (strcmp(g_tt_games[i].set, set) == 0) return &g_tt_games[i];
     return NULL;
 }
 
@@ -1151,6 +1187,34 @@ void ap_identify_mem(const uint8_t *zip, size_t size, const char *filename, ap_i
                         return;
                     }
                 }
+                    {
+                        const ap_game *tt_pick = NULL;
+                        int ttnvc = 0;
+                        tt_init();
+                        for (i = 0; i < g_tt_n; i++) {
+                            if (!tmnt_zip_set_ok((tmnt_machine)(TMNT_FIRST + i), zip, size)) continue;
+                            ttnvc++;
+                            if (!tt_pick && strcmp(stem, g_tt_games[i].set) == 0) tt_pick = &g_tt_games[i];
+                        }
+                        for (i = 0; !tt_pick && ttnvc && i < g_tt_n; i++)
+                            if (strcmp(g_tt_games[i].set, "tmnt") == 0) tt_pick = &g_tt_games[i];
+                        for (i = 0; !tt_pick && ttnvc && i < g_tt_n; i++) tt_pick = &g_tt_games[i];
+                        if (tt_pick) {
+                            out->status = AP_ID_OK;
+                            out->game = tt_pick;
+                            for (i = 0; i < g_tt_n; i++) {
+                                if (&g_tt_games[i] == tt_pick || !tmnt_zip_set_ok((tmnt_machine)(TMNT_FIRST + i), zip, size)) continue;
+                                if (strlen(out->also) + strlen(g_tt_games[i].set) + 4 > 200) { strncat(out->also, ", ...", sizeof out->also - strlen(out->also) - 1); break; }
+                                if (out->also[0]) strncat(out->also, ", ", sizeof out->also - strlen(out->also) - 1);
+                                strncat(out->also, g_tt_games[i].set, sizeof out->also - strlen(out->also) - 1);
+                            }
+                            fmt(out->rom_check, sizeof out->rom_check, "OK - all Konami TMNT ROMs present, CRCs match MAME");
+                            fmt(out->message, sizeof out->message, "%s is ready to port (Konami TMNT).%s%s%s",
+                                tt_pick->title, out->also[0] ? "\nOther versions in this zip: " : "", out->also,
+                                ttnvc > 1 ? "\nPick the version to port." : "");
+                            return;
+                        }
+                    }
             }
             if (mt_pick) {
                 out->status = AP_ID_OK;
@@ -2388,6 +2452,42 @@ int ap_pack(const ap_pack_opts *o, char *out_path, size_t out_n, char *msg, size
         model2_destroy(mb);
         return 0;
     }
+    if (g && ap_is_tmnt(g->machine) && o->runtime && o->runtime_size && o->file_name && o->file_name[0] &&
+        !strchr(o->file_name, '/') && !strchr(o->file_name, '\\') && !ap_has_trailer(o->runtime, o->runtime_size)) {
+        tmnt_t *tb; uint8_t *tzip; size_t tzn = 0; char terr[200], tpath[1100];
+        FILE *texe = NULL; long tat0, tat1; uint32_t tsize; uint8_t ttail[8];
+        tzip = ap_read_file(o->zip_path, &tzn);
+        if (!tzip) { fmt(msg, msg_n, "Could not read %s.", o->zip_path); return -1; }
+        tb = tmnt_create((tmnt_machine)(int)o->machine);
+        if (!tb) { free(tzip); fmt(msg, msg_n, "Out of memory."); return -1; }
+        if (tmnt_load_zip_mem(tb, tzip, tzn, terr, sizeof terr) != 0) {
+            free(tzip); tmnt_destroy(tb);
+            fmt(msg, msg_n, "The zip could not be loaded: %s.", terr); return -1;
+        }
+        free(tzip);
+        if (ap_mkdirs(o->outdir) != 0) { tmnt_destroy(tb); fmt(msg, msg_n, "Could not create %s.", o->outdir); return -1; }
+        fmt(tpath, sizeof tpath, "%s%c%s", o->outdir, AP_SEP, o->file_name);
+        texe = ap_fopen(tpath, "wb");
+        if (!texe) { tmnt_destroy(tb); fmt(msg, msg_n, "Could not write %s.", tpath); return -1; }
+        if (fwrite(o->runtime, 1, o->runtime_size, texe) != o->runtime_size) { fclose(texe); remove(tpath); tmnt_destroy(tb); return -1; }
+        tat0 = ftell(texe);
+        if (tmnt_write_gamebin(tb, texe) != 0) { fclose(texe); remove(tpath); tmnt_destroy(tb); return -1; }
+        tat1 = ftell(texe);
+        tsize = (uint32_t)(tat1 - tat0);
+        ttail[0] = (uint8_t)tsize; ttail[1] = (uint8_t)(tsize >> 8);
+        ttail[2] = (uint8_t)(tsize >> 16); ttail[3] = (uint8_t)(tsize >> 24);
+        memcpy(ttail + 4, "APGX", 4);
+        if (fwrite(ttail, 1, 8, texe) != 8) { fclose(texe); remove(tpath); tmnt_destroy(tb); return -1; }
+        fclose(texe);
+#ifndef _WIN32
+        chmod(tpath, 0755);
+#endif
+        if (out_path) fmt(out_path, out_n, "%s", tpath);
+        fmt(msg, msg_n, "Built %s: %s (%lu bytes, game image %u bytes).",
+            g->title, tpath, (unsigned long)(o->runtime_size + tsize + 8), tsize);
+        tmnt_destroy(tb);
+        return 0;
+    }
     if (g && ap_is_simpsons(g->machine) && o->runtime && o->runtime_size && o->file_name && o->file_name[0] &&
         !strchr(o->file_name, '/') && !strchr(o->file_name, '\\') && !ap_has_trailer(o->runtime, o->runtime_size)) {
         simpsons_t *sb; uint8_t *szip; size_t szn = 0; char serr[200], spath[1100];
@@ -2559,7 +2659,7 @@ static const ap_game g_cps2_games[] = {
 };
 /* NCPS2 is defined at the top of this file. */
 
-static const ap_game *all_games[NGAMES + NCPS2 + NPM_MAX + NGG_MAX + NWM_MAX + NAV_MAX + NC1_MAX + NDK_MAX + NIV_MAX + NFR_MAX + NCP_MAX + NMT_MAX + NSIMP_MAX + NM2_MAX];
+static const ap_game *all_games[NGAMES + NCPS2 + NPM_MAX + NGG_MAX + NWM_MAX + NAV_MAX + NC1_MAX + NDK_MAX + NIV_MAX + NFR_MAX + NCP_MAX + NMT_MAX + NSIMP_MAX + NM2_MAX + NTMNT_MAX];
 
 int ap_is_cps2(leland_machine machine) { return cps2_is_machine((int)machine); }
 
@@ -2591,7 +2691,9 @@ const ap_game *ap_games(int *count) {
     for (i = 0; i < g_sp_n; i++) all_games[NGAMES + NCPS2 + g_pm_n + g_gg_n + g_wm_n + g_av_n + g_c1_n + g_dk_n + g_iv_n + g_fr_n + g_cp_n + g_mt_n + i] = &g_sp_games[i];
     m2_init();
     for (i = 0; i < g_m2_n; i++) all_games[NGAMES + NCPS2 + g_pm_n + g_gg_n + g_wm_n + g_av_n + g_c1_n + g_dk_n + g_iv_n + g_fr_n + g_cp_n + g_mt_n + g_sp_n + i] = &g_m2_games[i];
-    if (count) *count = NGAMES + NCPS2 + g_pm_n + g_gg_n + g_wm_n + g_av_n + g_c1_n + g_dk_n + g_iv_n + g_fr_n + g_cp_n + g_mt_n + g_sp_n + g_m2_n;
+    tt_init();
+    for (i = 0; i < g_tt_n; i++) all_games[NGAMES + NCPS2 + g_pm_n + g_gg_n + g_wm_n + g_av_n + g_c1_n + g_dk_n + g_iv_n + g_fr_n + g_cp_n + g_mt_n + g_sp_n + g_m2_n + i] = &g_tt_games[i];
+    if (count) *count = NGAMES + NCPS2 + g_pm_n + g_gg_n + g_wm_n + g_av_n + g_c1_n + g_dk_n + g_iv_n + g_fr_n + g_cp_n + g_mt_n + g_sp_n + g_m2_n + g_tt_n;
     return all_games[0];
 }
 
@@ -2654,6 +2756,10 @@ int ap_variants_mem(const uint8_t *zip, size_t zn, const ap_game **out, int max)
     m2_init();
     for (i = 0; i < g_m2_n && n < max; i++)
         if (model2_zip_set_ok((model2_machine)(MODEL2_FIRST + i), zip, zn)) out[n++] = &g_m2_games[i];
+    tt_init();
+    /* TMNT: tmnt, tmntu and the 2-player character-select tmnt2po lead the list. */
+    for (i = 0; i < g_tt_n && n < max; i++)
+        if (tmnt_zip_set_ok((tmnt_machine)(TMNT_FIRST + i), zip, zn)) out[n++] = &g_tt_games[i];
     return n;
 }
 

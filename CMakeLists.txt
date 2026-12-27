@@ -199,7 +199,7 @@ foreach(t test_m6502 test_pokey test_atarivec)
 endforeach()
 
 add_library(arcadeport_packcore src/app/packcore.c)
-target_link_libraries(arcadeport_packcore PUBLIC arcadeport_leland arcadeport_cps2 arcadeport_dkong arcadeport_invaders arcadeport_frogger arcadeport_centiped arcadeport_midtunit arcadeport_simpsons arcadeport_model2 arcadeport_pacman arcadeport_galaga arcadeport_williams arcadeport_atarivec)
+target_link_libraries(arcadeport_packcore PUBLIC arcadeport_leland arcadeport_cps2 arcadeport_dkong arcadeport_invaders arcadeport_frogger arcadeport_centiped arcadeport_midtunit arcadeport_simpsons arcadeport_tmnt arcadeport_model2 arcadeport_pacman arcadeport_galaga arcadeport_williams arcadeport_atarivec)
 target_compile_options(arcadeport_packcore PRIVATE -Wall -Wextra)
 
 add_executable(test_packcore tests/test_packcore.c)
@@ -240,14 +240,14 @@ add_executable(arcadeport_window src/backend/sdl2/main.c)
     target_include_directories(arcadeport_window PRIVATE ${CMAKE_SOURCE_DIR}/include)
     target_compile_options(arcadeport_window PRIVATE -Wall -Wextra)
 
-    add_executable(arcadeport src/app/arcadeport.c src/app/cps2_run.c src/app/cps1_run.c src/app/dkong_run.c src/app/invaders_run.c src/app/frogger_run.c src/app/centiped_run.c src/app/midtunit_run.c src/app/simpsons_run.c src/app/model2_run.c src/app/pacman_run.c src/app/galaga_run.c src/app/williams_run.c src/app/atarivec_run.c src/app/controls_ui.c)
+    add_executable(arcadeport src/app/arcadeport.c src/app/cps2_run.c src/app/cps1_run.c src/app/dkong_run.c src/app/invaders_run.c src/app/frogger_run.c src/app/centiped_run.c src/app/midtunit_run.c src/app/simpsons_run.c src/app/tmnt_run.c src/app/model2_run.c src/app/pacman_run.c src/app/galaga_run.c src/app/williams_run.c src/app/atarivec_run.c src/app/controls_ui.c)
     if(ARCADEPORT_STATIC_SDL2)
         # Fold SDL2 (and libgcc/winpthread) into the exe: no SDL2.dll to ship.
         target_include_directories(arcadeport PRIVATE ${SDL2_STATIC_INCLUDE_DIRS})
         target_compile_options(arcadeport PRIVATE ${SDL2_STATIC_CFLAGS_OTHER})
-        target_link_libraries(arcadeport PRIVATE arcadeport_dkong arcadeport_invaders arcadeport_frogger arcadeport_centiped arcadeport_midtunit arcadeport_simpsons arcadeport_model2 arcadeport_pacman arcadeport_galaga arcadeport_williams arcadeport_atarivec arcadeport_cps2 arcadeport_leland ${SDL2_STATIC_LDFLAGS} -static -s)
+        target_link_libraries(arcadeport PRIVATE arcadeport_dkong arcadeport_invaders arcadeport_frogger arcadeport_centiped arcadeport_midtunit arcadeport_simpsons arcadeport_tmnt arcadeport_model2 arcadeport_pacman arcadeport_galaga arcadeport_williams arcadeport_atarivec arcadeport_cps2 arcadeport_leland ${SDL2_STATIC_LDFLAGS} -static -s)
     else()
-        target_link_libraries(arcadeport PRIVATE arcadeport_dkong arcadeport_invaders arcadeport_frogger arcadeport_centiped arcadeport_midtunit arcadeport_simpsons arcadeport_model2 arcadeport_pacman arcadeport_galaga arcadeport_williams arcadeport_atarivec arcadeport_cps2 arcadeport_leland PkgConfig::SDL2)
+        target_link_libraries(arcadeport PRIVATE arcadeport_dkong arcadeport_invaders arcadeport_frogger arcadeport_centiped arcadeport_midtunit arcadeport_simpsons arcadeport_tmnt arcadeport_model2 arcadeport_pacman arcadeport_galaga arcadeport_williams arcadeport_atarivec arcadeport_cps2 arcadeport_leland PkgConfig::SDL2)
     endif()
     target_compile_options(arcadeport PRIVATE -Wall -Wextra)
 
@@ -330,6 +330,17 @@ target_include_directories(arcadeport_simpsons PUBLIC ${CMAKE_SOURCE_DIR}/includ
 target_link_libraries(arcadeport_simpsons PUBLIC arcadeport_konami_cpu arcadeport_z80 arcadeport_cps2 ZLIB::ZLIB m)
 target_compile_options(arcadeport_simpsons PRIVATE -Wall -Wextra)
 
+add_library(arcadeport_tmnt
+    src/boards/tmnt.c
+)
+target_include_directories(arcadeport_tmnt PUBLIC ${CMAKE_SOURCE_DIR}/include PRIVATE ${CMAKE_SOURCE_DIR}/src/boards ${CMAKE_SOURCE_DIR}/third_party/musashi)
+target_link_libraries(arcadeport_tmnt PUBLIC arcadeport_z80 arcadeport_cps2 ZLIB::ZLIB m)
+target_compile_options(arcadeport_tmnt PRIVATE -Wall -Wextra)
+
+add_executable(test_tmnt tests/test_tmnt.c)
+target_link_libraries(test_tmnt PRIVATE arcadeport_tmnt)
+target_compile_options(test_tmnt PRIVATE -Wall -Wextra)
+
 add_executable(test_simpsons tests/test_simpsons.c)
 target_link_libraries(test_simpsons PRIVATE arcadeport_simpsons)
 target_compile_options(test_simpsons PRIVATE -Wall -Wextra)
@@ -402,6 +413,7 @@ target_include_directories(test_multipcm PRIVATE ${CMAKE_SOURCE_DIR}/include)
 target_link_libraries(test_multipcm PRIVATE m)
 add_test(NAME multipcm_unit COMMAND test_multipcm)
 add_test(NAME simpsons_board COMMAND test_simpsons)
+add_test(NAME tmnt_board COMMAND test_tmnt)
 if(SDL2_FOUND)
     add_test(NAME arcadeport_demo COMMAND arcadeport --demo)
     add_test(NAME ym2151_unit COMMAND test_ym2151)

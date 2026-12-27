@@ -76,8 +76,12 @@ static simpsons_t *load_zip_any(const char *zip, int prefer, char *err, size_t e
         stem[k] = (ch >= 'A' && ch <= 'Z') ? (char)(ch + 32) : ch;
     }
     stem[k] = 0;
+    /* Phase 20: simpsons.zip (merged) defaults to simpsons2p, the 2-player set
+       whose coin + start opens the character select. */
     for (i = 0; i < nv; i++)
-        if (strcmp(stem, simpsons_set_name(ids[i])) == 0) order[no++] = ids[i];
+        if (strcmp(stem, "simpsons") != 0 && strcmp(stem, simpsons_set_name(ids[i])) == 0) order[no++] = ids[i];
+    for (i = 0; i < nv; i++)
+        if (strcmp(simpsons_set_name(ids[i]), "simpsons2p") == 0) order[no++] = ids[i];
     for (i = 0; i < nv; i++)
         if (strcmp(simpsons_set_name(ids[i]), "simpsons") == 0) order[no++] = ids[i];
     for (i = 0; i < nv; i++) order[no++] = ids[i];

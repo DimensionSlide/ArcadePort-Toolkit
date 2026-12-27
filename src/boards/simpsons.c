@@ -1095,10 +1095,14 @@ int simpsons_zip_set_ok(simpsons_machine id, const uint8_t *zip, size_t zip_size
 
 int simpsons_zip_variants(const uint8_t *zip, size_t zip_size, int *ids, int max) {
     int out = 0;
-    for (size_t i = 0; i < simpsons_nsets && out < max; i++) {
-        int id = SIMPSONS_FIRST + (int)i;
-        if (simpsons_zip_set_ok(id, zip, zip_size)) ids[out++] = id;
-    }
+    /* Phase 20: 2-player character-select sets first, simpsons2p leading. */
+    for (int pass = 0; pass < 2; pass++)
+        for (size_t i = 0; i < simpsons_nsets && out < max; i++) {
+            int id = SIMPSONS_FIRST + (int)i;
+            int two = strncmp(simpsons_sets[i].name, "simpsons2p", 10) == 0;
+            if ((pass == 0) != two) continue;
+            if (simpsons_zip_set_ok(id, zip, zip_size)) ids[out++] = id;
+        }
     return out;
 }
 

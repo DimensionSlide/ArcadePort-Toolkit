@@ -960,6 +960,10 @@ static int ap_pick_version(const char *path, const ap_zipver *v, int nv, int int
     for (i = 0; i < nv; i++)
         if (strcmp(v[i].set, stem) == 0) { pre = i; break; }
     /* puckman.zip also holds Pac-Man (Midway, the US set): start on that one. */
+    /* Phase 20: simpsons.zip defaults to the 2-player set with character select. */
+    if (v[pre].sp && strcmp(stem, "simpsons") == 0)
+        for (i = 0; i < nv; i++)
+            if (v[i].sp && strcmp(v[i].set, "simpsons2p") == 0) { pre = i; break; }
     if (v[pre].pm && strcmp(stem, "puckman") == 0)
         for (i = 0; i < nv; i++)
             if (v[i].pm && strcmp(v[i].set, "pacman") == 0) { pre = i; break; }

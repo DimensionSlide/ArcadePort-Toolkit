@@ -188,7 +188,7 @@ static const simpsons_set_def_t simpsons_sets[] = {
     { "simpsons4pe", "simpsons", "The Simpsons (4 Players World, set 2)", 1, simpsons_roms_simpsons4pe, sizeof(simpsons_roms_simpsons4pe)/sizeof(simpsons_roms_simpsons4pe[0]) },
     { "simpsons4pe2", "simpsons", "The Simpsons (4 Players World, set 3)", 1, simpsons_roms_simpsons4pe2, sizeof(simpsons_roms_simpsons4pe2)/sizeof(simpsons_roms_simpsons4pe2[0]) },
     { "simpsons4pa", "simpsons", "The Simpsons (4 Players Asia)", 1, simpsons_roms_simpsons4pa, sizeof(simpsons_roms_simpsons4pa)/sizeof(simpsons_roms_simpsons4pa[0]) },
-    { "simpsons2p", "simpsons", "The Simpsons (2 Players World, set 1)", 0, simpsons_roms_simpsons2p, sizeof(simpsons_roms_simpsons2p)/sizeof(simpsons_roms_simpsons2p[0]) },
+    { "simpsons2p", "simpsons", "The Simpsons (2 Players - Character Select)", 0, simpsons_roms_simpsons2p, sizeof(simpsons_roms_simpsons2p)/sizeof(simpsons_roms_simpsons2p[0]) },
     { "simpsons2p2", "simpsons", "The Simpsons (2 Players World, set 2)", 0, simpsons_roms_simpsons2p2, sizeof(simpsons_roms_simpsons2p2)/sizeof(simpsons_roms_simpsons2p2[0]) },
     { "simpsons2p3", "simpsons", "The Simpsons (2 Players World, set 3)", 0, simpsons_roms_simpsons2p3, sizeof(simpsons_roms_simpsons2p3)/sizeof(simpsons_roms_simpsons2p3[0]) },
     { "simpsons2pa", "simpsons", "The Simpsons (2 Players Asia)", 0, simpsons_roms_simpsons2pa, sizeof(simpsons_roms_simpsons2pa)/sizeof(simpsons_roms_simpsons2pa[0]) },

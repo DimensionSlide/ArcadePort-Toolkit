@@ -1100,8 +1100,13 @@ void ap_identify_mem(const uint8_t *zip, size_t size, const char *filename, ap_i
                 for (i = 0; i < g_sp_n; i++) {
                     if (!simpsons_zip_set_ok((simpsons_machine)(SIMPSONS_FIRST + i), zip, size)) continue;
                     snvc++;
-                    if (!sp_pick && strcmp(stem, g_sp_games[i].set) == 0) sp_pick = &g_sp_games[i];
+                    /* a zip named simpsons.zip is the merged zip: use the 2P default below */
+                    if (!sp_pick && strcmp(stem, "simpsons") != 0 && strcmp(stem, g_sp_games[i].set) == 0) sp_pick = &g_sp_games[i];
                 }
+                /* Phase 20: default to the 2-player World set, where coin + start opens the
+                   character select (the 4-player sets tie each coin slot to one character). */
+                for (i = 0; !sp_pick && snvc && i < g_sp_n; i++)
+                    if (strcmp(g_sp_games[i].set, "simpsons2p") == 0 && simpsons_zip_set_ok((simpsons_machine)(SIMPSONS_FIRST + i), zip, size)) sp_pick = &g_sp_games[i];
                 for (i = 0; !sp_pick && snvc && i < g_sp_n; i++)
                     if (strcmp(g_sp_games[i].set, "simpsons") == 0 && simpsons_zip_set_ok((simpsons_machine)(SIMPSONS_FIRST + i), zip, size)) sp_pick = &g_sp_games[i];
                 for (i = 0; !sp_pick && snvc && i < g_sp_n; i++)
@@ -2641,8 +2646,11 @@ int ap_variants_mem(const uint8_t *zip, size_t zn, const ap_game **out, int max)
     for (i = 0; i < g_mt_n && n < max; i++)
         if (midtunit_zip_set_ok((midtunit_machine)(MIDTUNIT_FIRST + i), zip, zn)) out[n++] = &g_mt_games[i];
     sp_init();
+    /* Phase 20: list the 2-player character-select sets first (simpsons2p leads). */
     for (i = 0; i < g_sp_n && n < max; i++)
-        if (simpsons_zip_set_ok((simpsons_machine)(SIMPSONS_FIRST + i), zip, zn)) out[n++] = &g_sp_games[i];
+        if (!strncmp(g_sp_games[i].set, "simpsons2p", 10) && simpsons_zip_set_ok((simpsons_machine)(SIMPSONS_FIRST + i), zip, zn)) out[n++] = &g_sp_games[i];
+    for (i = 0; i < g_sp_n && n < max; i++)
+        if (strncmp(g_sp_games[i].set, "simpsons2p", 10) != 0 && simpsons_zip_set_ok((simpsons_machine)(SIMPSONS_FIRST + i), zip, zn)) out[n++] = &g_sp_games[i];
     m2_init();
     for (i = 0; i < g_m2_n && n < max; i++)
         if (model2_zip_set_ok((model2_machine)(MODEL2_FIRST + i), zip, zn)) out[n++] = &g_m2_games[i];

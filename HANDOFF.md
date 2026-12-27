@@ -1,6 +1,8 @@
 # Handoff — ArcadePort Toolkit
 
-**Current state (2026-12-23):** **Phase 19 (all 7 Windows feedback items fixed & verified on Linux; see PROGRESS.md). Next Windows build/Release waits for owner confirmation — no .exe or zip built.**
+**Current state (2026-12-27):** Phase 20 stage 1 done on Linux (commits f6dfcf5, 3317177, 18b5797, 6241766, 08a568e, 2b78329, 36aeb7c). TMNT zip is at /workspace/private-roms/tmnt.zip for stage 2. No Windows .exe built.
+
+**Previous state (2026-12-23):** **Phase 19 (all 7 Windows feedback items fixed & verified on Linux; see PROGRESS.md). Next Windows build/Release waits for owner confirmation — no .exe or zip built.**
 - **Correction (Phase 19 follow-up):** `daytona93` Circuit Select blue-triangle background was a fault in our data ROM mirroring (`daytona93` has a full 1 MB data ROM at 0x800000, so MAME leaves 0x900000 blank), not the prototype's own art. Fixed; see PROGRESS.md.
 - **Model 2 3D projection (Phase 19 follow-up):** For Model 2 3D geometry, MAME 0.276 is NOT a valid reference; use the MAME 0.289 source (x / (pz + FLT_MIN)). 830ad37 (1/(1+pz), copied from 0.276) was reverted in c9986c3; our 1/pz stays. 0.289 renderer changes possibly relevant to the missing course map and pale road are listed in PROGRESS.md, unverified and not ported.
 **Latest Windows release:** `/workspace/porting-toolkit/releases/arcadeport-windows-phase18c.zip` (see `.sha256` beside the zip). Phase 18 and earlier zips untouched.

@@ -3,6 +3,26 @@
 Newest first. Each entry is a date, what was done, what works, what does not
 work yet, and what is next.
 
+## 2026-12-27 - Phase 20 stage 1 (per-game port folders, Asteroids rotation, Simpsons 2P default, MK2 CMOS/volume, boot POST skip, compat.zz)
+
+Linux only. No Windows .exe, zip, or GitHub Release was produced.
+
+### Done
+1. **Per-game folders (`f6dfcf5`, `src/gui/builder_win32.c`):** ArcadePortBuilder writes each port into `<output>\<game title>\` (revision suffix removed, Windows-invalid characters replaced by `_`). `arcadeport-pack` CLI output is unchanged.
+2. **Asteroids rotation (`3317177`, `src/app/atarivec_run.c`):** interactive Rotate Left/Right were read but never copied to the board inputs. Now wired. Sound was not silent on Linux (headless peak 19797, RMS 2019; MAME peak 19197); no sound change.
+3. **MK2 CMOS (`2b78329`):** a blank or foreign saved `.nv` skipped factory init and left `CMOS INVALID -- FACTORY SETTINGS RESTORED`. Boot now runs the POST silently and taps through that notice.
+4. **MK2 volume (`08a568e`, `src/boards/midtunit.c`):** DCS output matched MAME (peak 995, RMS 161) but was about 9x quieter than MK. Now 6x with a soft limiter above 24000: peak 5970, AC RMS 966, no clipped samples.
+5. **NBA Jam:** after the POST notice is dismissed, gameplay audio is present, including continuous YM2151 music. Headless AC RMS 1382 vs MAME 897. No music or gain change.
+6. **Simpsons (`18b5797`):** `simpsons.zip` defaults to `simpsons2p`, titled `The Simpsons (2 Players - Character Select)`, and 2P sets are listed first. Coin then Start shows PLAYER SELECT.
+7. **Boot POST skip (`2b78329`, `36aeb7c`):** MK, MK2 and NBA Jam skip checks and CMOS notices before the window opens. Simpsons, Defender, Joust and Robotron skip their RAM/ROM check screens. Simpsons also ignored a foreign-size shared `.nv` (1024-byte Williams CMOS), which made its check restart.
+8. **compat.zz (`6241766`):** 178 ported sets now report Windows = yes.
+
+### Tests
+- 36/36 `ctest` pass.
+
+### Not tested / Pending
+- Windows runtime. Asteroids silence on Windows was not reproduced on Linux. TMNT Arcade is stage 2.
+
 ## 2026-12-23 - Phase 19 (Windows feedback fixes: vector speed, MK/Simpsons zip detect, Daytona NVRAM & Controls UI, Defender ship blink, Donkey Kong discrete SFX, SF2 CE/HF warning skip, Sliders)
 
 All 7 feedback items fixed and verified on Linux. **No Windows .exe build, zip, or GitHub Release was produced** — next Windows build waits for owner confirmation.

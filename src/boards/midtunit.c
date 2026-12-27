@@ -15,6 +15,7 @@
 
 #include <stdarg.h>
 #include <stdlib.h>
+#include <math.h>
 #include <string.h>
 #include <zlib.h>
 
@@ -339,7 +340,19 @@ static void snd_write(void *ctx, uint16_t addr, uint8_t data)
 }
 
 static void push_audio_sample(midtunit_t *b, int16_t s);
-static void dcs_push_cb(void *ctx, int16_t s) { push_audio_sample((midtunit_t *)ctx, s); }
+/* Phase 20: the DCS output of MK2 matches MAME 0.276 sample for sample, but its
+   peak is only about 1000 while MK / NBA Jam reach about 8000-9000, so on real
+   speakers MK2 sounded "almost no sound". Lift it by 6x (about +15.6 dB) with a
+   soft limiter above 24000 so nothing hard-clips. */
+static void dcs_push_cb(void *ctx, int16_t s)
+{
+    double v = (double)s * 6.0;
+    if (v > 24000.0) v = 24000.0 + 8767.0 * tanh((v - 24000.0) / 8767.0);
+    else if (v < -24000.0) v = -24000.0 - 8767.0 * tanh((-v - 24000.0) / 8767.0);
+    if (v > 32767.0) v = 32767.0;
+    if (v < -32768.0) v = -32768.0;
+    push_audio_sample((midtunit_t *)ctx, (int16_t)lrint(v));
+}
 static void push_audio_sample(midtunit_t *b, int16_t s)
 {
     if (b->ring_cnt < AUDIO_RING) {

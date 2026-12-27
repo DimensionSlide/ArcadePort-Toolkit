@@ -192,6 +192,58 @@ static void nv_save(const midtunit_t *b) {
     memcpy(g_nv_saved, midtunit_nvram(b), sizeof g_nv_saved);
 }
 
+/* Phase 20: red text pixels on the boot screen ("CMOS INVALID", "ERRORS DETECTED"). */
+static int boot_red_pixels(const midtunit_t *b) {
+    const uint32_t *px = midtunit_pixels(b);
+    int i, n = 0;
+    for (i = 0; i < 400 * 254; i++) {
+        uint32_t p = px[i];
+        int r = (int)((p >> 16) & 255), g = (int)((p >> 8) & 255), bl = (int)(p & 255);
+        if (r > 150 && g < 60 && bl < 60) n++;
+    }
+    return n;
+}
+
+static int boot_lit_pixels(const midtunit_t *b) {
+    const uint32_t *px = midtunit_pixels(b);
+    int i, n = 0;
+    for (i = 0; i < 400 * 254; i++)
+        if (px[i] & 0xffffffu) n++;
+    return n;
+}
+
+/* Phase 20: run the boot POST silently at full speed before the window opens.
+   Whenever the board stops at a red "CMOS INVALID" / "ERRORS DETECTED -- ANY BUTTON"
+   screen, tap a button (and Start) to continue, as a player would. Stops once the
+   POST text is gone and a picture (logo / attract) has been shown for a while. */
+static void boot_skip_post(midtunit_t *b) {
+    int i, clean = 0, pressed_until = -1, taps = 0;
+    midtunit_controls c;
+    for (i = 0; i < 2400; i++) {
+        int red, lit;
+        memset(&c, 0, sizeof c);
+        if (i <= pressed_until) { c.start[0] = 1; c.btn[0][0] = 1; }
+        midtunit_set_controls(b, &c);
+        midtunit_frame(b);
+        midtunit_audio_drop(b, midtunit_audio_avail(b));
+        red = boot_red_pixels(b);
+        lit = boot_lit_pixels(b);
+        if (red > 800 && i > pressed_until + 30) {
+            pressed_until = i + 8;
+            taps++;
+            clean = 0;
+            continue;
+        }
+        if (red <= 800 && lit > 12000 && i > pressed_until + 20) clean++;
+        else if (red > 800) clean = 0;
+        if (clean >= 90 && i >= 60) break;
+    }
+    memset(&c, 0, sizeof c);
+    midtunit_set_controls(b, &c);
+    nv_save(b);
+    (void)taps;
+}
+
 static void nv_load_or_init(midtunit_t *b) {
     FILE *f = fopen(g_nvpath, "rb");
     uint8_t d[MIDTUNIT_NV_SIZE];
@@ -203,44 +255,13 @@ static void nv_load_or_init(midtunit_t *b) {
         if (got == sizeof d) {
             midtunit_set_nvram(b, d, sizeof d);
             memcpy(g_nv_saved, d, sizeof d);
-            return;
         }
     }
-    /* First launch with no .nv: let the game's own ROM initialize factory CMOS and
-       dismiss the one-time notice, dropping audio produced during POST.
-       - MK (mk, mkr4): notice appears ~f=90, dismiss at f=100..102 (105 frames).
-       - NBA Jam rev 3.01 (nbajam): notice appears by f=40, dismiss at f=50..55 (65 frames).
-       - Earlier NBA Jam sets (nbajamr2/r1/p2/p1): board runs full RAM/ROM POST first;
-         hold Start1 at f=550..700 to skip the ROM check, then dismiss CMOS at f=760..770. */
-    {
-        int i, total = 105;
-        midtunit_machine mid = midtunit_machine_id(b);
-        int is_nba = midtunit_is_nbajam(mid);
-        int is_mk2 = midtunit_is_mk2(mid);
-        int is_nba_early = is_nba && strcmp(midtunit_set_name(mid), "nbajam") != 0;
-        midtunit_controls c;
-        if (is_nba) total = is_nba_early ? 820 : 65;
-        else if (is_mk2) total = 640;
-        for (i = 0; i < total; i++) {
-            memset(&c, 0, sizeof c);
-            if (is_mk2) {
-                if (i >= 580 && i <= 600) c.start[0] = 1;
-            } else if (!is_nba) {
-                if (i >= 100 && i <= 102) c.btn[0][0] = 1;
-            } else if (!is_nba_early) {
-                if (i >= 50 && i <= 55) c.btn[0][0] = 1;
-            } else {
-                if (i >= 550 && i <= 700) c.start[0] = 1;
-                if (i >= 760 && i <= 770) c.btn[0][0] = 1;
-            }
-            midtunit_set_controls(b, &c);
-            midtunit_frame(b);
-            midtunit_audio_drop(b, midtunit_audio_avail(b));
-        }
-        memset(&c, 0, sizeof c);
-        midtunit_set_controls(b, &c);
-        nv_save(b);
-    }
+    /* Phase 20: a saved .nv that is blank or from another game makes the ROM show
+       "CMOS INVALID -- FACTORY SETTINGS RESTORED" and wait. The boot skip below
+       lets the ROM restore its factory CMOS and taps through that notice, and it
+       also skips the RAM/ROM check screens on every launch. */
+    boot_skip_post(b);
 }
 
 /* ------------------------------------------------------------ settings */

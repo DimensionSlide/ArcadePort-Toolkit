@@ -1,10 +1,6 @@
 # ArcadePort
 
-Phase 1 of a toolkit that ports MAME arcade games to native builds. The method
-is static recompilation of the original CPU program into C. Every hardware
-access goes through a board profile, then a target backend. A frame-compare
-harness, specified in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), is how a
-later phase will prove a port matches MAME.
+ArcadePort is a toolkit, now at Phase 19, that turns your own MAME arcade zips into standalone native C/SDL2 builds across the arcade boards listed below, from classic 2D systems to Sega Model 2. The Windows app `ArcadePortBuilder.exe` and the `arcadeport-pack` command-line packer check your ROM zip and package a portable executable that boots straight into the game. Frames and RAM are compared against MAME, with matching results and known differences documented for each board. The current runtime interprets or emulates the arcade hardware; static recompilation of the original CPU program into C remains the long-term design.
 
 This tree does not contain ROM data, graphics, sound, or the MAME listxml.
 Those stay on the machine that owns them.

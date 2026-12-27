@@ -192,15 +192,43 @@ static void nv_save(const simpsons_t *b) {
     memcpy(g_nv_saved, simpsons_nvram(b), sizeof g_nv_saved);
 }
 
+/* Phase 20: skip the Konami RAM/ROM CHECK boot screens. Interactive mode only
+   (headless --frames stays frame-exact). Runs frames silently at full speed until
+   the check text (black screen, white text) gives way to the bright title/attract
+   picture, then a few more frames so the convergence grid is gone too. */
+static void simpsons_skip_boot_post(simpsons_t *b) {
+    int f, bright = 0;
+    for (f = 0; f < 1500; f++) {
+        const uint32_t *px;
+        int i, lit = 0, n = 0;
+        simpsons_frame(b);
+        simpsons_audio_drop(b, simpsons_audio_avail(b));
+        px = simpsons_pixels(b);
+        for (i = 0; i < SIMPSONS_W * SIMPSONS_H; i += 2) {
+            uint32_t p = px[i];
+            n++;
+            if ((((p >> 16) & 255) + ((p >> 8) & 255) + (p & 255)) >= 48) lit++;
+        }
+        if (f > 120 && lit * 10 >= n * 8) bright++; else bright = 0;
+        if (bright >= 12) break;
+    }
+}
+
 static void nv_load_or_init(simpsons_t *b) {
     FILE *f = fopen(g_nvpath, "rb");
     uint8_t d[SIMPSONS_NV_SIZE];
     size_t got = 0;
     memcpy(g_nv_saved, simpsons_nvram(b), sizeof g_nv_saved);
     if (f) {
+        long sz;
         got = fread(d, 1, sizeof d, f);
+        fseek(f, 0, SEEK_END);
+        sz = ftell(f);
         fclose(f);
-        if (got == sizeof d) {
+        /* Phase 20: the player writes one .nv name for every game. A file of another
+           size (Williams CMOS is 1024 bytes, T-Unit 16384) is not Simpsons EEPROM;
+           loading its first 128 bytes made the boot RAM/ROM check restart forever. */
+        if (got == sizeof d && sz == (long)sizeof d) {
             simpsons_set_nvram(b, d, sizeof d);
             memcpy(g_nv_saved, d, sizeof d);
             return;
@@ -703,6 +731,7 @@ int simpsons_app_run(int argc, char **argv, const uint8_t *overlay, size_t overl
         g_board = b;
         snprintf(g_nvpath, sizeof g_nvpath, "%s%s.nv", exe_dir, ini_base);
         nv_load_or_init(b);
+        simpsons_skip_boot_post(b);
         ini_read(inipath, &g_ui);
         setup_controls(simpsons_num_players(simpsons_machine_id(b)));
         ap_controls_load(&g_ctl, inipath);

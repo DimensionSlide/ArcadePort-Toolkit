@@ -221,6 +221,32 @@ typedef struct ui_s {
 static ui_s g_ui;
 static ap_controls g_ctl;
 static williams_t *g_board;
+/* Phase 20: skip the Williams boot RAM test (colour noise) and "INITIAL TESTS
+   INDICATE" screens. Interactive mode only. The noise fills most of the screen;
+   once it has been seen and has gone, the text checks run for a bounded time and
+   then the attract mode begins. Frames run silently at full speed. */
+static void williams_skip_boot_post(williams_t *b) {
+    int f, seen_noise = 0, after = 0;
+    for (f = 0; f < 1500; f++) {
+        const uint32_t *px;
+        int i, lit = 0, n = 0;
+        williams_frame(b);
+        williams_audio_drop(b, williams_audio_avail(b));
+        px = williams_pixels(b);
+        for (i = 0; i < WILLIAMS_W * WILLIAMS_H; i += 2) {
+            uint32_t p = px[i];
+            n++;
+            if ((((p >> 16) & 255) + ((p >> 8) & 255) + (p & 255)) >= 48) lit++;
+        }
+        if (lit * 2 >= n) seen_noise = 1;
+        else if (seen_noise) {
+            after++;
+            if (after >= 420) break;
+        }
+        if (!seen_noise && f > 240) break;
+    }
+}
+
 static int g_kind;
 static int g_paused, g_menu, g_fs_hide;
 static char g_status[120];
@@ -756,6 +782,7 @@ int williams_app_run(int argc, char **argv, const uint8_t *overlay, size_t overl
         setup_controls(g_kind);
         ap_controls_load(&g_ctl, inipath);
         nv_load(b, nvpath);
+        williams_skip_boot_post(b);
         if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_AUDIO | SDL_INIT_GAMECONTROLLER | SDL_INIT_EVENTS) != 0) {
             fprintf(stderr, "SDL_Init failed: %s\n", SDL_GetError());
             williams_destroy(b);

@@ -323,7 +323,12 @@ static double approach(double v, double target, double step) {
 
 /* Called once per emulated frame so key-driven motion has the same speed at any display rate. */
 static void step_analog(atarivec_controls *c, int left, int right, int up, int down, double ax, double ay) {
-    if (g_kind == ATARIVEC_TEMPEST) {
+    if (g_kind == ATARIVEC_ASTEROIDS) {
+        /* Phase 20: the Rotate Left / Right keys, pad buttons and left stick were read
+           but never copied into the board inputs, so the ship could not turn. */
+        c->left = left != 0;
+        c->right = right != 0;
+    } else if (g_kind == ATARIVEC_TEMPEST) {
         double target = (right ? 1 : 0) - (left ? 1 : 0), counts;
         if (target != 0) g_spin_vel = approach(g_spin_vel, target * 3.0, 0.2);   /* accelerates from 1 to 3 counts per frame */
         else g_spin_vel = approach(g_spin_vel, 0, 0.6);

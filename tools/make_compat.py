@@ -7,6 +7,11 @@ and one short reason per verdict. No ROM data is included.
 """
 import csv, struct, sys, zlib
 
+sys.path.insert(0, __import__("os").path.dirname(__import__("os").path.abspath(__file__)))
+from compat_supported import supported_sets
+
+PORTED_REASON = "ported by ArcadePort: runs on Windows as a standalone exe"
+
 TARGETS = ("windows", "ps1", "saturn", "saturn_4mb", "dreamcast", "n64")
 V = {"yes": 0, "maybe": 1, "no": 2}
 LIMIT = 84
@@ -17,9 +22,43 @@ def short(reason: str) -> str:
         r = r[:LIMIT - 3].rsplit(" ", 1)[0] + "..."
     return r.encode("ascii", "replace").decode("ascii")
 
-def main() -> int:
-    src, dst = sys.argv[1], sys.argv[2]
-    rows = sorted(csv.DictReader(open(src, encoding="utf-8")), key=lambda r: r["name"])
+def read_zz(path: str):
+    """Decode an existing compat.zz back into analyzer-style rows."""
+    raw = zlib.decompress(open(path, "rb").read())
+    assert raw[:4] == b"APCT"
+    n, pl = struct.unpack("<II", raw[4:12])
+    pool = raw[12:12 + pl]
+    recs = raw[12 + pl:]
+    def s(o):
+        return pool[o:pool.index(b"\0", o)].decode("ascii", "replace")
+    names = ("yes", "maybe", "no")
+    rows = []
+    for i in range(n):
+        r = recs[i * 34:(i + 1) * 34]
+        no, co = struct.unpack("<II", r[:8])
+        v = struct.unpack("<H", r[8:10])[0]
+        rs = struct.unpack("<6I", r[10:34])
+        row = {"name": s(no), "cloneof": s(co)}
+        for k, t in enumerate(TARGETS):
+            row[t] = names[(v >> (2 * k)) & 3]
+            row[t + "_reasons"] = s(rs[k])
+        rows.append(row)
+    return rows
+
+def mark_ported(rows) -> int:
+    """Phase 20: sets the toolkit ports are Windows = yes, whatever the analyzer guessed."""
+    ported = set(supported_sets())
+    hit = 0
+    for r in rows:
+        if r["name"] in ported:
+            hit += 1
+            if r["windows"] != "yes" or r["windows_reasons"] != PORTED_REASON:
+                r["windows"] = "yes"
+                r["windows_reasons"] = PORTED_REASON
+    return hit
+
+def encode(rows) -> bytes:
+    rows = sorted(rows, key=lambda r: r["name"])
     pool = bytearray(b"\0")
     offs = {"": 0}
     def put(s: str) -> int:
@@ -41,8 +80,23 @@ def main() -> int:
             recs += struct.pack("<I", x)
     raw = b"APCT" + struct.pack("<II", len(rows), len(pool)) + bytes(pool) + bytes(recs)
     comp = zlib.compress(raw, 9)
-    open(dst, "wb").write(comp)
     print(f"{len(rows)} machines, raw {len(raw)} bytes, compressed {len(comp)} bytes")
+    return comp
+
+def main() -> int:
+    if len(sys.argv) == 4 and sys.argv[1] == "--update-zz":
+        rows = read_zz(sys.argv[2])
+        hit = mark_ported(rows)
+        open(sys.argv[3], "wb").write(encode(rows))
+        print(f"{hit} ported sets marked Windows = yes")
+        return 0
+    if len(sys.argv) != 3:
+        print("usage: make_compat.py compatibility.csv compat.zz | make_compat.py --update-zz in.zz out.zz")
+        return 2
+    src, dst = sys.argv[1], sys.argv[2]
+    rows = list(csv.DictReader(open(src, encoding="utf-8")))
+    mark_ported(rows)
+    open(dst, "wb").write(encode(rows))
     return 0
 
 if __name__ == "__main__":

@@ -413,6 +413,25 @@ static void do_port(void) {
     if (!j) { free(owned); return; }
     swprintf(j->dll_src, 1200, L"%lsSDL2.dll", g_dir);
     has_dll = file_exists(j->dll_src);
+    /* Phase 20: each port goes into its own subfolder named after the game,
+       e.g. <output>\Asteroids\Asteroids.exe, so ports stay organized. */
+    {
+        const ap_game *fg = g_sel ? g_sel : g_id.game;
+        wchar_t folder[300];
+        int k, o = 0;
+        const char *t = fg ? fg->title : NULL;
+        for (k = 0; t && t[k] && o < 250; k++) {
+            unsigned char ch = (unsigned char)t[k];
+            if (ch == '(' && k > 0 && t[k - 1] == ' ') break; /* drop "(rev ...)" suffix */
+            if (ch < 32 || ch == '\\' || ch == '/' || ch == ':' || ch == '*' || ch == '?' ||
+                ch == '"' || ch == '<' || ch == '>' || ch == '|') ch = '_';
+            folder[o++] = (wchar_t)ch;
+        }
+        while (o > 0 && (folder[o - 1] == L' ' || folder[o - 1] == L'.')) o--;
+        folder[o] = 0;
+        if (!o) wcscpy(folder, L"Game");
+        swprintf(outdir + wcslen(outdir), 1024 - wcslen(outdir), L"\\%ls", folder);
+    }
     wcscpy(j->outdir, outdir);
     to_utf8(g_zip, j->zip, sizeof j->zip);
     to_utf8(outdir, j->dir, sizeof j->dir);

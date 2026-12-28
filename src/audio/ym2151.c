@@ -178,6 +178,12 @@ static int eg_rate(int state, const ym2151_op *p) {
 static void eg_step(ym2151_op *p, uint32_t cnt) {
     int r, sh, row, inc, sl;
     if (p->eg_state == 4) return;
+    /* The decay-to-sustain transition does not depend on the first decay rate.
+       TMNT uses D1R = 0 with D1L = 0, so D2R must start immediately. */
+    if (p->eg_state == 1) {
+        sl = (p->d1l == 15 ? 31 : p->d1l) << 5;
+        if (p->eg_level >= sl) p->eg_state = 2;
+    }
     r = eg_rate(p->eg_state, p);
     if (p->eg_state == 0 && r >= 62) { p->eg_level = 0; p->eg_state = 1; return; }
     if (r == 0) return;

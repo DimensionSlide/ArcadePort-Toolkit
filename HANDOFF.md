@@ -1,6 +1,8 @@
 # Handoff — ArcadePort Toolkit
 
-**Current state (2026-12-27):** Phase 20 stage 2 done on Linux: Teenage Mutant Ninja Turtles arcade added (14 official sets; `tmnt2po` labeled Character Select). Comparison image: `/workspace/phase20/tmnt_compare.png`. No Windows .exe built. Known limit: title-theme attract audio is louder than MAME and clips.
+**Current state (2026-12-28):** TMNT attract-demo audio clipping fixed on Linux by correcting the YM2151 decay-to-sustain transition and adding MAME 0.276-style output compression. Title-sample audio and video/layering are unchanged. Attract demo and Stage 1 gameplay now have 0 clipped samples; `ctest` 37/37. See `docs/PROGRESS.md`. No Windows .exe built.
+
+**Previous state (2026-12-27):** Phase 20 stage 2 done on Linux: Teenage Mutant Ninja Turtles arcade added (14 official sets; `tmnt2po` labeled Character Select). Comparison image: `/workspace/phase20/tmnt_compare.png`. No Windows .exe built. Known limit: title-theme attract audio is louder than MAME and clips.
 
 **Current state (2026-12-27):** Phase 20 stage 1 done on Linux (commits f6dfcf5, 3317177, 18b5797, 6241766, 08a568e, 2b78329, 36aeb7c). TMNT zip is at /workspace/private-roms/tmnt.zip for stage 2. No Windows .exe built.
 

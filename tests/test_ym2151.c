@@ -125,11 +125,36 @@ static void test_deterministic(void) {
     EXPECT(same, "two chips with the same writes produce identical samples");
 }
 
+static void test_zero_decay_to_sustain(void) {
+    ym2151_t y;
+    int i, l, r, tail = 0;
+    ym2151_init(&y, 3579545.0);
+    tone(&y, 0, 0x4a, 0xc0);
+    wr(&y, 0xc0, 31);                    /* D1R 0, D1L 0, fast D2R */
+    wr(&y, 0x08, 0x78);
+    ym2151_step(&y, &l, &r);
+    for (i = 0; i < 6000; i++) ym2151_step(&y, &l, &r);
+    EXPECT(y.op[0][0].eg_state == 2, "zero first decay proceeds to second decay");
+    EXPECT(y.op[0][0].eg_level == 1023, "second decay silences a held note");
+    for (i = 0; i < 100; i++) { ym2151_step(&y, &l, &r); if (abs(l) > tail) tail = abs(l); }
+    EXPECT(tail == 0, "held note is silent after second decay");
+
+    ym2151_reset(&y);
+    tone(&y, 0, 0x4a, 0xc0);
+    wr(&y, 0xc0, 31);
+    wr(&y, 0xe0, 0x8f);                  /* nonzero sustain level */
+    wr(&y, 0x08, 0x78);
+    for (i = 0; i < 100; i++) ym2151_step(&y, &l, &r);
+    EXPECT(y.op[0][0].eg_state == 1 && y.op[0][0].eg_level == 0,
+           "zero first decay holds below a nonzero sustain level");
+}
+
 int main(void) {
     test_timers();
     test_note();
     test_pan();
     test_deterministic();
+    test_zero_decay_to_sustain();
     printf("test_ym2151: %d checks, %d failures\n", checks, failures);
     return failures ? 1 : 0;
 }

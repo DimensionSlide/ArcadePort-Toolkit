@@ -26,6 +26,7 @@
 #define UPD_ROM_SIZE   0x20000u
 #define TITLE_ROM_SIZE 0x80000u
 #define AUDIO_RING_CAP 65536
+#define AUDIO_COMP_CAP 3840 /* 20 ms at up to 192 kHz */
 #define M68K_HZ        8000000.0
 #define Z80_HZ         3579545.0
 
@@ -312,6 +313,9 @@ struct tmnt {
     int audio_r, audio_w, audio_count;
     double ym_acc, k232_acc, upd_acc, out_acc;
     int k232_l, k232_r, upd_out;
+    float comp_buf[AUDIO_COMP_CAP];
+    int comp_count, comp_hold;
+    double comp_scale;
     char load_log[512];
 };
 
@@ -662,6 +666,47 @@ static void push_audio_sample(tmnt_t *b, int16_t l, int16_t r) {
 
 static int clip16(int v) { return v > 32767 ? 32767 : v < -32768 ? -32768 : v; }
 
+/* MAME 0.276 enables its output compressor by default. Keep the board's
+   channel gains, and reduce only passages that exceed full scale. */
+static void flush_compressed_audio(tmnt_t *b) {
+    double peak = 0.0;
+    for (int i = 0; i < b->comp_count; i++) {
+        double v = b->comp_buf[i];
+        if (v < 0) v = -v;
+        if (v > peak) peak = v;
+    }
+    peak /= 32768.0;
+    double cur = b->comp_scale;
+    if (peak * b->comp_scale > 1.0) {
+        b->comp_scale = 1.0 / peak;
+        b->comp_hold = 10; /* 200 ms */
+    } else if (b->comp_hold != 0) {
+        b->comp_hold--;
+    } else if (b->comp_scale < 1.0 && peak * 1.01 * b->comp_scale < 1.0) {
+        b->comp_scale *= 1.01;
+        if (b->comp_scale > 1.0) b->comp_scale = 1.0;
+    }
+    double prev = 0.0;
+    for (int i = 0; i < b->comp_count; i++) {
+        double v = b->comp_buf[i];
+        if (i > 0 && cur != b->comp_scale) {
+            double next = cur < b->comp_scale ? cur + 0.01 : cur - 0.01;
+            if ((cur < b->comp_scale && next > b->comp_scale) ||
+                (cur > b->comp_scale && next < b->comp_scale)) next = b->comp_scale;
+            if ((v * cur < prev && v * next < prev) ||
+                (v * cur > prev && v * next > prev)) cur = next;
+        }
+        double out = v * cur;
+        /* Avoid clipping during the short transition to a lower gain. */
+        if (out > 32700.0) { cur = 32700.0 / v; out = 32700.0; }
+        else if (out < -32700.0) { cur = -32700.0 / v; out = -32700.0; }
+        prev = out;
+        int m = clip16((int)out);
+        push_audio_sample(b, (int16_t)m, (int16_t)m);
+    }
+    b->comp_count = 0;
+}
+
 static void run_sound(tmnt_t *b, double z80_cycles) {
     b->z80_credit += z80_cycles;
     const double ym_rate = Z80_HZ / 64.0;
@@ -693,11 +738,14 @@ static void run_sound(tmnt_t *b, double z80_cycles) {
             }
             int pcm = b->k232_l + b->k232_r;
             double mix = (yl + yr) + pcm * 0.33 + b->upd_out * (128.0) * 0.60 + title * 0.5;
-            int m = clip16((int)mix);
+            int block = (int)(out_rate / 50.0);
+            if (block < 1) block = 1;
+            if (block > AUDIO_COMP_CAP) block = AUDIO_COMP_CAP;
             b->out_acc += out_rate / ym_rate;
             while (b->out_acc >= 1.0) {
                 b->out_acc -= 1.0;
-                push_audio_sample(b, (int16_t)m, (int16_t)m);
+                b->comp_buf[b->comp_count++] = (float)mix;
+                if (b->comp_count >= block) flush_compressed_audio(b);
             }
         }
     }
@@ -1028,6 +1076,7 @@ tmnt_t *tmnt_create(tmnt_machine m) {
     b->machine = m;
     b->set_idx = m - TMNT_FIRST;
     b->audio_rate = 48000;
+    b->comp_scale = 1.0;
     b->main_rom = calloc(1, MAIN_ROM_SIZE);
     b->audio_rom = calloc(1, AUDIO_ROM_SIZE);
     b->tile_rom = calloc(1, TILE_ROM_SIZE);
@@ -1076,6 +1125,8 @@ void tmnt_reset(tmnt_t *b) {
     b->soundlatch = 0; b->sres = 0; b->irq5_mask = 0; b->last_snd = 0; b->z80_irq = 0;
     b->frames = 0;
     b->audio_r = b->audio_w = b->audio_count = 0;
+    b->comp_count = b->comp_hold = 0;
+    b->comp_scale = 1.0;
     b->z80_credit = 0;
     b->ym_acc = b->k232_acc = b->upd_acc = b->out_acc = 0;
     b->title_playing = 0; b->title_pos = 0;
@@ -1233,7 +1284,12 @@ int tmnt_read_gamebin(tmnt_t *b, FILE *in) {
 
 void tmnt_set_controls(tmnt_t *b, const tmnt_controls *c) { b->ctrl = *c; }
 const uint32_t *tmnt_pixels(const tmnt_t *b) { return b->pixels; }
-void tmnt_set_audio_rate(tmnt_t *b, int rate) { if (rate > 0) b->audio_rate = rate; }
+void tmnt_set_audio_rate(tmnt_t *b, int rate) {
+    if (rate > 0 && rate != b->audio_rate) {
+        if (b->comp_count) flush_compressed_audio(b);
+        b->audio_rate = rate;
+    }
+}
 int tmnt_audio_avail(const tmnt_t *b) { return b->audio_count; }
 int tmnt_audio_take(tmnt_t *b, int16_t *out, int max) {
     int n = b->audio_count < max ? b->audio_count : max;

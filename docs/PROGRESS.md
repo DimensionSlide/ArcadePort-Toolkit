@@ -3,6 +3,35 @@
 Newest first. Each entry is a date, what was done, what works, what does not
 work yet, and what is next.
 
+## 2026-12-28 - TMNT attract-demo audio clipping fix
+
+Linux only. No Windows .exe was built.
+
+### Done
+- Fixed the YM2151 envelope in `src/audio/ym2151.c`: when the first decay rate (D1R) was 0 and the sustain level (D1L) was already reached, the operator stayed at full volume instead of entering the second decay (D2R). TMNT uses this for some notes, which made the summed left and right FM outputs clip.
+- Added MAME 0.276's default output compression to `src/boards/tmnt.c`, with a final ceiling of 32700. The board's mixer gains already matched MAME 0.276 and are unchanged: YM2151 left and right 1.0 each, K007232 0.33, uPD7759 0.60, title PCM 0.50.
+- Added a YM2151 regression test. Video and layering are unchanged.
+
+### Measurements
+Exact 13–25 s and 29–41 s windows, using the generated 48 kHz sample rate. Clipped samples are counted on one channel of the mono output. The headless TMNT WAV header still labels this audio as 44.1 kHz; that separate issue was left unchanged.
+
+| Stretch | Recording | RMS | Peak | Clipped |
+|---|---|---:|---:|---:|
+| Title 13–25 s | MAME 0.276 | 3952 | 16383 | 0 |
+| Title 13–25 s | Before | 4182 | 16384 | 0 |
+| Title 13–25 s | After | 4182 | 16384 | 0 |
+| Attract demo 29–41 s | MAME 0.276 | 4706 | 32767 | 6 |
+| Attract demo 29–41 s | Before | 11679 | 32768 | 30394 |
+| Attract demo 29–41 s | After | 5466 | 32700 | 0 |
+
+- Title samples before and after are identical.
+- Stage 1 gameplay, 20–43 s: before RMS 4101 / peak 32768 / 243 clipped; after RMS 3728 / peak 32700 / 0 clipped; MAME RMS 3301 / peak 22755 / 0 clipped.
+- `ctest` 37/37.
+
+### Remaining
+- The attract demo is still somewhat louder than MAME, partly because MAME's resampling reduces high-frequency content.
+- Windows runtime not built or tested.
+
 ## 2026-12-27 - Phase 20 stage 2 (Teenage Mutant Ninja Turtles arcade)
 
 Linux only. No Windows .exe, zip, or GitHub Release was produced.

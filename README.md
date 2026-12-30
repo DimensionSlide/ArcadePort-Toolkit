@@ -169,3 +169,7 @@ examples will move if the estimates were wrong.
 6. PS1 (PSn00bSDK), then Dreamcast and Saturn. N64 stays experimental because of 4 KiB TMEM.
 
 The design of each of those is in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+
+## License
+
+ArcadePort is MIT licensed; see [LICENSE](LICENSE). Files derived from MAME and the other third-party components are listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

@@ -25,3 +25,5 @@ MIT license above. It is Copyright (C) 1994 Frank D. Cringle and is licensed
 under the GNU General Public License version 2, included in that directory.
 It is a test program executed as guest code. It is not linked into the
 ArcadePort library.
+
+Some files are derived from BSD-3-Clause MAME source code. See THIRD_PARTY_NOTICES.md.

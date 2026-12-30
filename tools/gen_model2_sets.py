@@ -5,9 +5,10 @@ Excludes the 4 Kyle Hodgetts hacks (daytonat, daytonata, daytonam, daytonagtx)."
 
 import re, zipfile
 
-REF = "/workspace/porting-toolkit/phase18/ref/model2.cpp"
-OUT = "/workspace/arcadeport-toolkit/src/boards/daytona_sets.inc"
-ZIP = "/workspace/private-roms/daytona.zip"
+import sys
+if len(sys.argv) != 4:
+    sys.exit("usage: gen_model2_sets.py <model2.cpp> <src/boards/daytona_sets.inc> <daytona.zip>")
+REF, OUT, ZIP = sys.argv[1], sys.argv[2], sys.argv[3]
 
 OFFICIAL_SETS = [
     ("daytona",   "daytona", "Daytona USA (Revision A)"),

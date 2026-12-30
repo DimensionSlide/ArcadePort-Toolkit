@@ -19,3 +19,6 @@ a.out
 .DS_Store
 *.nv
 private-builds/
+
+AGENTS.md
+HANDOFF.md

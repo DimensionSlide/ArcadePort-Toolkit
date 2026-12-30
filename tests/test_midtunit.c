@@ -1,6 +1,6 @@
 /*
  * Board tests for Midway T-Unit (Mortal Kombat).
- * Always tests API/lifecycle/catalog; if /workspace/private-roms/mk.zip is
+ * Always tests API/lifecycle/catalog; if mk.zip is found in the folder named by ARCADEPORT_ROMS, it is
  * present, loads it, dismisses first-boot CMOS screen, boots to attract mode,
  * verifies visible picture, audio output, and mkr4 variant detection.
  */
@@ -28,8 +28,13 @@ int main(void)
     midtunit_t *b = midtunit_create(MIDTUNIT_FIRST);
     CHECK(b != NULL, "create mk");
 
-    const char *zip_path = "/workspace/private-roms/mk.zip";
-    FILE *probe = fopen(zip_path, "rb");
+    char zip_path[1024];
+    const char *roms = getenv("ARCADEPORT_ROMS");
+    FILE *probe = NULL;
+    if (roms && *roms) {
+        snprintf(zip_path, sizeof zip_path, "%s/mk.zip", roms);
+        probe = fopen(zip_path, "rb");
+    }
     if (probe) {
         fclose(probe);
         char err[256] = {0};

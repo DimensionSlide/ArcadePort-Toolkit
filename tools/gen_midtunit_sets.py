@@ -12,8 +12,10 @@ Includes official Midway T-Unit sets (no hacks/bootlegs):
 import xml.etree.ElementTree as ET
 import sys
 
-XML_PATH = sys.argv[1] if len(sys.argv) > 1 else "/workspace/porting-toolkit/phase16/ref/midtunit_all.xml"
-OUT_PATH = sys.argv[2] if len(sys.argv) > 2 else "/workspace/arcadeport-toolkit/src/boards/midtunit_sets.inc"
+if len(sys.argv) != 3:
+    sys.exit("usage: gen_midtunit_sets.py <midtunit_all.xml> <src/boards/midtunit_sets.inc>")
+XML_PATH = sys.argv[1]
+OUT_PATH = sys.argv[2]
 
 WANT = [
     ("mk",       0),

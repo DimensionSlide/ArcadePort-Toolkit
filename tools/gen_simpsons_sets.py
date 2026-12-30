@@ -1,8 +1,11 @@
 #!/usr/bin/env python3
 """Generate src/boards/simpsons_sets.inc from MAME 0.276 simpsons.cpp (BSD-3-Clause)."""
 import re
+import sys
 
-src = open("/workspace/porting-toolkit/phase17/ref/simpsons.cpp").read()
+if len(sys.argv) != 4:
+    sys.exit("usage: gen_simpsons_sets.py <simpsons.cpp> <src/boards/simpsons_sets.inc> <simpsons.zip>")
+src = open(sys.argv[1]).read()
 
 games = {}
 for m in re.finditer(r'GAME\(\s*\d+,\s*(\w+),\s*(\w+),\s*(\w+),\s*(\w+),\s*\w+,\s*\w+,\s*\w+,\s*"([^"]*)",\s*"([^"]*)"', src):
@@ -103,11 +106,11 @@ for name, g, roms in sets:
 out.append("};")
 out.append("static const size_t simpsons_nsets = sizeof(simpsons_sets)/sizeof(simpsons_sets[0]);")
 
-open("/workspace/arcadeport-toolkit/src/boards/simpsons_sets.inc", "w").write("\n".join(out) + "\n")
+open(sys.argv[2], "w").write("\n".join(out) + "\n")
 
-# Verify against /workspace/private-roms/simpsons.zip
+# Verify against the user's own simpsons.zip
 import zipfile
-with zipfile.ZipFile("/workspace/private-roms/simpsons.zip") as z:
+with zipfile.ZipFile(sys.argv[3]) as z:
     by_crc = {}
     for info in z.infolist():
         by_crc.setdefault(info.CRC, []).append((info.filename, info.file_size))

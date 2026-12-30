@@ -92,7 +92,7 @@ All 7 feedback items fixed and verified on Linux. **No Windows .exe build, zip, 
 2. **MK, MK2, NBA Jam, The Simpsons "zip is missing" (`cd1395d`, `src/app/arcadeport.c`):** Added `midtunit_zip_variants` and `simpsons_zip_variants` to `ap_zip_versions()` and stopped falling through to Leland Off-Road when `nv == 0`, instead showing a clear unsupported-zip error.
 3. **Daytona USA NETWORK CHECKING + Controls UI (`9747ff3`, `src/boards/model2.c`, `src/app/model2_run.c`, `src/app/controls_ui.h`):** Added missing `model2_reset(b)` on zip load and after `nv_load`; switched non-embedded runs to per-set `<set>.nv` and validated loaded NVRAM (`"SEGA"` magic, set version byte, SINGLE flag) so stale/cross-set `.nv` files never strand the game at `NETWORK CHECKING`; bumped `AP_MAX_ACTIONS` to 16 and added full menu bar, `.ini` persistence, and 16-action `ap_controls` UI. An earlier note here said the `daytona93` Circuit Select blue-triangle background was the 1993 prototype's own 2D tile art; that was wrong. It was a fault in our data ROM mirroring, fixed later in Phase 19 (see the follow-up entry below).
 4. **Defender Red Label ship flashing (`2dffbcf`, `src/boards/williams.c`):** Changed `do_line()` from capturing every 32 scanlines to per-scanline capture so Defender's beam-chasing sprite erase/redraw never captures a blank ship. Missing/partial ship frames over 600 gameplay frames dropped from 16 (6 missing + 10 partial) to **0**; `test_williams` 160/160 checks pass.
-5. **Donkey Kong discrete sounds (`c2a917c`, `5b02266`, `src/boards/dkong.c`):** Fixed discrete walk, jump, and boom/stomp synthesis to use proper phase accumulation and match MAME 0.276 50 ms spectral peaks & envelopes: walk ~430-465 Hz (fast ~0.11 s decay), jump ~9.8 Hz warble ~335-465 Hz after ~260 Hz attack (~0.60 s), stomp ~130 Hz (~0.72 s). New gameplay clips saved to `/workspace/screenshots-phase19/dkong_{ours,mame}.mp3`.
+5. **Donkey Kong discrete sounds (`c2a917c`, `5b02266`, `src/boards/dkong.c`):** Fixed discrete walk, jump, and boom/stomp synthesis to use proper phase accumulation and match MAME 0.276 50 ms spectral peaks & envelopes: walk ~430-465 Hz (fast ~0.11 s decay), jump ~9.8 Hz warble ~335-465 Hz after ~260 Hz attack (~0.60 s), stomp ~130 Hz (~0.72 s). New gameplay clips saved to `dkong_{ours,mame}.mp3`.
 6. **SF2 CE and HF warning skip (`996930f`, `c809c9d`, `include/arcadeport/boards/cps1.h`, `src/boards/cps1.c`, `src/app/cps1_run.c`):** Added `cps1_frame_novideo()` and interactive-only boot/reset fast-forward for `sf2ce*` and `sf2hf*` sets (leaving `sf2` World Warrior untouched). Shows window with `STARTING...` immediately, pumps SDL events, uses a lock-free audio skip flag, and cuts 900-frame skip time from **3044.5 ms to 491.4 ms (6.20x speedup)** with bit-exact final state (`fb_diff=0`, `pc_same=1`). Coins and Start go cleanly into Player Select.
 7. **Sliders (`5ae56f8`, `src/app/slider_ui.h`, all 14 `src/app/*.c` player windows):** Replaced stepped click-cycling for CRT strength (0-100%), Volume (0-100%), and Off Road Steer Sensitivity (10-200) with a shared horizontal slider supporting mouse drag, click-to-jump, keyboard Left/Right/Home/End, live preview, and `.ini` persistence.
 
@@ -122,10 +122,10 @@ black far background in stage 1 "Descent from the Broken Lands", and "some squar
 - **scroll3 wrap fix (8eba190, src/boards/cps2.c):** scroll3 is 64x64 tiles of 32x32 = 2048x2048 px (MAME cps1_v.cpp tilemap 2),
   but every scroll layer wrapped at 0x3ff (1024 px). When the scroll3 position passed 1024 px the renderer read the blank part of the map.
   scroll3 now wraps at 0x7ff; scroll1/scroll2 keep 0x3ff.
-  - Stage 1 opening: far background was black, now shows the sky and mountains (before/after: /workspace/screenshots-phase18c/stage1_before_after.png).
+  - Stage 1 opening: far background was black, now shows the sky and mountains (before/after: stage1_before_after.png).
     Checked by eye against the owner's reference picture and the MAME CPS-2 source; NOT compared with live MAME (MAME coin input did not start a game here).
   - Flying ship: in the attract demo with the ballista on a wooden deck and blue sky, the deck was black before and is drawn after,
-    matching the MAME 0.276 attract snapshot (/workspace/screenshots-phase18c/ship_demo_mame_old_new.png, ship_demo_old_vs_new.png).
+    matching the MAME 0.276 attract snapshot (ship_demo_mame_old_new.png, ship_demo_old_vs_new.png).
     The played flying-ship stage itself was not reached.
   - Regression: ddtod attract closer to MAME 0.276 (sum of best-match diffs 2,766,748 -> 1,555,511, no frame worse);
     avsp attract best-match sums identical old/new vs MAME; audio identical old/new for avsp, ddtod, ddsom.
@@ -153,7 +153,7 @@ Follow-up audit pass on **Daytona USA** (4 official Sega sets: `daytona`, `dayto
 - **Top-of-frame olive/brown strip (`cd983ea`):** Implemented Sega System 24 special window/scroll modes (`ctrl & 0x6000`) in `draw_s24_layer` plus partial-mask `COMBINE_DATA` on `lumaram`. Strip is gone in attract and live race frames.
 - **Speed & in-race audio (Linux x64 Release `-O3 -DNDEBUG`, single-threaded):** **192.62 fps** over 1800 frames (attract + menus + race, 9.34 s) and **168.53 fps** over 600 live-race frames (`f=1201..1800`, 3.56 s; native 57.524 Hz). In-race audio (`f=1201..1800`, 44.1 kHz stereo): 459,980 stereo frames (10.430 s), 100.00% active (`|s| > 16`), RMS L=8524.6 / R=8599.9 (-11.66 dBFS), peak 32768 (0.00 dBFS), 236 clipped frames (0.05%).
 - **MAME 0.276 comparison (with an imitated I/O board):** Real `model1io.zip` is still absent. In a scratch directory outside the repo, MAME 0.276 was run with a zero-filled placeholder `model1io.zip` (`epr-14869.25`, `epr-14869b.25`, `epr-14869c.25`) and a Lua script supplying DPRAM I/O values and inputs. At attract frame 240, `palram` (16,384 B), `colorxlat` (49,152 B), and `lumaram` (65,536 B) matched MAME 100.000% byte-for-byte (0 diff bytes across 131,072 B), and road RGB stats matched (`avg=(174.2,170.9,164.9)` MAME vs `(173.0,168.4,160.6)` ours). Live-race MAME frames 2600 and 2900 were visually checked; the race was not compared frame by frame.
-- **Verification & Windows release:** **36/36 ctests** pass; packed Linux binaries built and booted (300 frames) for all 4 Daytona sets; `simpsons` and `mk2` regressions pass (180 frames each); Windows x64 Release binaries rebuilt, DLL-checked (built-in Windows DLLs only), and packaged into `/workspace/porting-toolkit/releases/arcadeport-windows-phase18b.zip` (leaving `phase18.zip` untouched).
+- **Verification & Windows release:** **36/36 ctests** pass; packed Linux binaries built and booted (300 frames) for all 4 Daytona sets; `simpsons` and `mk2` regressions pass (180 frames each); Windows x64 Release binaries rebuilt, DLL-checked (built-in Windows DLLs only), and packaged into `arcadeport-windows-phase18b.zip` (leaving `phase18.zip` untouched).
 
 ### Known Limits / Untested
 
@@ -169,11 +169,11 @@ Added **Daytona USA** (all 4 official Sega Model 2 Original sets from `daytona.z
 
 - **CPU & Audio Cores:** Pure C99 `i960.c` (`i960_unit`), `mb86233.c` (`mb86233_unit`), `multipcm.c` (`multipcm_unit`), all referencing BSD-3-Clause MAME 0.276 sources.
 - **3D & 2D Video:** `model2_3d.c` (16-px affine span subdivision + per-triangle 16-entry color/luma/gamma LUT) + System 24 4-layer tilemaps. Single-threaded Linux x64 Release (`-O3`) achieves **131.4 fps** during live 3D attract with full stereo MultiPCM audio (2.28x arcade 57.524 fps).
-- **Runtime, Packer & Windows Release:** Wired into `model2_run.c`, `arcadeport.c`, and `packcore.c` with analog steering/gas/brake + keyboard + gamepad + VR1-VR4 + 4-speed shifter, clean single-cabinet default NVRAM (`LINK ID: SINGLE`) + 16 KB `.nv` persistence. Standalone Linux packer produces a 20 MB self-contained executable. All **36/36 ctests** pass, regressions (`simpsons`, `mk2`) pass, and Windows x64 Release binaries packaged into `/workspace/porting-toolkit/releases/arcadeport-windows-phase18.zip` (SHA-256 `4479e60a7a9113e5192efb69877c93f2f4df022942b29c4e8e32ad21b08d3e9a`).
+- **Runtime, Packer & Windows Release:** Wired into `model2_run.c`, `arcadeport.c`, and `packcore.c` with analog steering/gas/brake + keyboard + gamepad + VR1-VR4 + 4-speed shifter, clean single-cabinet default NVRAM (`LINK ID: SINGLE`) + 16 KB `.nv` persistence. Standalone Linux packer produces a 20 MB self-contained executable. All **36/36 ctests** pass, regressions (`simpsons`, `mk2`) pass, and Windows x64 Release binaries packaged into `arcadeport-windows-phase18.zip` (SHA-256 `4479e60a7a9113e5192efb69877c93f2f4df022942b29c4e8e32ad21b08d3e9a`).
 
 ### Known Limits / Pending
 
-- **Unverified against MAME 0.276:** `model1io.zip` (`epr-14869c.25`) was not available in `/workspace/private-roms/` during initial bring-up. Model 1 I/O DPRAM uses HLE imitation until `model1io.zip` is supplied for MAME cross-verification.
+- **Unverified against MAME 0.276:** `model1io.zip` (`epr-14869c.25`) was not available in the private ROM folder during initial bring-up. Model 1 I/O DPRAM uses HLE imitation until `model1io.zip` is supplied for MAME cross-verification.
 - Not tested on Windows hardware (GUI, real wheel/gamepad/keyboard, Windows audio playback) or full multi-lap races on `daytonase`/`daytonas`.
 
 ## 2026-12-23 - Phase 17 (Konami GX072, COMPLETE): The Simpsons
@@ -190,8 +190,8 @@ Added **The Simpsons** (all 9 official Konami GX072 sets from `simpsons.zip`: 4-
 
 - **MAME 0.276 zero-tolerance video (`simpsons`, 2,410 frames, 320.2 fps headless):** **22/58 snapshots exact (0 px diff)** including 6 boot self-test frames, **15 consecutive 0-px exact frames (#29 f=1280 .. #43 f=1840)** across coin-up/join/intro, and #57 f=2400 (0 px diff). Boot/attract frames (#12..#27) run a few frames out of step with MAME (**cause unknown**; coin-up re-synchronizes). Work RAM: 6,881/8,192 (**84.00%**) at f=1100 (phase-shifted attract), 8,119/8,192 (**99.11%**) at f=2200 (gameplay/intro).
 - **Sound (YM2151 + K053260, 48 kHz, 40.72 s):** Full run RMS **2773.9** vs MAME **2756.6** (**1.006x**), 20 ms envelope correlation **0.8829**; active stretch (12–38 s) RMS **3201.3** vs MAME **3177.5** (**1.007x**), correlation **0.8902**.
-- **Gameplay (visual inspection, `/workspace/screenshots-phase17/simpsons_gameplay.png`):** 4P parent (`simpsons`) title, coin + all 4 players joined and moved to distinct street positions, P1 Marge jumping mid-air, P1 & P2 attacking, P3 Bart grabbed with health bar dropping, 1P Marge hitting & knocking down enemies and scrolling Stage 1 right past Springfield Jewelers -> Barnacle Restaurant -> Noiseland Video Arcade; 2P set (`simpsons2p`) character select and live Stage 1 Bart attack.
-- **Regression & Windows release:** Full `ctest` **32/32 passed**; packed standalone Linux `TheSimpsons4PlayersWorldSet1` (4.7 MB) booted headless for 900 frames with 2.8 MB WAV output; zero-tolerance regressions unchanged (`mk2` **25/50**, `nbajam` **24/45**, `mk` **19/48**). Built `/workspace/porting-toolkit/releases/arcadeport-windows-phase17.zip` (3,208,127 bytes, built-in Windows DLLs only, zero ROM/NVRAM data).
+- **Gameplay (visual inspection, `simpsons_gameplay.png`):** 4P parent (`simpsons`) title, coin + all 4 players joined and moved to distinct street positions, P1 Marge jumping mid-air, P1 & P2 attacking, P3 Bart grabbed with health bar dropping, 1P Marge hitting & knocking down enemies and scrolling Stage 1 right past Springfield Jewelers -> Barnacle Restaurant -> Noiseland Video Arcade; 2P set (`simpsons2p`) character select and live Stage 1 Bart attack.
+- **Regression & Windows release:** Full `ctest` **32/32 passed**; packed standalone Linux `TheSimpsons4PlayersWorldSet1` (4.7 MB) booted headless for 900 frames with 2.8 MB WAV output; zero-tolerance regressions unchanged (`mk2` **25/50**, `nbajam` **24/45**, `mk` **19/48**). Built `arcadeport-windows-phase17.zip` (3,208,127 bytes, built-in Windows DLLs only, zero ROM/NVRAM data).
 
 ### Not yet tested
 
@@ -206,17 +206,17 @@ Added **Mortal Kombat II** (all 8 official Midway T-Unit sets from `mk2.zip`: `m
 - **Board & ROM sets (commit `68763e0`):** Added the 8 official `mk2*` sets to `src/boards/midtunit_sets.inc` via `tools/gen_midtunit_sets.py` with CRC+size checks; implemented MK2 protection (`init_mk2`), 12 MB GFX ROM support (`gfx_rom_large = 1`, `0x01b00000` T-Unit control mirror), MK2 `IN2` Low Punch/Low Kick/Block 2 mapping, `DSW = 0xfc7d`, and compact 3 MB DCS ROM storage (6 x 512 KB `u2..u7`) + gamebin serialization.
 - **DCS Audio 2K & ADSP-2105 core (commits `001ffb4`, `879736a`):** Ported MAME 0.276 BSD-3-Clause `adsp2100` (`src/cpu/adsp2105.c`, `include/arcadeport/adsp2105.h`, attributed to Aaron Giles) and `dcs.cpp` (`src/audio/dcs.c`, `include/arcadeport/dcs.h`): 1K internal PM + 2K external PM/DM SRAM, 512W internal DM, banked DCS ROM (`0x2000..0x2fff`), host input/output latches & IRQ2, SYSCONTROL reboot, internal timer, and SPORT1 autobuffer DMA -> mono DAC resampled to output rate. Added `adsp2105_unit` ctest (5 checks). Fixed 64-bit `BIT()` macro in `mac_op_mr` so 40-bit MAC overflow (`MV`) matches MAME.
 - **Runtime, Controls & CMOS (commit `ae72aa4`):** Added `mk2` parent preference in `packcore.c` and `midtunit_run.c`, verified silent first-launch `.nv` CMOS auto-init across all 8 official MK2 revisions (640 frames, Start1 at `f=580..600`), and reused the 2-player 6-button MK Controls dialog (P1/P2 tabs with High Punch, Block, High Kick, Low Punch, Low Kick, Block 2; 2 gamepads).
-- **Regression & Windows release:** All **30/30** `ctest` targets pass (including `adsp2105_unit`, `zexdoc`, `zexall`). Re-verified `mk` is still **19/48 exact** (299.8 fps) and `nbajam` is still **24/45 exact** (213.7 fps). Packed and headless-booted standalone Linux `Mortal_Kombat_II_Rev_L3_1` (14.4 MB exe, 12.1 MB game image, `.nv` created, 338,568 audio samples over 420 frames). Cross-compiled Windows `.exe`s (verified pure built-in Windows DLLs only via `objdump -p`) and built ROM-free `/workspace/porting-toolkit/releases/arcadeport-windows-phase16c.zip` (3,121,754 bytes, SHA-256 `94ab756be519451e2bc3fd8e2c620de9bc876800795c086db9e1f58252f75353`).
+- **Regression & Windows release:** All **30/30** `ctest` targets pass (including `adsp2105_unit`, `zexdoc`, `zexall`). Re-verified `mk` is still **19/48 exact** (299.8 fps) and `nbajam` is still **24/45 exact** (213.7 fps). Packed and headless-booted standalone Linux `Mortal_Kombat_II_Rev_L3_1` (14.4 MB exe, 12.1 MB game image, `.nv` created, 338,568 audio samples over 420 frames). Cross-compiled Windows `.exe`s (verified pure built-in Windows DLLs only via `objdump -p`) and built ROM-free `arcadeport-windows-phase16c.zip` (3,121,754 bytes, SHA-256 `94ab756be519451e2bc3fd8e2c620de9bc876800795c086db9e1f58252f75353`).
 
 ### Verification Numbers (vs MAME 0.276, `mk2` rev L3.1)
 
 - **Headless speed:** **186.5 fps** (2,100 frames in 11.262 s, ~3.4x real time with full ADSP-2105 DCS audio).
-- **Video (50 snapshots, `f=120..2080` every 40):** **25/50 exact** at zero tolerance (100% exact through boot, CMOS, story intro, and Battle Plan `#26 f=1160`). Remaining pre-fight differences are a 1-frame phase shift on the blinking `PRESS START` text and Liu Kang's idle animation; fight frames diverge when the random first CPU opponent rolls differently (MAME: Baraka, ours: Raiden). Side-by-side saved at `/workspace/screenshots-phase16/mk2_mame_left_ours_right.png`.
+- **Video (50 snapshots, `f=120..2080` every 40):** **25/50 exact** at zero tolerance (100% exact through boot, CMOS, story intro, and Battle Plan `#26 f=1160`). Remaining pre-fight differences are a 1-frame phase shift on the blinking `PRESS START` text and Liu Kang's idle animation; fight frames diverge when the random first CPU opponent rolls differently (MAME: Baraka, ours: Raiden). Side-by-side saved at `mk2_mame_left_ours_right.png`.
 - **Work RAM (512 KB):** `524,088 / 524,288` (**99.96%**) identical at `f=960` (Title); `522,353 / 524,288` (**99.63%**) at `f=1900` (Round 1 fight).
 - **Audio (DCS Audio 2K, 48 kHz, 38.38 s):**
   - Matched pre-divergence stretch (11-24 s): MAME RMS `250.6`, ours `251.8` (**1.005x**), 20 ms envelope correlation **0.9303**.
   - Full run (0-38.4 s): MAME RMS `222.2` (peak 1901), ours `237.0` (peak 2412), 20 ms envelope correlation **0.8347** (active 12-35 s: `0.7318`).
-- **Gameplay (visually verified in `/workspace/screenshots-phase16/mk2_gameplay.png`):** P2 joining at character select, Round 1 start, P1 walk/jump/crouch, P2 block, P1 High Kick/Uppercut/Low Punch/Low Kick landing, health dropping, Round 1 KO (`LIU KANG WINS` + win icon), Round 2 start (`FIGHT !!`), P2 attacking P1 and dropping P1's health, plus second revision `mk2r32e` (rev L3.2 EU) in a live fight.
+- **Gameplay (visually verified in `mk2_gameplay.png`):** P2 joining at character select, Round 1 start, P1 walk/jump/crouch, P2 block, P1 High Kick/Uppercut/Low Punch/Low Kick landing, health dropping, Round 1 KO (`LIU KANG WINS` + win icon), Round 2 start (`FIGHT !!`), P2 attacking P1 and dropping P1's health, plus second revision `mk2r32e` (rev L3.2 EU) in a live fight.
 
 ### Not Tested Yet
 
@@ -234,14 +234,14 @@ Added **NBA Jam** (all 5 Midway T-Unit sets from `nbajam.zip`: `nbajam` rev 3.01
   - Controls dialog with P1-P4 tabs using MAME's exact port names (`Shoot / Block`, `Pass / Steal`, `Turbo`, `Coin`, `Start`, 8-way move) and 4 gamepads.
   - Non-clashing 4-player default keys: P1 Arrows + `Z/X/C` + `5/1`; P2 `W/S/A/D` + `F/G/H` + `6/2`; P3 `I/K/J/L` + `U/O/P` + `7/3`; P4 Numpad `8/5/4/6` + `KP1/KP2/KP3` + `8/4`.
   - First-launch `.nv` CMOS auto-init verified per revision: `nbajam` (rev 3.01) dismisses factory CMOS at `f=50..55` (65 frames); earlier revisions (`nbajamr2/r1/p2/p1`) run the full board RAM/ROM POST on power-on, so auto-init holds `Start1` at `f=550..700` to skip the ROM check and dismisses CMOS at `f=760..770` (820 frames), saving `<exe>.nv`.
-- **Regression & Windows release:** All 29/29 `ctest` targets pass (including `zexdoc` and `zexall`). Re-ran `mk` vs MAME 0.276 snapshot comparison: still **19/48 exact** at zero tolerance (318.7 fps). Packed & headless-booted standalone `nbajam`, `nbajamr2`, and `mk`. Cross-compiled Windows `.exe`s (verified pure built-in Windows system DLLs only via `objdump -p`) and built ROM-free `/workspace/porting-toolkit/releases/arcadeport-windows-phase16b.zip` (3,072,753 bytes, SHA-256 `f2089c339eb567d594f0bc58f5918793b560d9e1ffe019440be9437562752dbb`).
+- **Regression & Windows release:** All 29/29 `ctest` targets pass (including `zexdoc` and `zexall`). Re-ran `mk` vs MAME 0.276 snapshot comparison: still **19/48 exact** at zero tolerance (318.7 fps). Packed & headless-booted standalone `nbajam`, `nbajamr2`, and `mk`. Cross-compiled Windows `.exe`s (verified pure built-in Windows system DLLs only via `objdump -p`) and built ROM-free `arcadeport-windows-phase16b.zip` (3,072,753 bytes, SHA-256 `f2089c339eb567d594f0bc58f5918793b560d9e1ffe019440be9437562752dbb`).
 
 ### Verification Numbers (vs MAME 0.276, `nbajam` rev 3.01)
 
 - **Headless speed:** **284.6 fps** (1,900 frames in 6.676 s, ~5.2x real time).
 - **Video (45 snapshots, `f=120..1880` every 40):**
   - Pre-opponent (`f=120..1000`, 23 frames): **23/23 exact (0 px diff)** at zero tolerance.
-  - All 45 frames: **24/45 exact** at zero tolerance (`f=1400` black transition also exact). From `f=1040` onward, MAME's random CPU opponent rolled Sacramento Kings while ours rolled L.A. Lakers (likely the same 1-frame `VSBLNK`/PRNG phase as MK; court, crowd, HUD, ref, and P1 players remain pixel-aligned). Side-by-side saved at `/workspace/screenshots-phase16/nbajam_mame_left_ours_right.png`.
+  - All 45 frames: **24/45 exact** at zero tolerance (`f=1400` black transition also exact). From `f=1040` onward, MAME's random CPU opponent rolled Sacramento Kings while ours rolled L.A. Lakers (likely the same 1-frame `VSBLNK`/PRNG phase as MK; court, crowd, HUD, ref, and P1 players remain pixel-aligned). Side-by-side saved at `nbajam_mame_left_ours_right.png`.
 - **Work RAM (512 KB):** `524,005 / 524,288` (**99.95%**) identical at `f=300`; `460,384 / 524,288` (**87.81%**) at `f=1800` (different opponent team data).
 - **Audio (48 kHz, 34.72 s):**
   - Attract+Coin (2.0-7.0 s): MAME RMS `3110.7`, ours `3207.9` (**1.03x**).
@@ -271,14 +271,14 @@ Completed Phase 16 for Mortal Kombat (`mk` rev 5.0 T-Unit and `mkr4` rev 4.0 T-U
   - Controls dialog with P1 & P2 tabs for all 6 buttons (High Punch, Block, High Kick, Low Punch, Low Kick, Block 2) + 8-way move + Coin + Start, plus gamepad support. Pause/Mute hotkeys use `Pause`/`Ctrl+P` and `Ctrl+M` so P2's `P` (HK) and `M` (LK) keys never conflict.
   - 16 KB battery-backed CMOS saved to `<exe>.nv` beside the exe. On first interactive launch with no `.nv` file, ArcadePort silently runs the ~1.9 s ROM POST + one button press (dropping POST audio) so MK's ROM initializes factory CMOS and saves `<exe>.nv`, matching a real cabinet after dismissing the factory notice once.
   - Packed standalone `mk` (rev 5.0) and `mkr4` (rev 4.0) Linux executables built with `arcadeport-pack` (7.37 MB, 5.19 MB compressed game image) and booted headless with no zip.
-- **Regression & Windows release:** All 29/29 `ctest` targets pass (including `zexdoc` and `zexall`). Packed & headless-booted Williams (`defender`, shared `m6809`), CPS-1 (`sf2`, shared `ym2151`/`okim6295`), and Atari Centipede (`centiped`) with zero regressions. Cross-compiled `ArcadePortBuilder.exe`, `arcadeport-pack.exe`, and `arcadeport.exe` with MinGW (verified pure built-in Windows system DLLs only via `objdump -p`) and built ROM-free `/workspace/porting-toolkit/releases/arcadeport-windows-phase16.zip` (3,063,806 bytes, SHA-256 `a67262b8326db51480e8b10f7fa8d321d4ad302f928e046f3362e15a6743fb95`).
+- **Regression & Windows release:** All 29/29 `ctest` targets pass (including `zexdoc` and `zexall`). Packed & headless-booted Williams (`defender`, shared `m6809`), CPS-1 (`sf2`, shared `ym2151`/`okim6295`), and Atari Centipede (`centiped`) with zero regressions. Cross-compiled `ArcadePortBuilder.exe`, `arcadeport-pack.exe`, and `arcadeport.exe` with MinGW (verified pure built-in Windows system DLLs only via `objdump -p`) and built ROM-free `arcadeport-windows-phase16.zip` (3,063,806 bytes, SHA-256 `a67262b8326db51480e8b10f7fa8d321d4ad302f928e046f3362e15a6743fb95`).
 
 ### Verification Numbers (vs MAME 0.276)
 
 - **Headless speed:** 306-309 fps (1565 frames in ~5.1 s, ~5.6x real time).
 - **Video (48 snapshots, frames 150..1560 every 30):**
   - Pre-opponent (`f=150..900`, 26 frames): **18/26 exact (0 px diff)** at both zero tolerance and `>24` (`f=150, 180, 240, 270, 300, 330, 360, 390, 420, 450, 480, 510, 540, 570, 600, 780, 840, 900`). Remaining 8 pre-opponent frames are 1-frame phase offsets.
-  - All 48 frames (`f=150..1560`): **19/48 exact** at zero tolerance and `>24`. Fight frame `f=1500` dropped from 82.23% to **5.12%** pixel diff (5,202 px — solely Sonya vs Scorpion; stage, HUD, dragons, Shang Tsung, Kano are 0 px diff). Refreshed `/workspace/screenshots-phase16/mk_mame_left_ours_right.png`.
+  - All 48 frames (`f=150..1560`): **19/48 exact** at zero tolerance and `>24`. Fight frame `f=1500` dropped from 82.23% to **5.12%** pixel diff (5,202 px — solely Sonya vs Scorpion; stage, HUD, dragons, Shang Tsung, Kano are 0 px diff). Refreshed `mk_mame_left_ours_right.png`.
 - **Audio (48 kHz, 28.6 s):**
   - Matched stretch (Coin + Character Select, 11.0-16.5 s): MAME RMS `2376.5`, ours `2394.3` (**1.01x**), 20 ms envelope correlation **0.939** at 0 ms lag.
   - Fight stretch (20.0-28.5 s): MAME RMS `1950.4`, ours `2219.9` (**1.14x**), envelope correlation **0.817** at 0 ms lag.
@@ -308,7 +308,7 @@ Started Phase 16 (Midway T-Unit family: Mortal Kombat first, designed so NBA Jam
 
 - **Headless speed:** 297.2 fps (1565 frames in 5.266 s, ~5.4x real time on default unoptimized CMake build).
 - **Work RAM (0x01000000..0x0107FFFF, 512 KB):** 524,258 / 524,288 bytes identical (99.99%) at frame 300 (title screen); 522,715 / 524,288 bytes identical (99.70%) at frame 1500 (mid-fight).
-- **Video (48 snapshots, frames 150..1560 every 30):** 3/48 identical at both zero tolerance and >24 per channel (frames 420, 450, 480 = 0 px diff). Non-blank frames have a ~6 px horizontal display offset (VIS_X0 vs HEBLNK in render_scanline) and random ladder opponent divergence (MAME rolled Sonya, ours rolled Scorpion at frame 1500). Side-by-side verified at /workspace/screenshots-phase16/mk_mame_left_ours_right.png.
+- **Video (48 snapshots, frames 150..1560 every 30):** 3/48 identical at both zero tolerance and >24 per channel (frames 420, 450, 480 = 0 px diff). Non-blank frames have a ~6 px horizontal display offset (VIS_X0 vs HEBLNK in render_scanline) and random ladder opponent divergence (MAME rolled Sonya, ours rolled Scorpion at frame 1500). Side-by-side verified at mk_mame_left_ours_right.png.
 - **Audio (48 kHz, 28.6 s):** MAME RMS 2628.5, ours RMS 3848.6 (1.46x MAME), 20 ms envelope correlation 0.350 (gain/timing not yet tuned).
 
 ### What works
@@ -356,7 +356,7 @@ Last game of Phase 15. The reference was MAME 0.276 (src/mame/atari/centiped.cpp
 - Remaining pixel differences in the replay run are small sprite differences at the first scanline / right edge (for example 4 px in native row 0); cause unknown (not fixed after one look).
 - **Audio** (MAME 48 kHz vs ours 44.1 kHz): MAME's POKEY output goes through an opamp low pass (3.3k / 0.01 uF, 4823 Hz), modelled here; gain fitted to 3.5: RMS per 200-frame window after removing DC **0.96-1.05x MAME**, peak 18.7k vs MAME 20.4k (DC removed), no clipping;
   20 ms envelope correlation 0.83 (MAME's DC left in; 0.58 with DC removed from both - MAME has no DC blocker, ours does). Spectral centroid is about 1.25x MAME's (for example 1064 vs 816 Hz). Cause unknown.
-- Screenshot of real gameplay frames (frames 1000 and 2000, MAME left, difference mask middle, ours right): /workspace/screenshots-phase15/centiped_mame_left_ours_right.png (outside the repo).
+- Screenshot of real gameplay frames (frames 1000 and 2000, MAME left, difference mask middle, ours right): centiped_mame_left_ours_right.png (outside the repo).
 
 ### Not tested / approximated
 
@@ -393,7 +393,7 @@ Third game of Phase 15. (Centipede, the last one, was done afterwards; see the e
 ### Against MAME 0.276 (same scripted input, 3300 frames: attract, coin, start, random hops: road traffic, river logs/turtles, deaths, GAME OVER, score 00040 -> 00070 seen)
 
 - **Video: 61 of 61 snapshots (frames 300-3300 every 50) are 0 px different** (threshold: channel difference > 24; re-checked in the Centipede session with ZERO colour tolerance: also 61 of 61 and 0 px, against the stored Frogger run dumps). Both frames in the saved
-  screenshot `/workspace/screenshots-phase15/frogger_mame_left_ours_right.png` (600 and 900) are identical.
+  screenshot `frogger_mame_left_ours_right.png` (600 and 900) are identical.
 - **Work RAM** 0x8000-0x87df at every vblank: **3286 of 3300 frames identical**. The 14 others (frames 1005, 1016, 1018 ... 1058) differ in
   **one byte, 0x3c5, by exactly 1**; cause unknown, no visible effect in the snapshots. Stack bytes 0x7e0-0x7ff were excluded.
 - What made it match: (1) MAME starts the screen in vblank, so time zero of the CPUs is the start of vblank and a frame here runs lines 240..263
@@ -459,7 +459,7 @@ Second game of Phase 15. **Not done: frogger.zip, centiped.zip** (see the entrie
   occurred in the compared run), and every sound shape beyond what is listed above; waveform-level matching of each effect was not done.
 - Bugs found and fixed on the way: picture rotation (180 degrees off), input timing (latched at line 224), the vblank RAM dump hook.
 
-- Package: `/workspace/porting-toolkit/releases/arcadeport-windows-phase15.zip` rebuilt from commit ba72f51 (ROM-free: 3 exes, README.txt, compat.zz; SHA-256 cac9e5b176816c6d44fd9669babf29539d7a6bf807f5e2a234667114e9c799bc, 2,656,420 bytes; system DLL imports only: arcadeport.exe ADVAPI32 COMCTL32 GDI32 IMM32 KERNEL32 msvcrt ole32 OLEAUT32 SETUPAPI SHELL32 USER32 VERSION WINMM, arcadeport-pack.exe KERNEL32 msvcrt, Builder COMCTL32 comdlg32 GDI32 KERNEL32 msvcrt ole32 SHELL32 USER32). The earlier Donkey-Kong-only zip is kept as arcadeport-windows-phase15.dk-only.zip.bak. The Windows exes were cross-built only; not run on Windows.
+- Package: `arcadeport-windows-phase15.zip` rebuilt from commit ba72f51 (ROM-free: 3 exes, README.txt, compat.zz; SHA-256 cac9e5b176816c6d44fd9669babf29539d7a6bf807f5e2a234667114e9c799bc, 2,656,420 bytes; system DLL imports only: arcadeport.exe ADVAPI32 COMCTL32 GDI32 IMM32 KERNEL32 msvcrt ole32 OLEAUT32 SETUPAPI SHELL32 USER32 VERSION WINMM, arcadeport-pack.exe KERNEL32 msvcrt, Builder COMCTL32 comdlg32 GDI32 KERNEL32 msvcrt ole32 SHELL32 USER32). The earlier Donkey-Kong-only zip is kept as arcadeport-windows-phase15.dk-only.zip.bak. The Windows exes were cross-built only; not run on Windows.
 - Tests: ctest 25/25 (new: i8080_unit, invaders_board). `arcadeport-pack` on invaders.zip identifies all 6 sets and each packed exe boots headless on Linux.
 
 ### Not tested
@@ -516,7 +516,7 @@ board family; nothing of them was started).
   flip-flop (sprites were never copied), portrait rotation direction, the sound CPU ran 2 % too many cycles per frame
   (sign error in the carried-over cycles).
 
-- Package: `/workspace/porting-toolkit/releases/arcadeport-windows-phase15.zip` (ROM-free; SHA-256 98b5ec87de84abb5d41ad0ede7e47be4f2c3ec7d5c9091aa2ffcf5b9d0ca6883, 2,624,032 bytes; system DLL imports only). A dkong.zip packed with `arcadeport-pack` boots on Linux headless.
+- Package: `arcadeport-windows-phase15.zip` (ROM-free; SHA-256 98b5ec87de84abb5d41ad0ede7e47be4f2c3ec7d5c9091aa2ffcf5b9d0ca6883, 2,624,032 bytes; system DLL imports only). A dkong.zip packed with `arcadeport-pack` boots on Linux headless.
 - Tests: ctest 23/23 (new: i8048_unit, dkong_board).
 
 ### Not tested
@@ -637,7 +637,7 @@ Midway Y/T Unit, The Simpsons, Daytona USA.
   and gameplay frames differ in timing/RNG. Audio: no clipping, same loud/silent
   pattern and similar per-second RMS as MAME (Star Wars speech/laser/explosion
   windows line up second by second). Side-by-sides:
-  `/workspace/screenshots-phase13/{asteroid,tempest,starwars}_mame_left_ours_right.png`.
+  `{asteroid,tempest,starwars}_mame_left_ours_right.png`.
 - MinGW-w64 static build: the three exes import only built-in Windows DLLs.
   Package `arcadeport-windows-phase13.zip`.
 
@@ -776,7 +776,7 @@ Midway Y/T Unit, The Simpsons, Daytona USA.
     Dig Dug 0.9994; WSG parts match within a few percent, the 54XX bursts match
     in level and decay (power-on burst RMS 5.6k vs 5.6k, explosion 10.9k vs 9.2k);
     peak 28.7k, no clipping.
-  - Screenshots in `/workspace/screenshots-phase11/`: `galaga_wave1.png`,
+  - Screenshots (kept outside the repo): `galaga_wave1.png`,
     `digdug_round1.png` and `..._mame_left_ours_right.png` comparison sheets.
 - **Tests**: `test_galaga` (set table, junk zip handling, and, with
   `ARCADEPORT_TEST_ROMS`, boot + coin + start + picture + audio (no clipping)
@@ -790,7 +790,7 @@ Midway Y/T Unit, The Simpsons, Daytona USA.
   KERNEL32, msvcrt; `ArcadePortBuilder.exe` COMCTL32, comdlg32, GDI32,
   KERNEL32, msvcrt, ole32, SHELL32, USER32. No zlib1.dll, SDL2.dll, libgcc,
   libwinpthread or libstdc++. ROM-free release zip:
-  `/workspace/porting-toolkit/releases/arcadeport-windows-phase11.zip`.
+  `arcadeport-windows-phase11.zip`.
 - Privacy cleanup: three old first-name mentions in this file were replaced by
   neutral wording.
 
@@ -868,7 +868,7 @@ Midway Y/T Unit, The Simpsons, Daytona USA.
   - Single-frame differences (60-240 pixels) appear while the maze is being
     drawn, because the Z80 is mid-routine at the snapshot; the Z80 core's
     indexed and repeated-instruction timings are approximate.
-  - Screenshots: `/workspace/screenshots-phase10/pacman_maze.png` and
+  - Screenshots: `pacman_maze.png` and
     `mspacman_maze.png` (MAME | ArcadePort | difference).
   - Audio: coin chime and start jingle are audible, no clipping, standalone
     port output byte-identical to the zip run. Not compared sample by sample
@@ -882,7 +882,7 @@ Midway Y/T Unit, The Simpsons, Daytona USA.
 - **Windows build**: cross-compiled with mingw-w64 (static SDL2, VERSIONINFO
   0.10.0.0). `objdump -p` lists only built-in Windows DLLs on all three exes.
   Release zip (ROM-free):
-  `/workspace/porting-toolkit/releases/arcadeport-windows-phase10.zip`.
+  `arcadeport-windows-phase10.zip`.
 - This box has no root, so the toolchain came from unpacked Debian packages
   (cmake, mingw-w64, mingw zlib, SDL2 headers); the build used a small wrapper
   toolchain file that includes `cmake/mingw-w64.cmake` and only moves the
@@ -961,7 +961,7 @@ Midway Y/T Unit, The Simpsons, Daytona USA.
 - Windows cross-build; `objdump -p` on `arcadeport.exe`,
   `arcadeport-pack.exe` and `ArcadePortBuilder.exe` lists only built-in
   Windows DLLs. Release zip (ROM-free):
-  `/workspace/porting-toolkit/releases/arcadeport-windows-phase8c.zip`.
+  `arcadeport-windows-phase8c.zip`.
 
 ## 2026-12-22 - Phase 8b: fast Builder scan + progress bar, Version Selector, Controls... entry fix
 

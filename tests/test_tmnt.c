@@ -25,7 +25,13 @@ int main(void) {
     if (!strstr(tmnt_title(m2), "Character Select")) { fprintf(stderr, "tmnt2po label missing Character Select\n"); fails++; }
 
     size_t zn = 0;
-    uint8_t *zip = slurp("/workspace/private-roms/tmnt.zip", &zn);
+    char zip_path[1024] = "";
+    const char *roms = getenv("ARCADEPORT_ROMS");
+    uint8_t *zip = NULL;
+    if (roms && *roms) {
+        snprintf(zip_path, sizeof zip_path, "%s/tmnt.zip", roms);
+        zip = slurp(zip_path, &zn);
+    }
     if (zip) {
         int ids[32];
         int nv = tmnt_zip_variants(zip, zn, ids, 32);
